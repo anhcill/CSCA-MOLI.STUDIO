@@ -184,7 +184,7 @@ function getRankTone(rank: number) {
         minHeight: 'min-h-[290px]',
         order: 'order-3 md:order-3',
         glowColor: 'bg-rose-400/15',
-        label: 'Quý Quân',
+        label: 'Hạng Ba',
     };
 }
 

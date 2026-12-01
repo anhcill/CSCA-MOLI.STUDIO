@@ -607,7 +607,7 @@ export function CourseAdminForm({
                 <span className="truncate">
                   Đường dẫn trang khóa học:{' '}
                   <strong className="font-mono text-slate-800 dark:text-slate-200">
-                    molystudio.online/khoa-hoc/{form.slug || 'tu-dong-tao-tu-ten-khoa-hoc'}
+                    molycsca.com/khoa-hoc/{form.slug || 'tu-dong-tao-tu-ten-khoa-hoc'}
                   </strong>
                 </span>
               </div>
