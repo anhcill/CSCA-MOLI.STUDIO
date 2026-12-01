@@ -12,9 +12,27 @@ interface Props {
 }
 
 const QUALITY_BUTTONS = [
-  { quality: 1, labelKey: 'vocab.wrong', icon: FiX, className: 'border-rose-200 text-rose-700 hover:bg-rose-50' },
-  { quality: 3, labelKey: 'vocab.hard', icon: FiRotateCcw, className: 'border-amber-200 text-amber-700 hover:bg-amber-50' },
-  { quality: 5, labelKey: 'vocab.remembered', icon: FiCheck, className: 'border-emerald-200 text-emerald-700 hover:bg-emerald-50' },
+  {
+    quality: 1,
+    labelKey: 'vocab.wrong',
+    icon: FiX,
+    className:
+      'border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200 dark:hover:bg-rose-500/25',
+  },
+  {
+    quality: 3,
+    labelKey: 'vocab.hard',
+    icon: FiRotateCcw,
+    className:
+      'border-amber-200 bg-amber-50/70 text-amber-700 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25',
+  },
+  {
+    quality: 5,
+    labelKey: 'vocab.remembered',
+    icon: FiCheck,
+    className:
+      'border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/25',
+  },
 ];
 
 export default function FlashcardSession({ filters, onReviewed }: Props) {
@@ -240,7 +258,7 @@ export default function FlashcardSession({ filters, onReviewed }: Props) {
       }
       setSpeechError('');
       setFlipped(false);
-    } catch (err) {
+    } catch {
       setError(t('vocab.saveReviewError'));
     } finally {
       setSaving(false);
@@ -248,36 +266,43 @@ export default function FlashcardSession({ filters, onReviewed }: Props) {
   };
 
   return (
-    <section className="bg-white rounded-2xl border border-cyan-100 p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <section className="rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-sm dark:border-slate-800 dark:bg-[#11192c]/95">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black text-gray-900">{t('vocab.flashcardTitle')}</h2>
-          <p className="text-sm text-gray-500">{t('vocab.flashcardDesc')}</p>
+          <h2 className="text-lg font-black text-slate-900 dark:text-white">{t('vocab.flashcardTitle')}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{t('vocab.flashcardDesc')}</p>
         </div>
-        <label className="inline-flex items-center gap-2 rounded-xl border border-cyan-100 px-3 py-2 text-sm font-bold text-gray-600">
-          <input
-            type="checkbox"
-            checked={autoSpeak}
-            onChange={(event) => {
-              const nextAutoSpeak = event.target.checked;
-              setAutoSpeak(nextAutoSpeak);
-              if (!nextAutoSpeak) stopSpeech();
-            }}
-            className="h-4 w-4 accent-cyan-600"
-          />
-          {t('vocab.autoSpeak')}
-        </label>
-        <button
-          onClick={startSession}
-          disabled={loading}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-cyan-600 text-white rounded-xl font-bold text-sm hover:bg-cyan-700 disabled:opacity-60"
-        >
-          <FiRefreshCw className={loading ? 'animate-spin' : ''} />
-          {t('vocab.start')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+            <input
+              type="checkbox"
+              checked={autoSpeak}
+              onChange={(event) => {
+                const nextAutoSpeak = event.target.checked;
+                setAutoSpeak(nextAutoSpeak);
+                if (!nextAutoSpeak) stopSpeech();
+              }}
+              className="h-4 w-4 accent-sky-600"
+            />
+            {t('vocab.autoSpeak')}
+          </label>
+          <button
+            type="button"
+            onClick={startSession}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+          >
+            <FiRefreshCw className={loading ? 'animate-spin' : ''} />
+            {t('vocab.start')}
+          </button>
+        </div>
       </div>
 
-      {error && <p className="mb-3 text-sm text-rose-600 bg-rose-50 rounded-lg px-3 py-2">{error}</p>}
+      {error && (
+        <p className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-semibold text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
+          {error}
+        </p>
+      )}
 
       {current ? (
         <>
@@ -300,14 +325,18 @@ export default function FlashcardSession({ filters, onReviewed }: Props) {
               transform: `translateX(${dragOffset}px) rotate(${dragOffset / 28}deg)`,
               touchAction: 'pan-y',
             }}
-            className={`w-full min-h-[240px] sm:min-h-[260px] rounded-2xl border-2 border-cyan-100 bg-gradient-to-br from-cyan-50 to-blue-50 p-4 sm:p-6 text-center hover:border-cyan-300 select-none ${
+            className={`min-h-[250px] w-full select-none rounded-3xl border-2 border-sky-200/80 bg-gradient-to-br from-sky-50/90 via-white to-indigo-50/80 p-5 text-center shadow-inner hover:border-sky-400 dark:border-sky-500/30 dark:from-[#0f1f3a] dark:via-[#111c33] dark:to-[#181c3a] dark:hover:border-sky-400/60 sm:min-h-[280px] sm:p-7 ${
               isDragging ? 'cursor-grabbing transition-none' : 'cursor-pointer transition-all'
             }`}
           >
             {!flipped ? (
-              <div className="flex min-h-[200px] sm:min-h-[210px] flex-col items-center justify-center">
-                <p className="text-sm font-bold text-cyan-700 mb-3">{current.topic}</p>
-                <p className="text-5xl font-black text-gray-950 leading-tight sm:text-6xl">{current.word_cn}</p>
+              <div className="flex min-h-[210px] flex-col items-center justify-center sm:min-h-[225px]">
+                <span className="mb-3 rounded-full bg-sky-100 px-3 py-1 text-xs font-extrabold text-sky-700 dark:bg-sky-500/20 dark:text-sky-200">
+                  {current.topic}
+                </span>
+                <p className="exam-content-text text-5xl font-black leading-tight text-slate-950 dark:text-white sm:text-6xl">
+                  {current.word_cn}
+                </p>
                 <button
                   type="button"
                   onClick={(event) => {
@@ -317,19 +346,19 @@ export default function FlashcardSession({ filters, onReviewed }: Props) {
                   onKeyDown={(event) => event.stopPropagation()}
                   onPointerDown={(event) => event.stopPropagation()}
                   onPointerUp={(event) => event.stopPropagation()}
-                  className={`mt-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-200 bg-white text-cyan-700 shadow-sm hover:bg-cyan-50 ${speaking ? 'animate-pulse' : ''}`}
+                  className={`mt-5 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-sky-200 bg-white text-sky-600 shadow-sm transition hover:bg-sky-50 dark:border-sky-400/35 dark:bg-slate-900 dark:text-sky-300 dark:hover:bg-slate-800 ${speaking ? 'animate-pulse' : ''}`}
                   title={speaking ? t('vocab.speaking') : t('vocab.speak')}
                   aria-label={t('vocab.speak')}
                 >
-                  <FiVolume2 />
+                  <FiVolume2 size={18} />
                 </button>
-                {speechError && <p className="mt-3 text-xs font-semibold text-amber-700">{speechError}</p>}
-                <p className="mt-5 text-sm text-gray-500">{t('vocab.flipHint')}</p>
+                {speechError && <p className="mt-3 text-xs font-semibold text-amber-600 dark:text-amber-300">{speechError}</p>}
+                <p className="mt-5 text-xs font-semibold text-slate-500 dark:text-slate-400">{t('vocab.flipHint')}</p>
               </div>
             ) : (
-              <div className="flex min-h-[200px] sm:min-h-[210px] flex-col items-center justify-center">
+              <div className="flex min-h-[210px] flex-col items-center justify-center sm:min-h-[225px]">
                 <div className="flex items-center justify-center gap-3">
-                  <p className="text-xl font-black text-cyan-700 italic sm:text-2xl">{current.pinyin}</p>
+                  <p className="text-xl font-black italic text-sky-600 dark:text-sky-300 sm:text-2xl">{current.pinyin}</p>
                   <button
                     type="button"
                     onClick={(event) => {
@@ -339,20 +368,20 @@ export default function FlashcardSession({ filters, onReviewed }: Props) {
                     onKeyDown={(event) => event.stopPropagation()}
                     onPointerDown={(event) => event.stopPropagation()}
                     onPointerUp={(event) => event.stopPropagation()}
-                    className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-200 bg-white text-cyan-700 shadow-sm hover:bg-cyan-50 ${speaking ? 'animate-pulse' : ''}`}
+                    className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border border-sky-200 bg-white text-sky-600 shadow-sm transition hover:bg-sky-50 dark:border-sky-400/35 dark:bg-slate-900 dark:text-sky-300 dark:hover:bg-slate-800 ${speaking ? 'animate-pulse' : ''}`}
                     title={speaking ? t('vocab.speaking') : t('vocab.speak')}
                     aria-label={t('vocab.speak')}
                   >
-                    <FiVolume2 />
+                    <FiVolume2 size={17} />
                   </button>
                 </div>
-                {speechError && <p className="mt-3 text-xs font-semibold text-amber-700">{speechError}</p>}
-                <p className="mt-4 text-xl font-bold text-gray-900 sm:text-2xl">{primaryMeaning}</p>
-                {secondaryMeaning && <p className="mt-1 text-sm text-gray-500">{secondaryMeaning}</p>}
+                {speechError && <p className="mt-3 text-xs font-semibold text-amber-600 dark:text-amber-300">{speechError}</p>}
+                <p className="mt-4 text-xl font-black text-slate-900 dark:text-white sm:text-2xl">{primaryMeaning}</p>
+                {secondaryMeaning && <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-300">{secondaryMeaning}</p>}
                 {current.example_cn && (
-                  <div className="mt-5 max-w-xl border-t border-cyan-100 pt-4">
-                    <p className="text-sm font-semibold text-gray-800">{current.example_cn}</p>
-                    {current.example_vn && <p className="text-sm text-gray-500 mt-1">{current.example_vn}</p>}
+                  <div className="mt-5 max-w-xl border-t border-sky-200/70 pt-4 dark:border-slate-700/80">
+                    <p className="exam-content-text text-sm font-semibold text-slate-800 dark:text-slate-100">{current.example_cn}</p>
+                    {current.example_vn && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{current.example_vn}</p>}
                   </div>
                 )}
               </div>
@@ -360,15 +389,16 @@ export default function FlashcardSession({ filters, onReviewed }: Props) {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm font-semibold text-gray-500">
-              {index + 1}/{cards.length} - {current.review_state === 'new' ? t('vocab.newWord') : t('vocab.dueReview')}
+            <p className="text-sm font-bold text-slate-500 dark:text-slate-300">
+              <span className="tabular-nums text-slate-900 dark:text-white">{index + 1}/{cards.length}</span> ·{' '}
+              {current.review_state === 'new' ? t('vocab.newWord') : t('vocab.dueReview')}
             </p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => goToCard(index - 1)}
                 disabled={index === 0 || saving}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-100 text-cyan-700 hover:bg-cyan-50 disabled:opacity-35"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 disabled:opacity-35 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                 title={t('vocab.previousCard')}
               >
                 <FiChevronLeft />
@@ -377,7 +407,7 @@ export default function FlashcardSession({ filters, onReviewed }: Props) {
                 type="button"
                 onClick={() => goToCard(index + 1)}
                 disabled={index >= cards.length - 1 || saving}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-100 text-cyan-700 hover:bg-cyan-50 disabled:opacity-35"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 disabled:opacity-35 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                 title={t('vocab.nextCard')}
               >
                 <FiChevronRight />
@@ -387,9 +417,10 @@ export default function FlashcardSession({ filters, onReviewed }: Props) {
               {QUALITY_BUTTONS.map(({ quality, labelKey, icon: Icon, className }) => (
                 <button
                   key={quality}
+                  type="button"
                   onClick={() => submitQuality(quality)}
                   disabled={saving}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border font-bold text-sm disabled:opacity-40 ${className}`}
+                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition disabled:opacity-40 ${className}`}
                 >
                   <Icon /> {t(labelKey)}
                 </button>
@@ -398,9 +429,9 @@ export default function FlashcardSession({ filters, onReviewed }: Props) {
           </div>
         </>
       ) : (
-        <div className="rounded-2xl border border-dashed border-cyan-200 bg-cyan-50/50 py-12 text-center">
-          <p className="font-bold text-gray-800">{t('vocab.noSession')}</p>
-          <p className="text-sm text-gray-500 mt-1">{t('vocab.startHint')}</p>
+        <div className="rounded-2xl border border-dashed border-sky-200 bg-sky-50/50 py-12 text-center dark:border-sky-500/30 dark:bg-sky-500/5">
+          <p className="text-base font-extrabold text-slate-800 dark:text-slate-100">{t('vocab.noSession')}</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('vocab.startHint')}</p>
         </div>
       )}
     </section>

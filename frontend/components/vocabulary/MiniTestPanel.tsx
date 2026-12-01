@@ -44,7 +44,7 @@ export default function MiniTestPanel({ filters, onSubmitted }: Props) {
       const data = await vocabularyReviewApi.submitMiniTest(payload);
       setResult(data);
       onSubmitted?.();
-    } catch (err) {
+    } catch {
       setError(t('vocab.submitTestError'));
     } finally {
       setLoading(false);
@@ -52,36 +52,48 @@ export default function MiniTestPanel({ filters, onSubmitted }: Props) {
   };
 
   return (
-    <section className="bg-white rounded-2xl border border-cyan-100 p-4 shadow-sm">
-      <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
+    <section className="rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-sm dark:border-slate-800 dark:bg-[#11192c]/95">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-lg font-black text-gray-900">{t('vocab.miniTestTitle')}</h2>
-          <p className="text-sm text-gray-500">{t('vocab.miniTestDesc')}</p>
+          <h2 className="text-lg font-black text-slate-900 dark:text-white">{t('vocab.miniTestTitle')}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{t('vocab.miniTestDesc')}</p>
         </div>
         <button
+          type="button"
           onClick={startTest}
           disabled={loading}
-          className="inline-flex w-full items-center justify-center gap-2 px-4 py-2 bg-gray-900 text-white rounded-xl font-bold text-sm hover:bg-gray-800 disabled:opacity-60 sm:w-auto"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60 dark:bg-violet-600 dark:hover:bg-violet-500 sm:w-auto"
         >
-          <FiPlay /> {t('vocab.createTest')}
+          <FiPlay size={14} /> {t('vocab.createTest')}
         </button>
       </div>
 
-      {error && <p className="mb-3 text-sm text-rose-600 bg-rose-50 rounded-lg px-3 py-2">{error}</p>}
+      {error && (
+        <p className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-semibold text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
+          {error}
+        </p>
+      )}
 
       {result ? (
-        <div className="rounded-xl bg-gray-50 p-4">
-          <p className="text-2xl font-black text-gray-900">
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/80">
+          <p className="text-2xl font-black text-slate-900 dark:text-white">
             {format('vocab.correctCount', { score: result.score, total: result.total })}
           </p>
-          <div className="mt-3 space-y-2">
+          <div className="mt-4 space-y-2.5">
             {result.results.map((item) => (
-              <div key={item.vocabulary_id} className="flex items-start gap-2 text-sm">
-                {item.correct ? <FiCheckCircle className="mt-0.5 text-emerald-600" /> : <FiXCircle className="mt-0.5 text-rose-600" />}
-                <div>
-                  <span className="font-bold text-gray-900">{item.word_cn}</span>
-                  <span className="text-gray-500"> ({item.pinyin})</span>
-                  <span className="text-gray-600"> - {t('vocab.answerLabel')} {item.correct_answer}</span>
+              <div
+                key={item.vocabulary_id}
+                className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-sm dark:border-slate-800 dark:bg-[#11192c]"
+              >
+                {item.correct ? (
+                  <FiCheckCircle className="mt-0.5 shrink-0 text-emerald-500" size={16} />
+                ) : (
+                  <FiXCircle className="mt-0.5 shrink-0 text-rose-500" size={16} />
+                )}
+                <div className="min-w-0">
+                  <span className="exam-content-text font-extrabold text-slate-900 dark:text-white">{item.word_cn}</span>
+                  <span className="text-sky-600 dark:text-sky-300"> ({item.pinyin})</span>
+                  <span className="text-slate-600 dark:text-slate-300"> · {t('vocab.answerLabel')} {item.correct_answer}</span>
                 </div>
               </div>
             ))}
@@ -91,45 +103,60 @@ export default function MiniTestPanel({ filters, onSubmitted }: Props) {
         <>
           <div className="space-y-4">
             {questions.map((question, index) => (
-              <div key={question.vocabulary_id} className="rounded-xl border border-gray-100 p-4">
+              <div
+                key={question.vocabulary_id}
+                className="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/70"
+              >
                 <div className="flex flex-wrap items-baseline gap-2 sm:gap-3">
-                  <span className="text-xs font-black text-cyan-700">#{index + 1}</span>
-                  <span className="text-2xl font-black text-gray-900">{question.word_cn}</span>
-                  <span className="text-sm italic text-cyan-700">{question.pinyin}</span>
-                  {question.word_en && <span className="text-sm text-gray-500">/ {question.word_en}</span>}
+                  <span className="rounded-md bg-sky-100 px-2 py-0.5 text-xs font-black text-sky-700 dark:bg-sky-500/20 dark:text-sky-200">
+                    #{index + 1}
+                  </span>
+                  <span className="exam-content-text text-2xl font-black text-slate-900 dark:text-white">
+                    {question.word_cn}
+                  </span>
+                  <span className="text-sm font-semibold italic text-sky-600 dark:text-sky-300">
+                    {question.pinyin}
+                  </span>
+                  {question.word_en && (
+                    <span className="text-sm text-slate-500 dark:text-slate-400">/ {question.word_en}</span>
+                  )}
                 </div>
-                <div className="mt-3 grid sm:grid-cols-2 gap-2">
-                  {question.choices.map((choice) => (
-                    <button
-                      key={choice}
-                      onClick={() => setAnswers((prev) => ({ ...prev, [question.vocabulary_id]: choice }))}
-                      className={`rounded-xl border px-3 py-2 text-left text-sm font-semibold ${
-                        answers[question.vocabulary_id] === choice
-                          ? 'border-cyan-500 bg-cyan-50 text-cyan-800'
-                          : 'border-gray-200 text-gray-700 hover:border-cyan-300'
-                      }`}
-                    >
-                      {choice}
-                    </button>
-                  ))}
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {question.choices.map((choice) => {
+                    const selected = answers[question.vocabulary_id] === choice;
+                    return (
+                      <button
+                        key={choice}
+                        type="button"
+                        onClick={() => setAnswers((prev) => ({ ...prev, [question.vocabulary_id]: choice }))}
+                        className={`rounded-xl border-2 px-3.5 py-2.5 text-left text-sm font-bold transition ${
+                          selected
+                            ? 'border-sky-500 bg-sky-50 text-sky-900 shadow-sm dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-100'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50/40 dark:border-slate-700 dark:bg-[#0f172a] dark:text-slate-200 dark:hover:border-sky-400/60 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {choice}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ))}
           </div>
           <button
+            type="button"
             onClick={submit}
             disabled={loading || questions.some((q) => !answers[q.vocabulary_id])}
-            className="mt-4 w-full px-4 py-3 rounded-xl bg-cyan-600 text-white font-black hover:bg-cyan-700 disabled:opacity-50"
+            className="mt-4 w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-black text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-45 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
           >
             {t('vocab.submitTest')}
           </button>
         </>
       ) : (
-        <div className="rounded-2xl border border-dashed border-gray-200 py-10 text-center text-gray-500">
+        <div className="rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/40 py-12 text-center text-sm font-semibold text-slate-600 dark:border-violet-500/30 dark:bg-violet-500/5 dark:text-slate-300">
           {t('vocab.emptyTest')}
         </div>
       )}
     </section>
   );
 }
-
