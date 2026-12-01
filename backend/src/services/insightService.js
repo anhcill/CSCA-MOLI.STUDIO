@@ -902,74 +902,104 @@ function decorateStudyPlanDays(days = []) {
   }));
 }
 
+async function collectStudyPlanContext(client, userId, subjectCode = null, options = {}) {
+  const [overviewRes, topicsRes, trendRes, timeRes] = await Promise.allSettled([
+    getOverview(userId),
+    analyzeTopics(userId, subjectCode),
+    analyzeTrend(userId, 10),
+    analyzeTimeManagement(userId),
+  ]);
+
+  const overview = overviewRes.status === "fulfilled" ? overviewRes.value : null;
+  const topicsData = topicsRes.status === "fulfilled" ? topicsRes.value : { weaknesses: [], strengths: [] };
+  const trend = trendRes.status === "fulfilled" ? trendRes.value : null;
+  const timeManagement = timeRes.status === "fulfilled" ? timeRes.value : null;
+
+  const selectedSubjects = Array.isArray(options?.subjects)
+    ? options.subjects.map((c) => aiRoadmapService.normalizeSubjectCode(c)).filter(Boolean)
+    : [];
+  const examFilterCodes = subjectCode ? [subjectCode] : selectedSubjects;
+
+  const examQuery = examFilterCodes.length
+    ? `
+      SELECT e.id, e.title, e.code, e.difficulty_level, e.total_questions, s.code as subject_code, s.name as subject_name
+      FROM exams e
+      JOIN subjects s ON e.subject_id = s.id
+      WHERE s.code = ANY($2::text[])
+        AND e.status = 'published'
+        AND e.deleted_at IS NULL
+        AND e.id NOT IN (
+          SELECT exam_id FROM exam_attempts
+          WHERE user_id = $1 AND status = 'completed'
+          ORDER BY submit_time DESC LIMIT 3
+        )
+      ORDER BY e.difficulty_level, e.id DESC
+      LIMIT 10
+    `
+    : `
+      SELECT e.id, e.title, e.code, e.difficulty_level, e.total_questions, s.code as subject_code, s.name as subject_name
+      FROM exams e
+      JOIN subjects s ON e.subject_id = s.id
+      WHERE e.status = 'published'
+        AND e.deleted_at IS NULL
+        AND e.id NOT IN (
+          SELECT exam_id FROM exam_attempts
+          WHERE user_id = $1 AND status = 'completed'
+          ORDER BY submit_time DESC LIMIT 3
+        )
+      ORDER BY e.difficulty_level, e.id DESC
+      LIMIT 12
+    `;
+
+  const examParams = examFilterCodes.length ? [userId, examFilterCodes] : [userId];
+  const examResult = await client.query(examQuery, examParams);
+  const availableExams = examResult.rows || [];
+
+  return {
+    subjectCode,
+    options,
+    overview,
+    weakTopics: topicsData.weaknesses || [],
+    strengthTopics: topicsData.strengths || [],
+    trend,
+    timeManagement,
+    availableExams,
+  };
+}
+
+/**
+ * Instant (<150ms) data-aware roadmap built strictly from DB analytics (no LLM wait).
+ * Used for first paint so the UI renders immediately while Moly AI upgrades it in the background.
+ */
+async function buildInstantStudyPlan(userId, subjectCode = null, options = {}) {
+  subjectCode = normalizeSubjectCode(subjectCode);
+  const client = await pool.connect();
+  try {
+    const context = await collectStudyPlanContext(client, userId, subjectCode, options);
+    const goalProfile = aiRoadmapService.normalizeGoalProfile(options, subjectCode, context.overview);
+    const plan = aiRoadmapService.buildFallbackRoadmap({ ...context, goalProfile });
+    const days = plan.days || [];
+    const startsAt = days[0]?.date || new Date().toISOString().split("T")[0];
+    const endsAt = days[days.length - 1]?.date || startsAt;
+    return {
+      ...plan,
+      startsAt,
+      endsAt,
+      days: decorateStudyPlanDays(days),
+      aiPowered: false,
+      needsAiUpgrade: true,
+    };
+  } finally {
+    client.release();
+  }
+}
+
 async function generateStudyPlan(userId, subjectCode = null, options = {}) {
   subjectCode = normalizeSubjectCode(subjectCode);
   const client = await pool.connect();
   try {
-    // Gather real learning analytics in parallel to feed into the Chat Pet AI model
-    const [overviewRes, topicsRes, trendRes, timeRes] = await Promise.allSettled([
-      getOverview(userId),
-      analyzeTopics(userId, subjectCode),
-      analyzeTrend(userId, 10),
-      analyzeTimeManagement(userId),
-    ]);
-
-    const overview = overviewRes.status === "fulfilled" ? overviewRes.value : null;
-    const topicsData = topicsRes.status === "fulfilled" ? topicsRes.value : { weaknesses: [], strengths: [] };
-    const trend = trendRes.status === "fulfilled" ? trendRes.value : null;
-    const timeManagement = timeRes.status === "fulfilled" ? timeRes.value : null;
-
-    // Fetch real published exams so AI can link directly to actual system exams
-    const selectedSubjects = Array.isArray(options?.subjects)
-      ? options.subjects.map((c) => aiRoadmapService.normalizeSubjectCode(c)).filter(Boolean)
-      : [];
-    const examFilterCodes = subjectCode ? [subjectCode] : selectedSubjects;
-
-    const examQuery = examFilterCodes.length
-      ? `
-        SELECT e.id, e.title, e.code, e.difficulty_level, e.total_questions, s.code as subject_code, s.name as subject_name
-        FROM exams e
-        JOIN subjects s ON e.subject_id = s.id
-        WHERE s.code = ANY($2::text[])
-          AND e.status = 'published'
-          AND e.deleted_at IS NULL
-          AND e.id NOT IN (
-            SELECT exam_id FROM exam_attempts
-            WHERE user_id = $1 AND status = 'completed'
-            ORDER BY submit_time DESC LIMIT 3
-          )
-        ORDER BY e.difficulty_level, e.id DESC
-        LIMIT 10
-      `
-      : `
-        SELECT e.id, e.title, e.code, e.difficulty_level, e.total_questions, s.code as subject_code, s.name as subject_name
-        FROM exams e
-        JOIN subjects s ON e.subject_id = s.id
-        WHERE e.status = 'published'
-          AND e.deleted_at IS NULL
-          AND e.id NOT IN (
-            SELECT exam_id FROM exam_attempts
-            WHERE user_id = $1 AND status = 'completed'
-            ORDER BY submit_time DESC LIMIT 3
-          )
-        ORDER BY e.difficulty_level, e.id DESC
-        LIMIT 12
-      `;
-
-    const examParams = examFilterCodes.length ? [userId, examFilterCodes] : [userId];
-    const examResult = await client.query(examQuery, examParams);
-    const availableExams = examResult.rows || [];
-
-    const aiPlan = await aiRoadmapService.generatePersonalizedRoadmap({
-      subjectCode,
-      options,
-      overview,
-      weakTopics: topicsData.weaknesses || [],
-      strengthTopics: topicsData.strengths || [],
-      trend,
-      timeManagement,
-      availableExams,
-    });
+    const context = await collectStudyPlanContext(client, userId, subjectCode, options);
+    const aiPlan = await aiRoadmapService.generatePersonalizedRoadmap(context);
 
     const days = aiPlan.days || [];
     const planScopeTitle = `${STUDY_PLAN_TITLE_PREFIX}${subjectCode ? ` - ${subjectCode}` : ""}`;
@@ -982,6 +1012,7 @@ async function generateStudyPlan(userId, subjectCode = null, options = {}) {
       startsAt,
       endsAt,
       completedTaskIds: [],
+      needsAiUpgrade: false,
     };
 
     await client.query("BEGIN");
@@ -1596,6 +1627,7 @@ module.exports = {
   analyzeTimeManagement,
   recommendNextExams,
   generateStudyPlan,
+  buildInstantStudyPlan,
   getFullAnalysis,
   getActiveStudyPlan,
   toggleStudyPlanTask,

@@ -522,13 +522,13 @@ ${strongSummary}
 ${examList}
 
 === 4. QUY TẮC BẮT BUỘC ===
-1. Viết 100% bằng tiếng Việt có đầy đủ dấu, chuyên nghiệp, cụ thể từng kiến thức CSCA (KHÔNG viết chung chung kiểu "đọc lại lý thuyết 30 phút").
-2. Tổng phần trăm của "weeklyAllocation" phải bằng ĐÚNG 100 và chỉ gồm các môn trong danh sách mục tiêu: ${goalProfile.subjects.join(", ")}.
-3. "phases": tạo đúng 3 hoặc 4 chặng tiến triển phủ trọn ${goalProfile.weeks} tuần, mỗi chặng có mục tiêu đo lường được và KPI rõ ràng.
-4. "days": tạo ĐÚNG 7 ngày đầu tiên tương ứng các ngày: ${dates.join(", ")}. Mỗi ngày có 3–4 nhiệm vụ cụ thể ("taskItems") có tổng số phút xấp xỉ ${goalProfile.dailyMinutes} phút, xen kẽ hợp lý giữa theory / practice / exam / review.
-5. "targetExamId": chỉ chọn số ID có trong mục 3 ở trên (hoặc null nếu ngày đó không thi thử). KHÔNG BAO GIỜ tự bịa ID đề.
-6. "actionHref": chỉ dùng các đường dẫn nội bộ hợp lệ: "/exam-room", "/luyen-chu-de", "/tailieu", "/tu-vung", "/ly-thuyet", "/cong-thuc", "/toan/de-mo-phong", "/vat-ly", "/hoa", "/tiengtrung-xahoi", "/tiengtrung-tunhien" hoặc "/exam/{ID}" với ID có thật ở mục 3.
-7. CHỈ TRẢ VỀ DUY NHẤT 1 JSON OBJECT HỢP LỆ (không markdown fence, không giải thích ngoài JSON) theo đúng cấu trúc sau:
+1. Viết 100% tiếng Việt có dấu, ngắn gọn, sắc bén, cụ thể từng kiến thức CSCA (không chung chung, không dài dòng).
+2. Tổng phần trăm "weeklyAllocation" = ĐÚNG 100, chỉ gồm các môn: ${goalProfile.subjects.join(", ")}.
+3. "phases": đúng 3 chặng phủ trọn ${goalProfile.weeks} tuần, mỗi chặng 2-3 KPI ngắn có con số.
+4. "days": đúng 7 ngày (${dates.join(", ")}), mỗi ngày đúng 3 nhiệm vụ ("taskItems") ngắn gọn có tổng phút ~${goalProfile.dailyMinutes} phút, xen kẽ theory / practice / exam / review.
+5. "targetExamId": chỉ chọn số ID có trong mục 3 ở trên (hoặc null). Không bịa ID đề.
+6. "actionHref": chỉ dùng "/exam-room", "/luyen-chu-de", "/tailieu", "/tu-vung", "/ly-thuyet", "/cong-thuc", "/toan/de-mo-phong", "/vat-ly", "/hoa", "/tiengtrung-xahoi", "/tiengtrung-tunhien" hoặc "/exam/{ID}" có thật ở mục 3.
+7. CHỈ TRẢ VỀ DUY NHẤT 1 JSON OBJECT HỢP LỆ (không markdown fence, không text ngoài JSON):
 
 {
   "planTitle": "Tiêu đề lộ trình súc tích, chuyên nghiệp (tối đa 85 ký tự)",
@@ -785,9 +785,9 @@ async function generatePersonalizedRoadmap(context = {}) {
       ],
       {
         feature: "ai_roadmap",
-        maxTokens: 5500,
-        temperature: 0.4,
-        timeout: 60000,
+        maxTokens: 3400,
+        temperature: 0.35,
+        timeout: 45000,
       },
     );
 

@@ -189,8 +189,8 @@ export default function AIRoadmapWorkspace({
   const nextExamHref = recommendations[0]?.examId ? `/exam/${recommendations[0].examId}` : '/exam-room';
 
   const handleBuilderSubmit = async (payload: CreateStudyPlanPayload) => {
-    await onCreateCustomPlan(payload);
     setBuilderOpen(false);
+    await onCreateCustomPlan(payload);
   };
 
   return (
@@ -258,11 +258,11 @@ export default function AIRoadmapWorkspace({
           </div>
         </div>
 
-        {/* Live AI Generating Banner */}
+        {/* Live AI Generating Banner (non-blocking — user can already interact below) */}
         {generating && (
           <div className="relative z-10 mt-5 flex items-center gap-3 rounded-2xl border border-blue-200 bg-blue-50/90 px-4 py-3.5 text-sm font-bold text-blue-800 dark:border-blue-800/60 dark:bg-blue-950/50 dark:text-blue-200">
             <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-blue-300 border-t-blue-600" />
-            <span>Moly AI đang phân tích kết quả học tập của bạn và xây dựng lộ trình chi tiết 7 ngày + các chặng tuần…</span>
+            <span>Moly AI đang phân tích sâu dữ liệu học của bạn ở nền để nâng cấp lộ trình — bạn vẫn có thể xem và bắt đầu học ngay bên dưới nhé!</span>
           </div>
         )}
 

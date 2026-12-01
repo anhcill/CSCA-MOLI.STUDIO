@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { FiArrowRight, FiCheckCircle, FiCompass, FiLayers, FiLock, FiSliders, FiZap } from 'react-icons/fi';
@@ -24,13 +24,14 @@ import axiosInstance from '@/lib/utils/axios';
 import { useLanguage } from '@/context/LanguageContext';
 
 export default function LoTrinhPage() {
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
   const { t } = useLanguage();
   const searchParams = useSearchParams();
   const subjectParam = searchParams.get('subject');
   const normalizedSubject = normalizeContentSubject(subjectParam);
   const subjectMeta = getSubjectMeta(normalizedSubject);
   const subjectCode = normalizedSubject ? getExamSubjectCode(normalizedSubject) : undefined;
+  const cacheKey = user?.id ? `moli:roadmap:v2:${user.id}:${subjectCode || 'all'}` : null;
 
   const [mounted, setMounted] = useState(false);
   const [roadmapMilestones, setRoadmapMilestones] = useState<any[]>([]);
@@ -41,52 +42,112 @@ export default function LoTrinhPage() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const activeRunIdRef = useRef(0);
+
+  const persistLocalPlan = (plan: StudyPlanData | null) => {
+    if (!cacheKey || !plan) return;
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(plan));
+    } catch {}
+  };
 
   useEffect(() => {
     setMounted(true);
     if (isAuthenticated) {
-      loadRoadmapData(false);
+      // Paint immediately from warm local cache if available (0ms repeat load)
+      let hasWarmCache = false;
+      if (cacheKey) {
+        try {
+          const cachedRaw = localStorage.getItem(cacheKey);
+          if (cachedRaw) {
+            const parsed = JSON.parse(cachedRaw) as StudyPlanData;
+            if (parsed?.days?.length) {
+              setStudyPlan(parsed);
+              setLoading(false);
+              hasWarmCache = true;
+            }
+          }
+        } catch {}
+      }
+      void loadRoadmapData(false, hasWarmCache);
     } else {
       setLoading(false);
     }
-  }, [isAuthenticated, subjectCode]);
+  }, [isAuthenticated, subjectCode, cacheKey]);
 
-  const loadRoadmapData = async (forcePlan = false) => {
+  const upgradeWithAIInBackground = async (runId: number) => {
+    try {
+      setGenerating(true);
+      const aiPlan = await getStudyPlan(subjectCode, true, false);
+      if (activeRunIdRef.current !== runId) return;
+      setStudyPlan(aiPlan);
+      persistLocalPlan(aiPlan);
+    } catch {
+      // Keep the already-rendered instant DB roadmap quietly without disrupting the user
+    } finally {
+      if (activeRunIdRef.current === runId) {
+        setGenerating(false);
+      }
+    }
+  };
+
+  const loadRoadmapData = async (forcePlan = false, hasWarmCache = false) => {
+    const runId = ++activeRunIdRef.current;
     try {
       setErrorMessage(null);
       if (forcePlan) {
         setGenerating(true);
-      } else {
+      } else if (!hasWarmCache) {
         setLoading(true);
       }
 
+      // Fast-path: fetch DB analytics + instant/cached plan (<200ms) so UI renders right away!
       const [roadmapRes, planRes, topicsRes, recRes] = await Promise.allSettled([
         axiosInstance.get('/users/roadmap', { params: subjectCode ? { subject: subjectCode } : undefined }),
-        getStudyPlan(subjectCode, forcePlan),
+        getStudyPlan(subjectCode, forcePlan, !forcePlan),
         getTopicAnalysis(subjectCode),
         getRecommendations(subjectCode),
       ]);
+
+      if (activeRunIdRef.current !== runId) return;
 
       if (roadmapRes.status === 'fulfilled' && roadmapRes.value.data?.success) {
         setRoadmapMilestones(roadmapRes.value.data.data.milestones || []);
         setRoadmapStats(roadmapRes.value.data.data.stats || null);
       }
-      if (planRes.status === 'fulfilled') {
-        setStudyPlan(planRes.value);
-      } else if (forcePlan) {
-        setErrorMessage('Chưa tạo mới được lộ trình AI lúc này, bạn thử lại sau vài giây nhé.');
-      }
       if (topicsRes.status === 'fulfilled') setTopicData(topicsRes.value);
       if (recRes.status === 'fulfilled') {
         setRecommendations((recRes.value.recommendations || []).slice(0, 4));
       }
-    } finally {
-      setLoading(false);
-      setGenerating(false);
+
+      if (planRes.status === 'fulfilled') {
+        const loadedPlan = planRes.value;
+        setStudyPlan(loadedPlan);
+        persistLocalPlan(loadedPlan);
+        setLoading(false);
+        if (forcePlan) {
+          setGenerating(false);
+        } else if (loadedPlan?.needsAiUpgrade) {
+          // Non-blocking background AI analysis after the instant roadmap is already on screen
+          void upgradeWithAIInBackground(runId);
+        }
+      } else {
+        if (forcePlan) {
+          setErrorMessage('Chưa tạo mới được lộ trình AI lúc này, bạn thử lại sau vài giây nhé.');
+          setGenerating(false);
+        }
+        setLoading(false);
+      }
+    } catch {
+      if (activeRunIdRef.current === runId) {
+        setLoading(false);
+        setGenerating(false);
+      }
     }
   };
 
   const handleCreateCustomPlan = async (payload: CreateStudyPlanPayload) => {
+    const runId = ++activeRunIdRef.current;
     try {
       setGenerating(true);
       setErrorMessage(null);
@@ -94,11 +155,17 @@ export default function LoTrinhPage() {
         ...payload,
         subject: subjectCode || payload.subject,
       });
+      if (activeRunIdRef.current !== runId) return;
       setStudyPlan(nextPlan);
+      persistLocalPlan(nextPlan);
     } catch (err: any) {
-      setErrorMessage(err?.response?.data?.message || 'Không thể tạo lộ trình AI lúc này, vui lòng thử lại.');
+      if (activeRunIdRef.current === runId) {
+        setErrorMessage(err?.response?.data?.message || 'Không thể tạo lộ trình AI lúc này, vui lòng thử lại.');
+      }
     } finally {
-      setGenerating(false);
+      if (activeRunIdRef.current === runId) {
+        setGenerating(false);
+      }
     }
   };
 
@@ -107,9 +174,15 @@ export default function LoTrinhPage() {
     const nextSet = new Set(previous);
     if (completed) nextSet.add(taskId);
     else nextSet.delete(taskId);
+    const optimisticIds = Array.from(nextSet);
 
     // Optimistic update for instant feel
-    setStudyPlan((prev) => (prev ? { ...prev, completedTaskIds: Array.from(nextSet) } : prev));
+    setStudyPlan((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, completedTaskIds: optimisticIds };
+      persistLocalPlan(updated);
+      return updated;
+    });
 
     try {
       const res = await toggleStudyPlanTask({
@@ -117,12 +190,22 @@ export default function LoTrinhPage() {
         taskId,
         completed,
       });
-      if (Array.isArray(res?.completedTaskIds)) {
-        setStudyPlan((prev) => (prev ? { ...prev, completedTaskIds: res.completedTaskIds } : prev));
+      if (res?.id && Array.isArray(res?.completedTaskIds)) {
+        setStudyPlan((prev) => {
+          if (!prev) return prev;
+          const synced = { ...prev, completedTaskIds: res.completedTaskIds };
+          persistLocalPlan(synced);
+          return synced;
+        });
       }
     } catch {
       // Revert if network failed
-      setStudyPlan((prev) => (prev ? { ...prev, completedTaskIds: previous } : prev));
+      setStudyPlan((prev) => {
+        if (!prev) return prev;
+        const reverted = { ...prev, completedTaskIds: previous };
+        persistLocalPlan(reverted);
+        return reverted;
+      });
     }
   };
 

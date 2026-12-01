@@ -265,6 +265,7 @@ export interface StudyPlanData {
   completedTaskIds?: string[];
   sourceModel?: string;
   aiPowered?: boolean;
+  needsAiUpgrade?: boolean;
   generatedAt?: string;
 }
 
@@ -415,10 +416,18 @@ export async function getRecommendations(subject?: string): Promise<Recommendati
   return res.data.data;
 }
 
-export async function getStudyPlan(subject?: string, force = false): Promise<StudyPlanData & { cached?: boolean }> {
+export async function getStudyPlan(
+  subject?: string,
+  force = false,
+  fast = false,
+): Promise<StudyPlanData & { cached?: boolean }> {
   const res = await axios.get(`${BASE}/study-plan`, {
-    params: { subject, force: force ? '1' : undefined },
-    timeout: force ? 65000 : 35000,
+    params: {
+      subject,
+      force: force ? '1' : undefined,
+      fast: fast && !force ? '1' : undefined,
+    },
+    timeout: force ? 65000 : fast ? 15000 : 35000,
   });
   return res.data.data;
 }

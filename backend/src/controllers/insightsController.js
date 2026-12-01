@@ -135,6 +135,7 @@ async function getStudyPlan(req, res) {
   try {
     const userId = req.user.id;
     const { subject } = req.query;
+    const fastMode = req.query.fast === "1" || req.query.fast === "true";
 
     // Nếu có force=1 thì tạo mới bằng AI
     if (req.query.force === "1") {
@@ -146,15 +147,29 @@ async function getStudyPlan(req, res) {
       });
     }
 
-    // Thử lấy plan đang active
+    // Thử lấy plan đang active trong DB (<80ms)
     const existing = await insightService.getActiveStudyPlan(userId, subject || null);
 
-    // Tự nâng cấp nếu bản cũ là template legacy chưa có phases/diagnostic
+    // Đã có bản lộ trình mới → trả ngay lập tức
     if (existing && !existing.legacy) {
       return res.json({
         success: true,
-        data: existing,
+        data: {
+          ...existing,
+          needsAiUpgrade: false,
+        },
         cached: true,
+      });
+    }
+
+    // Chế độ tải nhanh (tải trước phân tích sau): trả ngay bản phân tích dữ liệu thật (<150ms),
+    // frontend sẽ tự gọi AI nâng cấp ngầm ở nền mà không chặn màn hình.
+    if (fastMode) {
+      const instant = await insightService.buildInstantStudyPlan(userId, subject || null);
+      return res.json({
+        success: true,
+        data: instant,
+        cached: false,
       });
     }
 
