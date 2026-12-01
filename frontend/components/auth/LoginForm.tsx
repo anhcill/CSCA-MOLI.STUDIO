@@ -807,22 +807,22 @@ export default function LoginForm() {
       {deviceApprovalToken ? (
         <div className="space-y-5">
           <div className="text-center">
-            <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 mb-4">
-              <FiShield className="h-8 w-8 text-emerald-600" />
+            <div className="inline-flex h-16 w-16 items-center justify-center rounded-full border border-[#a7f3d0] bg-[#ecfdf5] mb-4 shadow-sm">
+              <FiShield className="h-8 w-8 text-[#059669]" />
             </div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Duyệt thiết bị mới</h2>
-            <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
+            <h2 className="text-xl font-black text-[#241c17]">Duyệt thiết bị mới</h2>
+            <p className="mt-1 text-sm font-medium text-[#5c4d43]">
               Nhấn duyệt trên thiết bị cũ để đăng xuất thiết bị này và cho thiết bị mới đăng nhập.
             </p>
           </div>
 
           {deviceApprovalMessage && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            <div className="rounded-xl border border-[#a7f3d0] bg-[#ecfdf5] px-4 py-3 text-sm font-semibold text-[#065f46]">
               {deviceApprovalMessage}
             </div>
           )}
           {deviceApprovalError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm font-semibold text-[#b91c1c]">
               {deviceApprovalError}
             </div>
           )}
@@ -831,7 +831,7 @@ export default function LoginForm() {
             type="button"
             onClick={handleApproveDeviceLogin}
             disabled={deviceApprovalLoading}
-            className="w-full rounded-lg bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-xl bg-[#059669] px-4 py-3 font-bold text-white hover:bg-[#047857] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {deviceApprovalLoading ? 'Đang duyệt...' : 'Duyệt thiết bị mới'}
           </button>
@@ -843,7 +843,7 @@ export default function LoginForm() {
               setDeviceApprovalMessage('');
               if (typeof window !== 'undefined') window.history.replaceState(null, '', '/login');
             }}
-            className="w-full text-sm text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200 underline"
+            className="w-full text-sm font-semibold text-[#5c4d43] hover:text-[#bd111c] underline underline-offset-4"
           >
             Quay lại đăng nhập
           </button>
@@ -851,30 +851,30 @@ export default function LoginForm() {
       ) : adminMfaStep ? (
         <div className="space-y-5">
           <div className="text-center">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-emerald-100 mb-4">
-              <FiShield className="w-8 h-8 text-emerald-600" />
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full border border-[#a7f3d0] bg-[#ecfdf5] mb-4 shadow-sm">
+              <FiShield className="w-8 h-8 text-[#059669]" />
             </div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Bảo mật Admin</h2>
-            <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
+            <h2 className="text-xl font-black text-[#241c17]">Bảo mật Admin</h2>
+            <p className="text-sm font-medium text-[#5c4d43] mt-1">
               {adminMfaEmail || 'Admin'} cần xác minh bằng Microsoft Authenticator.
             </p>
           </div>
 
           {adminMfaStep === 'setup' && (
-            <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
-              <div className="text-sm text-emerald-900">
+            <div className="space-y-4 rounded-2xl border border-[#a7f3d0] bg-[#ecfdf5] p-4">
+              <div className="text-sm font-medium text-[#065f46]">
                 Mở Microsoft Authenticator → bấm + → chọn tài khoản khác → quét QR.
               </div>
               {adminMfaLoading && !adminMfaSetup ? (
-                <div className="h-56 rounded-xl bg-white/70 animate-pulse" />
+                <div className="h-56 rounded-xl bg-[#ffffff]/80 animate-pulse" />
               ) : adminMfaSetup ? (
                 <>
-                  <div className="flex justify-center rounded-2xl bg-white p-4 border border-emerald-100">
+                  <div className="flex justify-center rounded-2xl bg-[#ffffff] p-4 border border-[#d1fae5]">
                     <img src={adminMfaSetup.qrDataUrl} alt="Microsoft Authenticator QR" className="h-56 w-56" />
                   </div>
-                  <div className="rounded-xl bg-white border border-emerald-100 p-3">
-                    <p className="text-xs font-semibold text-gray-500 mb-1">Mã nhập tay</p>
-                    <p className="break-all font-mono text-sm font-bold text-gray-900">{adminMfaSetup.manualKey}</p>
+                  <div className="rounded-xl bg-[#ffffff] border border-[#d1fae5] p-3">
+                    <p className="text-xs font-semibold text-[#5c4d43] mb-1">Mã nhập tay</p>
+                    <p className="break-all font-mono text-sm font-bold text-[#1f1a17]">{adminMfaSetup.manualKey}</p>
                   </div>
                 </>
               ) : null}
@@ -883,12 +883,12 @@ export default function LoginForm() {
 
           {adminMfaStep === 'backup' ? (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <div className="rounded-2xl border border-[#fde68a] bg-[#fffbeb] p-4 text-sm font-medium text-[#92400e]">
                 Lưu các mã dự phòng này. Mỗi mã dùng một lần khi mất điện thoại.
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {adminMfaBackupCodes.map(code => (
-                  <div key={code} className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-center font-mono text-sm font-bold text-gray-900">
+                  <div key={code} className="rounded-xl border border-[#e7dcd4] bg-[#ffffff] px-3 py-2 text-center font-mono text-sm font-bold text-[#1f1a17]">
                     {code}
                   </div>
                 ))}
@@ -896,7 +896,7 @@ export default function LoginForm() {
               <button
                 type="button"
                 onClick={finishAdminMfaBackup}
-                className="w-full rounded-lg bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700"
+                className="w-full rounded-xl bg-[#059669] px-4 py-3 font-bold text-white hover:bg-[#047857]"
               >
                 Tôi đã lưu mã dự phòng
               </button>
@@ -904,7 +904,7 @@ export default function LoginForm() {
           ) : (
             <form onSubmit={handleAdminMfaSubmit} className="space-y-4">
               <div>
-                <label htmlFor="adminMfaCode" className="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-1.5">
+                <label htmlFor="adminMfaCode" className="block text-sm font-bold text-[#342a24] mb-1.5">
                   Mã 6 số hoặc mã dự phòng
                 </label>
                 <input
@@ -915,14 +915,14 @@ export default function LoginForm() {
                   value={adminMfaCode}
                   onChange={e => setAdminMfaCode(e.target.value.replace(/\s/g, '').slice(0, 16))}
                   disabled={adminMfaLoading}
-                  style={{ color: '#020617', WebkitTextFillColor: '#020617' }}
-                  className="w-full rounded-lg border border-emerald-300 bg-emerald-50/50 px-4 py-3 text-center text-xl font-bold tracking-normal !text-slate-950 caret-emerald-700 outline-none placeholder:!text-slate-500 focus:border-emerald-600 focus:bg-white focus:ring-2 focus:ring-emerald-500"
+                  style={{ backgroundColor: '#ffffff', color: '#1f1a17', caretColor: '#059669' }}
+                  className="auth-login-input w-full rounded-2xl border border-[#6ee7b7] px-4 py-3 text-center text-xl font-bold tracking-normal text-[#1f1a17] outline-none placeholder:font-normal placeholder:text-[#9e8c80] focus:border-[#059669] focus:ring-4 focus:ring-[#059669]/20"
                   placeholder="Nhập mã vào đây"
                 />
               </div>
 
               {adminMfaError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm font-semibold text-[#b91c1c]">
                   {adminMfaError}
                 </div>
               )}
@@ -930,7 +930,7 @@ export default function LoginForm() {
               <button
                 type="submit"
                 disabled={adminMfaLoading || adminMfaCode.trim().length < 6}
-                className="w-full rounded-lg bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full rounded-xl bg-[#059669] px-4 py-3 font-bold text-white hover:bg-[#047857] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {adminMfaLoading ? 'Đang xác minh...' : adminMfaStep === 'setup' ? 'Bật Authenticator' : 'Xác minh'}
               </button>
@@ -942,7 +942,7 @@ export default function LoginForm() {
                   setAdminMfaCode('');
                   setAdminMfaError('');
                 }}
-                className="w-full text-sm text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200 underline"
+                className="w-full text-sm font-semibold text-[#5c4d43] hover:text-[#bd111c] underline underline-offset-4"
               >
                 Quay lại đăng nhập
               </button>
@@ -952,18 +952,18 @@ export default function LoginForm() {
       ) : deviceLimitData ? (
         <div className="space-y-5">
           <div className="text-center">
-            <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 mb-4">
-              <FiShield className="h-8 w-8 text-amber-600" />
+            <div className="inline-flex h-16 w-16 items-center justify-center rounded-full border border-[#fde68a] bg-[#fffbeb] mb-4 shadow-sm">
+              <FiShield className="h-8 w-8 text-[#d97706]" />
             </div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Hết slot {deviceTypeLabel}</h2>
-            <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
+            <h2 className="text-xl font-black text-[#241c17]">Hết slot {deviceTypeLabel}</h2>
+            <p className="mt-1 text-sm font-medium text-[#5c4d43]">
               Tài khoản đang dùng {deviceLimitData.sessions?.length || 0}/{deviceLimitData.maxDevices} slot {deviceTypeLabel}.
               Duyệt bằng thiết bị cũ hoặc xác minh email để thay thiết bị.
             </p>
           </div>
 
           <div className="space-y-2">
-            <p className="text-sm font-bold text-gray-800 dark:text-slate-100">Chọn thiết bị cần đăng xuất</p>
+            <p className="text-sm font-bold text-[#342a24]">Chọn thiết bị cần đăng xuất</p>
             {deviceLimitData.sessions?.map(session => {
               const selected = selectedDeviceJti === session.jti;
               return (
@@ -978,21 +978,21 @@ export default function LoginForm() {
                     setDeviceApprovalMessage('');
                   }}
                   className={`w-full rounded-xl border p-3 text-left transition ${selected
-                    ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/20 dark:bg-indigo-950/30'
-                    : 'border-gray-200 bg-white hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-950'}`}
+                    ? 'border-[#bd111c] bg-[#fff5f5] ring-2 ring-[#bd111c]/20'
+                    : 'border-[#e7dcd4] bg-[#ffffff] hover:border-[#e5a3a7]'}`}
                 >
                   <div className="flex items-start gap-3">
-                    <span className={`mt-0.5 rounded-lg p-2 ${selected ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300'}`}>
+                    <span className={`mt-0.5 rounded-lg p-2 ${selected ? 'bg-[#bd111c] text-white' : 'bg-[#f5ebe4] text-[#5c4d43]'}`}>
                       <FiMonitor className="h-4 w-4" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block font-bold text-gray-900 dark:text-white">{getFriendlyDeviceName(session.device_info)}</span>
-                      <span className="mt-1 block text-xs text-gray-500 dark:text-slate-400">
+                      <span className="block font-bold text-[#241c17]">{getFriendlyDeviceName(session.device_info)}</span>
+                      <span className="mt-1 block text-xs text-[#6f5d51]">
                         {maskIp(session.ip_address)}
                         {session.last_active ? ` · Hoạt động ${new Date(session.last_active).toLocaleString('vi-VN')}` : ''}
                       </span>
                     </span>
-                    <span className={`mt-2 h-4 w-4 rounded-full border-2 ${selected ? 'border-indigo-600 bg-indigo-600 ring-2 ring-indigo-200' : 'border-gray-300'}`} />
+                    <span className={`mt-2 h-4 w-4 rounded-full border-2 ${selected ? 'border-[#bd111c] bg-[#bd111c] ring-2 ring-[#fecdd3]' : 'border-[#cfc0b5]'}`} />
                   </div>
                 </button>
               );
@@ -1000,21 +1000,21 @@ export default function LoginForm() {
           </div>
 
           {deviceApproveUrl && (
-            <div className="rounded-2xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900 p-4 text-center">
+            <div className="rounded-2xl border border-[#e7dcd4] bg-[#ffffff] p-4 text-center">
               {deviceQrUrl && (
-                <img src={deviceQrUrl} alt="QR duyệt thiết bị mới" className="mx-auto h-44 w-44 rounded-lg bg-white p-2" />
+                <img src={deviceQrUrl} alt="QR duyệt thiết bị mới" className="mx-auto h-44 w-44 rounded-lg bg-[#ffffff] p-2" />
               )}
-              <p className="mt-3 text-xs text-gray-500 dark:text-slate-400">Quét mã này trên thiết bị cũ đang đăng nhập để duyệt.</p>
+              <p className="mt-3 text-xs font-medium text-[#5c4d43]">Quét mã này trên thiết bị cũ đang đăng nhập để duyệt.</p>
             </div>
           )}
 
           {deviceApprovalMessage && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            <div className="rounded-xl border border-[#a7f3d0] bg-[#ecfdf5] px-4 py-3 text-sm font-semibold text-[#065f46]">
               {deviceApprovalMessage}
             </div>
           )}
           {deviceApprovalError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm font-semibold text-[#b91c1c]">
               {deviceApprovalError}
             </div>
           )}
@@ -1024,7 +1024,7 @@ export default function LoginForm() {
               type="button"
               onClick={handleCheckDeviceApproval}
               disabled={deviceApprovalLoading}
-              className="rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-xl bg-[#bd111c] px-4 py-3 font-bold text-white hover:bg-[#991b1b] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {deviceApprovalLoading ? 'Đang kiểm tra...' : 'Tôi đã duyệt'}
             </button>
@@ -1032,7 +1032,7 @@ export default function LoginForm() {
               type="button"
               onClick={handleSendDeviceOtp}
               disabled={deviceOtpSending || !selectedDeviceJti || deviceOtpCountdown > 0}
-              className="rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-3 font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-xl border border-[#dfd2c8] bg-[#ffffff] px-4 py-3 font-bold text-[#342a24] hover:bg-[#faf3ee] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {deviceOtpSending
                 ? 'Đang gửi...'
@@ -1043,8 +1043,8 @@ export default function LoginForm() {
           </div>
 
           {deviceOtpOpen && (
-            <form onSubmit={handleVerifyDeviceOtp} className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-              <label htmlFor="deviceOtp" className="block text-sm font-medium text-amber-900">
+            <form onSubmit={handleVerifyDeviceOtp} className="space-y-3 rounded-2xl border border-[#fde68a] bg-[#fffbeb] p-4">
+              <label htmlFor="deviceOtp" className="block text-sm font-bold text-[#92400e]">
                 OTP email
               </label>
               <input
@@ -1054,13 +1054,14 @@ export default function LoginForm() {
                 autoComplete="one-time-code"
                 value={deviceOtp}
                 onChange={e => setDeviceOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                className="w-full rounded-lg border border-amber-300 dark:border-amber-500 bg-white dark:bg-slate-950 px-4 py-3 text-center text-xl font-bold tracking-normal text-slate-950 dark:text-white outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-500"
+                style={{ backgroundColor: '#ffffff', color: '#1f1a17', caretColor: '#c1121f' }}
+                className="auth-login-input w-full rounded-xl border border-[#f59e0b] px-4 py-3 text-center text-xl font-bold tracking-normal text-[#1f1a17] outline-none placeholder:font-normal placeholder:text-[#9e8c80] focus:border-[#d97706] focus:ring-4 focus:ring-[#f59e0b]/25"
                 placeholder="Nhập 6 số"
               />
               <button
                 type="submit"
                 disabled={deviceApprovalLoading || deviceOtp.length < 6}
-                className="w-full rounded-lg bg-amber-600 px-4 py-3 font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full rounded-xl bg-[#d97706] px-4 py-3 font-bold text-white hover:bg-[#b45309] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {deviceApprovalLoading ? 'Đang xác minh...' : 'Xác minh và đăng nhập'}
               </button>
@@ -1078,7 +1079,7 @@ export default function LoginForm() {
               setSelectedDeviceJti('');
               setDeviceOtpCountdown(0);
             }}
-            className="w-full text-sm text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200 underline"
+            className="w-full text-sm font-semibold text-[#5c4d43] hover:text-[#bd111c] underline underline-offset-4"
           >
             Quay lại đăng nhập
           </button>
@@ -1086,17 +1087,17 @@ export default function LoginForm() {
       ) : otpStep ? (
         <div className="space-y-6">
           <div className="text-center">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-indigo-100 mb-4">
-              <svg className="w-8 h-8 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full border border-[#fecdd3] bg-[#fff1f2] mb-4 shadow-[0_8px_22px_rgba(189,17,28,0.12)]">
+              <svg className="w-8 h-8 text-[#bd111c]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </svg>
             </div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">{t('auth.otpTitle')}</h2>
-            <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">{t('auth.otpSent')}</p>
+            <h2 className="text-xl font-black text-[#241c17]">{t('auth.otpTitle')}</h2>
+            <p className="text-sm font-medium text-[#5c4d43] mt-1">{t('auth.otpSent')}</p>
           </div>
 
           {/* OTP Input */}
-          <div className="flex justify-center gap-2" onPaste={handleOtpPaste}>
+          <div className="flex justify-center gap-2 sm:gap-2.5" onPaste={handleOtpPaste}>
             {otpValues.map((digit, i) => (
               <input
                 key={i}
@@ -1108,27 +1109,33 @@ export default function LoginForm() {
                 onChange={e => handleOtpChange(i, e.target.value)}
                 onKeyDown={e => handleOtpKeyDown(i, e)}
                 disabled={isSubmitting}
-                className={`w-10 h-10 sm:w-12 sm:h-12 text-center text-xl sm:text-2xl font-bold border rounded-xl text-slate-950 dark:text-white transition-all outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 ${digit ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-500/20' : 'border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-950'} ${isSubmitting ? 'opacity-50' : ''}`}
+                aria-label={`Mã OTP ký tự ${i + 1}`}
+                style={{
+                  backgroundColor: digit ? '#fff5f5' : '#ffffff',
+                  color: '#1f1a17',
+                  caretColor: '#c1121f',
+                }}
+                className={`w-11 h-12 sm:w-12 sm:h-13 text-center text-xl sm:text-2xl font-black border-2 rounded-xl shadow-[0_8px_20px_rgba(90,54,24,0.08)] transition-all outline-none focus:ring-4 focus:ring-[#c1121f]/20 focus:border-[#bd111c] ${digit ? 'border-[#bd111c]' : 'border-[#d6c7bc] hover:border-[#bd111c]/60'} ${isSubmitting ? 'opacity-50' : ''}`}
               />
             ))}
           </div>
 
           {otpError && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm text-center">
+            <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] px-4 py-3 text-sm font-semibold text-center">
               {otpError}
             </div>
           )}
 
           {isSubmitting && (
             <div className="flex justify-center">
-              <svg className="animate-spin h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24">
+              <svg className="animate-spin h-6 w-6 text-[#bd111c]" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
             </div>
           )}
 
-          <div className="text-center space-y-2">
+          <div className="text-center space-y-2.5">
             {isTurnstileEnabled && (
               <TurnstileBox
                 action="otp_resend"
@@ -1137,13 +1144,13 @@ export default function LoginForm() {
                 onTokenChange={setTurnstileToken}
               />
             )}
-            <p className="text-sm text-gray-500 dark:text-slate-400">
+            <p className="text-sm font-medium text-[#5c4d43]">
               {t('auth.noOtp')}{' '}
               <button
                 type="button"
                 onClick={handleResendOtp}
                 disabled={otpCountdown > 0 || otpResending || isSubmitting || (isTurnstileEnabled && !turnstileToken)}
-                className={`font-semibold ${otpCountdown > 0 ? 'text-gray-400 cursor-not-allowed' : 'text-indigo-600 hover:text-indigo-500'}`}
+                className={`font-bold transition-colors ${otpCountdown > 0 ? 'text-[#8c786a] cursor-not-allowed' : 'text-[#bd111c] hover:text-[#8d0d14] underline underline-offset-2'}`}
               >
                 {otpCountdown > 0 ? format('auth.resendIn', { seconds: otpCountdown }) : otpResending ? t('auth.resending') : t('auth.resendCode')}
               </button>
@@ -1151,7 +1158,7 @@ export default function LoginForm() {
             <button
               type="button"
               onClick={handleBackToLogin}
-              className="text-sm text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200 underline"
+              className="text-sm font-semibold text-[#5c4d43] hover:text-[#bd111c] underline underline-offset-4 transition-colors"
             >
               ← {t('auth.backToLogin')}
             </button>
@@ -1160,7 +1167,7 @@ export default function LoginForm() {
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
         {successMessage && (
-          <div role="status" aria-live="polite" className="flex items-start gap-3 rounded-2xl border-2 border-emerald-400 bg-emerald-50 px-4 py-3.5 text-emerald-900 shadow-sm">
+          <div role="status" aria-live="polite" className="flex items-start gap-3 rounded-2xl border-2 border-[#34d399] bg-[#ecfdf5] px-4 py-3.5 text-[#065f46] shadow-sm">
             <FiShield className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div>
               <p className="text-sm font-black">Thao tác thành công</p>
@@ -1170,16 +1177,16 @@ export default function LoginForm() {
         )}
 
         {deviceLimitNotice ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50/95 p-4 shadow-sm dark:border-rose-900/60 dark:bg-rose-950/40">
+          <div className="rounded-2xl border border-[#fecdd3] bg-[#fff1f2] p-4 shadow-sm">
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-900/60 dark:text-rose-300">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ffe4e6] text-[#be123c]">
                 <FiShield size={20} />
               </div>
               <div className="min-w-0 flex-1">
-                <h4 className="text-sm font-black text-rose-900 dark:text-rose-200">
+                <h4 className="text-sm font-black text-[#881337]">
                   {deviceLimitNotice.title}
                 </h4>
-                <p className="mt-1 text-xs font-semibold leading-relaxed text-rose-700 dark:text-rose-300">
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-[#9f1239]">
                   {deviceLimitNotice.message}
                 </p>
 
@@ -1195,7 +1202,7 @@ export default function LoginForm() {
                   </a>
                   <a
                     href={`tel:${deviceLimitNotice.phone}`}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-800 transition hover:bg-rose-50 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-200 dark:hover:bg-slate-800 active:scale-95"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#fda4af] bg-[#ffffff] px-3 py-2 text-xs font-bold text-[#9f1239] transition hover:bg-[#fff1f2] active:scale-95"
                   >
                     <FiPhone size={13} />
                     <span>Gọi {deviceLimitNotice.phone}</span>
@@ -1205,7 +1212,7 @@ export default function LoginForm() {
             </div>
           </div>
         ) : errors.general ? (
-          <div role="alert" aria-live="assertive" className="flex items-start gap-3 rounded-2xl border-2 border-red-400 bg-red-50 px-4 py-3.5 text-red-800 shadow-sm dark:border-red-700 dark:bg-red-950/40 dark:text-red-200">
+          <div role="alert" aria-live="assertive" className="flex items-start gap-3 rounded-2xl border-2 border-[#f87171] bg-[#fef2f2] px-4 py-3.5 text-[#991b1b] shadow-sm">
             <FiAlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-black">Không thể đăng nhập</p>

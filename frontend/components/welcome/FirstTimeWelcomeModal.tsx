@@ -87,6 +87,69 @@ export default function FirstTimeWelcomeModal({
   if (!isVisible) return null;
 
   const displayName = userName?.trim() || '';
+  const rawTitle = (config.title || DEFAULT_WELCOME_SETTINGS.title).trim();
+
+  const renderDynamicTitle = () => {
+    if (!displayName) {
+      return rawTitle;
+    }
+
+    const nameHighlight = (
+      <span className="bg-gradient-to-r from-rose-400 via-amber-200 to-rose-400 bg-clip-text text-transparent">
+        {displayName}
+      </span>
+    );
+
+    // 1. Explicit placeholder {name} or {{name}}
+    if (/\{\{?name\}?\}/i.test(rawTitle)) {
+      const parts = rawTitle.split(/\{\{?name\}?\}/i);
+      return (
+        <>
+          {parts.map((part, idx) => (
+            <span key={idx}>
+              {part}
+              {idx < parts.length - 1 ? nameHighlight : null}
+            </span>
+          ))}
+        </>
+      );
+    }
+
+    // 2. Pattern: "Chào mừng bạn ..." -> replace "bạn" with user's name and preserve admin's custom suffix
+    const chaoMungBanMatch = rawTitle.match(/^(chào\s+mừng)\s+bạn(?:\s+(.*))?$/i);
+    if (chaoMungBanMatch) {
+      const prefix = chaoMungBanMatch[1];
+      const rest = (chaoMungBanMatch[2] || '').trim();
+      return (
+        <>
+          {prefix} {nameHighlight}
+          {rest ? (
+            <>
+              <br />
+              {rest}
+            </>
+          ) : null}
+        </>
+      );
+    }
+
+    // 3. Pattern: "Chào mừng đến với ..." -> insert user's name right after "Chào mừng"
+    const chaoMungPrefixMatch = rawTitle.match(/^(chào\s+mừng)\s+(đến\s+với\b.*)$/i);
+    if (chaoMungPrefixMatch) {
+      const prefix = chaoMungPrefixMatch[1];
+      const rest = (chaoMungPrefixMatch[2] || '').trim();
+      return (
+        <>
+          {prefix} {nameHighlight}
+          <br />
+          {rest}
+        </>
+      );
+    }
+
+    // 4. Completely custom heading -> show exact admin title without overwriting
+    return rawTitle;
+  };
 
   return (
     <AnimatePresence>
@@ -170,15 +233,7 @@ export default function FirstTimeWelcomeModal({
             transition={{ duration: 0.6, delay: 0.45, ease: 'easeOut' }}
             className="mt-5 text-2xl font-black tracking-tight sm:text-3xl md:text-4xl leading-tight"
           >
-            {displayName ? (
-              <>
-                Chào mừng <span className="bg-gradient-to-r from-rose-400 via-amber-200 to-rose-400 bg-clip-text text-transparent">{displayName}</span>
-                <br />
-                đến với CSCA MOLI.STUDIO!
-              </>
-            ) : (
-              config.title
-            )}
+            {renderDynamicTitle()}
           </motion.h1>
 
           {/* Description */}

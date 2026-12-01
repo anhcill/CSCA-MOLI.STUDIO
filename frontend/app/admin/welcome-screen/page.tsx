@@ -95,11 +95,13 @@ export default function AdminWelcomeScreenPage() {
       showToast('Đã lưu cấu hình Màn chào mừng & 404 thành công!');
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err: any) {
-      console.warn('Backend save notice, cached locally:', err?.message);
-      // Still consider success locally
-      saveCachedWelcomeSettings(config);
-      setOriginalConfig(config);
-      showToast('Đã lưu cấu hình thành công (lưu cục bộ & hệ thống)!');
+      console.error('Backend save error:', err?.response?.data || err?.message);
+      const serverMsg = err?.response?.data?.message;
+      showToast(
+        serverMsg
+          ? `Lưu máy chủ thất bại: ${serverMsg}`
+          : 'Không thể lưu lên máy chủ, vui lòng kiểm tra kết nối và thử lại.'
+      );
     } finally {
       setSaving(false);
     }
@@ -516,9 +518,16 @@ export default function AdminWelcomeScreenPage() {
                 <div className="h-40 w-40">
                   <LottiePlayer animationData={pigeonAnimation} loop={true} autoplay={true} />
                 </div>
-                <div className="mt-2 text-xs font-bold text-rose-400">Bồ câu đưa thư (Pigeon)</div>
-                <div className="mt-1 text-[11px] text-slate-400">
-                  Tượng trưng cho tin vui học bổng và hành trình vươn xa
+                {config.badge ? (
+                  <span className="mt-2 inline-flex items-center rounded-full border border-rose-400/30 bg-rose-500/15 px-3 py-0.5 text-[10px] font-black uppercase tracking-widest text-rose-300">
+                    {config.badge}
+                  </span>
+                ) : null}
+                <div className="mt-2 text-xs font-extrabold text-white line-clamp-2">
+                  {config.title || DEFAULT_WELCOME_SETTINGS.title}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-400 line-clamp-2">
+                  {config.description || DEFAULT_WELCOME_SETTINGS.description}
                 </div>
                 <button
                   type="button"

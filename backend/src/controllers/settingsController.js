@@ -128,54 +128,58 @@ async function updateSettings(req, res) {
       next.exam_date = req.body.exam_date;
     }
 
-    if (req.body.public_ai_provider !== undefined) {
-      if (normalizeProvider(req.body.public_ai_provider, '') !== PROVIDERS.NINE_ROUTER) {
-        return res.status(400).json({ success: false, message: 'User thường chỉ dùng 9Router.' });
+    const hasAiPayload = AI_KEYS.some((key) => req.body[key] !== undefined);
+
+    if (hasAiPayload) {
+      if (req.body.public_ai_provider !== undefined) {
+        if (normalizeProvider(req.body.public_ai_provider, '') !== PROVIDERS.NINE_ROUTER) {
+          return res.status(400).json({ success: false, message: 'User thường chỉ dùng 9Router.' });
+        }
+        next.public_ai_provider = PROVIDERS.NINE_ROUTER;
       }
-      next.public_ai_provider = PROVIDERS.NINE_ROUTER;
-    }
 
-    const premiumProvider = req.body.premium_ai_provider !== undefined
-      ? normalizeProvider(req.body.premium_ai_provider, '')
-      : normalizeProvider(current.premium_ai_provider);
-    if (!premiumProvider) {
-      return res.status(400).json({ success: false, message: 'Provider VIP/Premium không hợp lệ.' });
-    }
-    if (req.body.premium_ai_provider !== undefined) next.premium_ai_provider = premiumProvider;
-
-    const modelFields = [
-      ['public_ai_9router_model', PROVIDERS.NINE_ROUTER],
-      ['public_ai_free_9router_model', PROVIDERS.NINE_ROUTER],
-      ['premium_ai_deepseek_model', PROVIDERS.DEEPSEEK],
-      ['admin_question_review_model', PROVIDERS.NINE_ROUTER],
-      ['admin_question_review_fallback_model', PROVIDERS.NINE_ROUTER],
-    ];
-    for (const [field, provider] of modelFields) {
-      if (req.body[field] === undefined) continue;
-      const model = normalizeModel(req.body[field]);
-      if (!isAllowedModel(provider, model)) {
-        return res.status(400).json({ success: false, message: `Model không hợp lệ cho ${provider}: ${model}` });
+      const premiumProvider = req.body.premium_ai_provider !== undefined
+        ? normalizeProvider(req.body.premium_ai_provider, '')
+        : normalizeProvider(current.premium_ai_provider);
+      if (!premiumProvider) {
+        return res.status(400).json({ success: false, message: 'Provider VIP/Premium không hợp lệ.' });
       }
-      next[field] = model;
-      if (String(current[field]) !== model) addRequiredPair(requiredTests, provider, model);
-    }
+      if (req.body.premium_ai_provider !== undefined) next.premium_ai_provider = premiumProvider;
 
-    if (req.body.public_ai_fallback_provider !== undefined) {
-      const fallbackProvider = normalizeProvider(req.body.public_ai_fallback_provider, '');
-      if (!fallbackProvider) {
-        return res.status(400).json({ success: false, message: 'Fallback provider không hợp lệ.' });
+      const modelFields = [
+        ['public_ai_9router_model', PROVIDERS.NINE_ROUTER],
+        ['public_ai_free_9router_model', PROVIDERS.NINE_ROUTER],
+        ['premium_ai_deepseek_model', PROVIDERS.DEEPSEEK],
+        ['admin_question_review_model', PROVIDERS.NINE_ROUTER],
+        ['admin_question_review_fallback_model', PROVIDERS.NINE_ROUTER],
+      ];
+      for (const [field, provider] of modelFields) {
+        if (req.body[field] === undefined) continue;
+        const model = normalizeModel(req.body[field]);
+        if (!isAllowedModel(provider, model)) {
+          return res.status(400).json({ success: false, message: `Model không hợp lệ cho ${provider}: ${model}` });
+        }
+        next[field] = model;
+        if (String(current[field]) !== model) addRequiredPair(requiredTests, provider, model);
       }
-      next.public_ai_fallback_provider = fallbackProvider;
-    }
 
-    const premiumModel = premiumProvider === PROVIDERS.DEEPSEEK
-      ? (next.premium_ai_deepseek_model || current.premium_ai_deepseek_model)
-      : (next.public_ai_9router_model || current.public_ai_9router_model);
-    if (!isAllowedModel(premiumProvider, premiumModel)) {
-      return res.status(400).json({ success: false, message: 'Model VIP/Premium không khớp provider.' });
-    }
-    if (String(current.premium_ai_provider) !== premiumProvider) {
-      addRequiredPair(requiredTests, premiumProvider, premiumModel);
+      if (req.body.public_ai_fallback_provider !== undefined) {
+        const fallbackProvider = normalizeProvider(req.body.public_ai_fallback_provider, '');
+        if (!fallbackProvider) {
+          return res.status(400).json({ success: false, message: 'Fallback provider không hợp lệ.' });
+        }
+        next.public_ai_fallback_provider = fallbackProvider;
+      }
+
+      const premiumModel = premiumProvider === PROVIDERS.DEEPSEEK
+        ? (next.premium_ai_deepseek_model || current.premium_ai_deepseek_model)
+        : (next.public_ai_9router_model || current.public_ai_9router_model);
+      if (!isAllowedModel(premiumProvider, premiumModel)) {
+        return res.status(400).json({ success: false, message: 'Model VIP/Premium không khớp provider.' });
+      }
+      if (String(current.premium_ai_provider) !== premiumProvider) {
+        addRequiredPair(requiredTests, premiumProvider, premiumModel);
+      }
     }
 
     if (req.body.welcome_settings !== undefined) {
