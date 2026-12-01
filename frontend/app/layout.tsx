@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans, Noto_Sans_SC } from "next/font/google";
 import Providers from "@/components/layout/Providers";
 import ClientShell from "@/components/layout/ClientShell";
 import GlobalFeedbackBridge from "@/components/common/GlobalFeedbackBridge";
@@ -11,15 +11,23 @@ import "./globals.css";
 import "@/components/admin/MathInput.css";
 
 const inter = Inter({
-  subsets: ["latin"],
+  subsets: ["latin", "vietnamese"],
   variable: "--font-inter",
   display: "swap",
 });
 
 const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
+  subsets: ["latin", "vietnamese"],
   variable: "--font-jakarta",
   display: "swap",
+});
+
+const notoSansSC = Noto_Sans_SC({
+  weight: ["400", "500", "600", "700"],
+  subsets: ["latin"],
+  variable: "--font-noto-sc",
+  display: "swap",
+  preload: false,
 });
 
 const SITE_URL = getCanonicalSiteUrl();
@@ -72,7 +80,7 @@ export default function RootLayout({
   const gaId = process.env.NEXT_PUBLIC_GA_ID;
 
   return (
-    <html lang="vi" suppressHydrationWarning className={`${inter.variable} ${plusJakarta.variable}`}>
+    <html lang="vi" suppressHydrationWarning className={`${inter.variable} ${plusJakarta.variable} ${notoSansSC.variable}`}>
       <head>
         {/* Start the Turnstile connection before the auth form mounts. */}
         <link rel="preconnect" href="https://challenges.cloudflare.com" crossOrigin="anonymous" />

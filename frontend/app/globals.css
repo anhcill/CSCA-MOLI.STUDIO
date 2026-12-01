@@ -595,28 +595,29 @@ html {
 }
 
 
-/* Keep formulas comfortably readable in learner-facing exam and result screens. */
+/* Keep formulas and bilingual Vietnamese/Chinese exam text balanced and crisp. */
 .exam-content-text {
   font-family:
-    "Microsoft YaHei",
-    "PingFang SC",
-    "Noto Sans CJK SC",
-    "Noto Sans",
     var(--font-inter),
     var(--font-jakarta),
-    Arial,
+    var(--font-noto-sc),
+    "PingFang SC",
+    "Noto Sans CJK SC",
+    "Microsoft YaHei",
+    "Hiragino Sans GB",
     sans-serif;
   font-style: normal;
   letter-spacing: normal;
+  text-rendering: optimizeLegibility;
 }
 
 .exam-math-readable {
-  font-size: 1.0625rem !important;
-  line-height: 1.85 !important;
+  font-size: 1.0625rem;
+  line-height: 1.8;
 }
 
 .exam-math-readable .katex {
-  font-size: 1.2em;
+  font-size: 1.1em;
 }
 
 .exam-math-readable .katex-display {
@@ -628,17 +629,38 @@ html {
 
 @media (min-width: 640px) {
   .exam-math-readable {
-    font-size: 1.125rem !important;
+    font-size: 1.125rem;
   }
 }
 
-/* The active exam needs an extra step up because learners read it for long periods. */
+/* Primary question stem: comfortable reading step with harmonized KaTeX scale. */
 .exam-taking-math {
-  font-size: 1.1875rem !important;
+  font-size: 1.125rem;
+  line-height: 1.8;
 }
 
 .exam-taking-math .katex {
-  font-size: 1.25em;
+  font-size: 1.1em;
+}
+
+/* Multiple-choice option text: one clear step below the question stem. */
+.exam-option-math {
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+.exam-option-math .katex {
+  font-size: 1.08em;
+}
+
+/* Secondary / translated helper lines under primary stem or option. */
+.exam-secondary-math {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+}
+
+.exam-secondary-math .katex {
+  font-size: 1.06em;
 }
 
 /* Temporary National Day skin: only enabled by the scoped homepage wrapper. */
@@ -720,6 +742,12 @@ html {
 
 @media (min-width: 640px) {
   .exam-taking-math {
-    font-size: 1.25rem !important;
+    font-size: 1.25rem;
+  }
+  .exam-option-math {
+    font-size: 1.125rem;
+  }
+  .exam-secondary-math {
+    font-size: 1rem;
   }
 }

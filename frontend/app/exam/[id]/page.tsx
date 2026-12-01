@@ -1691,7 +1691,7 @@ export default function ExamPage() {
 
   return (
     <div
-      className={`exam-content-text min-h-screen bg-[#f8fafc] selection:bg-indigo-200 ${practiceMode ? '' : 'exam-protected'}`}
+      className={`min-h-screen bg-[#f8fafc] selection:bg-indigo-200 dark:bg-[#070b14] dark:selection:bg-violet-500/40 ${practiceMode ? '' : 'exam-protected'}`}
       style={practiceMode ? undefined : {
         WebkitUserSelect: 'none',
         userSelect: 'none',
@@ -1899,16 +1899,16 @@ export default function ExamPage() {
              
              {/* Question Badge */}
              <div className="flex items-center gap-3 mb-6">
-                <span className="bg-indigo-100 text-indigo-700 px-3 py-1 rounded-lg text-sm font-black uppercase tracking-widest border border-indigo-200">
-                   Câu Hỏi {currentQuestionIndex + 1}
+                <span className="bg-indigo-100 text-indigo-700 px-3.5 py-1.5 rounded-xl text-sm font-extrabold tracking-wide border border-indigo-200 dark:bg-violet-500/20 dark:text-violet-200 dark:border-violet-400/40">
+                   Câu hỏi {currentQuestionIndex + 1}
                  </span>
                 <button
                   type="button"
                   onClick={toggleFlag}
-                  className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1 text-sm font-bold transition-colors ${
+                  className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-1.5 text-sm font-bold transition-colors ${
                     flaggedQuestions.has(currentQuestion.id)
-                      ? 'border-amber-300 bg-amber-100 text-amber-700'
-                      : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+                      ? 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-400/50 dark:bg-amber-500/20 dark:text-amber-200'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800'
                   }`}
                 >
                   <FiFlag size={15} />
@@ -1918,11 +1918,11 @@ export default function ExamPage() {
 
              {/* Group Context / Passage */}
              {currentQuestion.groupContext && currentQuestion.groupContext.text && (
-                <div className="mb-8 bg-amber-50/50 p-6 rounded-2xl border border-amber-200/60 shadow-sm relative overflow-hidden">
+                <div className="mb-8 bg-amber-50/50 p-6 rounded-2xl border border-amber-200/60 shadow-sm relative overflow-hidden dark:bg-amber-950/20 dark:border-amber-500/30">
                    <div className="absolute top-0 left-0 w-1.5 h-full bg-gradient-to-b from-amber-400 to-orange-400" />
                    <RichMathText
                       value={currentQuestion.groupContext.text}
-                      className="exam-content-text text-[17px] font-normal leading-[1.9] text-slate-800"
+                      className="exam-content-text exam-math-readable font-normal text-slate-800 dark:text-slate-100"
                    />
                    {currentQuestion.groupContext.image && (
                       <img src={currentQuestion.groupContext.image} alt="Passage" className="mt-5 max-w-full rounded-xl border border-amber-100 shadow-sm" />
@@ -1931,18 +1931,18 @@ export default function ExamPage() {
              )}
 
              {/* Question Text */}
-             <div className="exam-content-text mb-6 text-lg font-medium leading-[1.75] text-slate-800 sm:mb-8 sm:text-xl sm:leading-[1.8] md:text-[21px]">
-                <RichMathText value={questionText.primary} className="exam-math-readable exam-taking-math text-inherit" />
+             <div className="exam-content-text mb-6 font-medium text-slate-800 dark:text-slate-100 sm:mb-8">
+                <RichMathText value={questionText.primary} className="exam-content-text exam-taking-math text-inherit" />
                 
                 {questionText.secondary && (
-                  <div className="text-lg md:text-xl font-medium text-slate-500 mt-5 pt-5 border-t border-dashed border-slate-200 leading-[1.8]">
-                    <RichMathText value={questionText.secondary} className="exam-math-readable exam-taking-math text-inherit" />
+                  <div className="font-normal text-slate-500 dark:text-slate-400 mt-4 pt-4 border-t border-dashed border-slate-200 dark:border-slate-700/80">
+                    <RichMathText value={questionText.secondary} className="exam-content-text exam-secondary-math text-inherit" />
                   </div>
                 )}
 
                 {questionText.tertiary && (
-                  <div className="text-lg md:text-xl font-medium text-slate-400 mt-5 pt-5 border-t border-dashed border-slate-200 leading-[1.8]">
-                    <RichMathText value={questionText.tertiary} className="exam-math-readable exam-taking-math text-inherit" />
+                  <div className="font-normal text-slate-400 dark:text-slate-500 mt-4 pt-4 border-t border-dashed border-slate-200 dark:border-slate-700/80">
+                    <RichMathText value={questionText.tertiary} className="exam-content-text exam-secondary-math text-inherit" />
                   </div>
                 )}
              </div>
@@ -2046,21 +2046,21 @@ export default function ExamPage() {
                             : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50 bg-white dark:border-slate-700 dark:bg-slate-900/80 dark:hover:border-violet-400 dark:hover:bg-slate-800'
                           }`}
                       >
-                        <div className={`shrink-0 w-8 h-8 rounded-full border-2 flex items-center justify-center font-bold text-sm transition-all ${
+                        <div className={`shrink-0 w-9 h-9 rounded-full border-2 flex items-center justify-center font-extrabold text-sm transition-all ${
                             isSelected
                             ? 'border-indigo-600 bg-indigo-600 text-white dark:border-violet-300 dark:bg-violet-500'
-                            : 'border-slate-300 text-slate-500 group-hover:border-indigo-300 group-hover:text-indigo-500 bg-white dark:border-slate-600 dark:bg-slate-950 dark:text-slate-300 dark:group-hover:border-violet-400 dark:group-hover:text-violet-300'
+                            : 'border-slate-300 text-slate-600 group-hover:border-indigo-400 group-hover:text-indigo-600 bg-white dark:border-slate-600 dark:bg-slate-950 dark:text-slate-200 dark:group-hover:border-violet-400 dark:group-hover:text-violet-300'
                           }`}>
                           {isSelected ? <FiCheck strokeWidth={3} /> : letter}
                         </div>
-                        <div className="min-w-0 flex-1 mt-0.5">
+                        <div className="min-w-0 flex-1 pt-0.5">
                           <RichMathText
                             value={answerText.primary}
-                            className={`exam-content-text exam-math-readable exam-taking-math text-base font-medium leading-relaxed ${isSelected ? 'text-indigo-900 dark:text-violet-100' : 'text-slate-700 dark:text-slate-100'}`}
+                            className={`exam-content-text exam-option-math font-medium ${isSelected ? 'text-indigo-900 dark:text-violet-100' : 'text-slate-800 dark:text-slate-100'}`}
                           />
                           {answerText.secondary && (
-                            <div className={`mt-2 text-sm leading-relaxed ${isSelected ? 'text-indigo-700/80 dark:text-violet-200' : 'text-slate-500 dark:text-slate-400'}`}>
-                              <RichMathText value={answerText.secondary} className="exam-math-readable exam-taking-math text-inherit" />
+                            <div className={`mt-1.5 ${isSelected ? 'text-indigo-700/85 dark:text-violet-200' : 'text-slate-500 dark:text-slate-400'}`}>
+                              <RichMathText value={answerText.secondary} className="exam-content-text exam-secondary-math text-inherit" />
                             </div>
                           )}
                           {answer.image_url && (
@@ -2140,30 +2140,30 @@ export default function ExamPage() {
                    </div>
                   )}
                   {(currentFeedback.explanation || currentFeedback.explanation_cn || currentFeedback.explanation_en || currentFeedback.explanation_image_url) && (
-                    <div className="mt-3 rounded-xl border border-white/70 bg-white/90 p-4 shadow-sm">
-                      <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-800">Giải thích:</p>
+                    <div className="mt-3 rounded-xl border border-white/70 bg-white/90 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900/90">
+                      <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-800 dark:text-slate-100">Giải thích:</p>
                       {feedbackExplanationText.primary && (
                         <>
                           <RichMathText
                             value={feedbackExplanationText.primary}
                             readableBreaks
-                            className="exam-math-readable exam-taking-math text-base leading-7 text-slate-800"
+                            className="exam-content-text exam-math-readable text-slate-800 dark:text-slate-100"
                           />
                           {feedbackExplanationText.secondary && (
-                            <div className="mt-3 border-t border-dashed border-slate-200 pt-3">
+                            <div className="mt-3 border-t border-dashed border-slate-200 dark:border-slate-700 pt-3">
                               <RichMathText
                                 value={feedbackExplanationText.secondary}
                                 readableBreaks
-                                className="exam-math-readable exam-taking-math text-base leading-7 text-slate-500"
+                                className="exam-content-text exam-secondary-math text-slate-500 dark:text-slate-400"
                               />
                             </div>
                           )}
                           {feedbackExplanationText.tertiary && (
-                            <div className="mt-3 border-t border-dashed border-slate-200 pt-3">
+                            <div className="mt-3 border-t border-dashed border-slate-200 dark:border-slate-700 pt-3">
                               <RichMathText
                                 value={feedbackExplanationText.tertiary}
                                 readableBreaks
-                                className="exam-math-readable exam-taking-math text-base leading-7 text-slate-400"
+                                className="exam-content-text exam-secondary-math text-slate-400 dark:text-slate-500"
                               />
                             </div>
                           )}
@@ -2184,25 +2184,25 @@ export default function ExamPage() {
            </div>
 
            {/* Mobile / Screen bottom Navigation Bar */}
-           <div className="mt-6 bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4 flex items-center justify-between">
+           <div className="mt-6 bg-white dark:bg-slate-900/95 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-3 sm:p-4 flex items-center justify-between">
               <button
                 onClick={() => setCurrentQuestionIndex((prev) => Math.max(0, prev - 1))}
                 disabled={currentQuestionIndex === 0}
-                className="flex items-center gap-2 px-5 py-3 rounded-xl font-bold transition-all text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent"
+                className="flex items-center gap-2 px-5 py-3 rounded-xl font-bold transition-all text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 disabled:opacity-40 disabled:hover:bg-transparent"
               >
-                <FiChevronLeft size={20} /> <span className="hidden sm:inline">Câu Trước Đó</span>
+                <FiChevronLeft size={20} /> <span className="hidden sm:inline">Câu trước</span>
               </button>
 
-              <div className="text-slate-400 font-bold px-4">
+              <div className="text-slate-500 dark:text-slate-300 font-bold px-4 tabular-nums">
                  {currentQuestionIndex + 1} / {questions.length}
               </div>
 
               <button
                 onClick={() => setCurrentQuestionIndex((prev) => Math.min(questions.length - 1, prev + 1))}
                 disabled={currentQuestionIndex === questions.length - 1}
-                className="flex items-center gap-2 px-5 py-3 rounded-xl font-bold transition-all text-indigo-700 bg-indigo-50 active:bg-indigo-100 disabled:opacity-40 disabled:hover:bg-indigo-50"
+                className="flex items-center gap-2 px-5 py-3 rounded-xl font-bold transition-all bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 active:bg-indigo-800 dark:bg-violet-600 dark:text-white dark:hover:bg-violet-500 disabled:opacity-40 disabled:hover:bg-indigo-600 dark:disabled:hover:bg-violet-600"
               >
-                <span className="hidden sm:inline">Câu Tiếp Theo</span> <FiChevronRight size={20} />
+                <span className="hidden sm:inline">Câu tiếp theo</span> <FiChevronRight size={20} />
               </button>
            </div>
         </div>
@@ -2215,7 +2215,7 @@ export default function ExamPage() {
               <div className="p-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-slate-600 dark:text-slate-300">
                  <FiGrid />
               </div>
-              <h3 className="font-bold text-slate-800 dark:text-white tracking-tight">Biểu Đồ Câu Hỏi</h3>
+              <h3 className="font-bold text-slate-800 dark:text-white tracking-tight">Bảng câu hỏi</h3>
             </div>
             
             <div className="mb-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
