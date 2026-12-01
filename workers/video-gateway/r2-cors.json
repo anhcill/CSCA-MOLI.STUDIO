@@ -3,6 +3,7 @@
     {
       "allowed": {
         "origins": [
+          "https://molycsca.com",
           "https://molystudio.online",
           "https://www.molystudio.online",
           "https://csca-moli-studio.vercel.app",

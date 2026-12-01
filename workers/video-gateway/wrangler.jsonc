@@ -15,6 +15,6 @@
   "vars": {
     "VIDEO_PLAYBACK_TOKEN_ISSUER": "csca-api",
     "VIDEO_PLAYBACK_TOKEN_AUDIENCE": "csca-video-gateway",
-    "VIDEO_ALLOWED_ORIGINS": "https://molystudio.online,https://www.molystudio.online"
+    "VIDEO_ALLOWED_ORIGINS": "https://molycsca.com,https://molystudio.online,https://www.molystudio.online"
   }
 }
