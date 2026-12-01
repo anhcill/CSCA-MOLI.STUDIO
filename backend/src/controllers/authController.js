@@ -1217,6 +1217,8 @@ const getAllowedFacebookRedirectOrigins = () => {
 
   return new Set([
     'http://localhost:3000',
+    'https://molycsca.com',
+    'https://www.molycsca.com',
     'https://molystudio.online',
     'https://www.molystudio.online',
     'https://moli.studio',

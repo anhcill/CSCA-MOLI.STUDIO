@@ -34,6 +34,8 @@ function initSocket(httpServer) {
   const allowedOrigins = [
     process.env.FRONTEND_URL || 'http://localhost:3000',
     'https://csca-moli-studio.vercel.app',
+    'https://molycsca.com',
+    'https://www.molycsca.com',
     'https://molystudio.online',
     'https://www.molystudio.online',
     'https://moli.studio',
