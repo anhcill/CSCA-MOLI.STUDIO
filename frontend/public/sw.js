@@ -1,6 +1,6 @@
 // Service Worker - Safe caching strategy
 // Version bump -> old caches purged on activate
-const APP_VERSION = '4.1';
+const APP_VERSION = '4.2';
 const CACHE_VERSION = `csca-moli-v${APP_VERSION}`;
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const IMAGE_CACHE = `images-${CACHE_VERSION}`;
@@ -117,11 +117,11 @@ self.addEventListener('fetch', (event) => {
   // ── NEVER cache sensitive API routes ──
   if (API_BLACKLIST.some((path) => url.pathname.startsWith(path))) return;
 
-  // ── Navigation requests: network-first → offline page ──
+  // ── Navigation requests: retry a transient network failure before showing offline ──
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
-        .catch(() => caches.match('/offline.html'))
+      fetchNavigation(request)
+        .catch(async () => (await caches.match('/offline.html')) || Response.error())
     );
     return;
   }
@@ -196,6 +196,16 @@ self.addEventListener('fetch', (event) => {
 
   // All other requests: network only (don't cache random stuff)
 });
+
+async function fetchNavigation(request) {
+  try {
+    return await fetch(request);
+  } catch {
+    // A failed navigation can be a brief connection handoff, not an offline user.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return fetch(request);
+  }
+}
 
 // ─── Helper: trim cache to max entries ───
 function trimCache(cacheName, maxItems) {

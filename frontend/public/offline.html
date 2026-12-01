@@ -3,74 +3,151 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#1e40af" />
-  <title>Mất kết nối - CSCA MOLI</title>
+  <meta name="theme-color" content="#0c1018" />
+  <meta name="robots" content="noindex" />
+  <title>Không tải được trang | Moly</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
     body {
       min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      min-height: 100dvh;
+      margin: 0;
+      display: grid;
+      place-items: center;
       padding: 24px;
-      background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);
-      color: #fff;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 50% 15%, rgba(73, 103, 136, .16), transparent 42%),
+        #0c1018;
+      color: #f4f6f9;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 440px; text-align: center; }
+    main { width: min(100%, 480px); }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 22px;
+      color: #dce4eb;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: .025em;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border: 1px solid #334554;
+      border-radius: 9px;
+      background: #1b2a32;
+      color: #a9e4d3;
+      font-size: 16px;
+      font-weight: 800;
+    }
+    .card {
+      padding: clamp(28px, 7vw, 42px);
+      border: 1px solid #293441;
+      border-radius: 28px;
+      background: #151c27;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, .24);
+    }
     .icon {
-      width: 84px;
-      height: 84px;
-      margin: 0 auto 24px;
-      display: flex;
+      width: 56px;
+      height: 56px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 30px;
+      border: 1px solid #314441;
+      border-radius: 17px;
+      background: #1d302e;
+      color: #a9e4d3;
+    }
+    .eyebrow {
+      margin: 0 0 9px;
+      color: #a9e4d3;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(26px, 6vw, 34px);
+      font-weight: 750;
+      letter-spacing: -.035em;
+      line-height: 1.2;
+    }
+    .description {
+      max-width: 36ch;
+      margin: 15px 0 0;
+      color: #aebbc9;
+      font-size: 15px;
+      line-height: 1.7;
+    }
+    button {
+      min-height: 48px;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      border-radius: 24px;
-      background: rgba(255,255,255,0.14);
-      border: 1px solid rgba(255,255,255,0.18);
-    }
-    h1 { margin-bottom: 12px; font-size: 1.55rem; line-height: 1.25; }
-    p { margin-bottom: 8px; color: rgba(255,255,255,0.86); line-height: 1.6; font-size: 0.96rem; }
-    .note {
-      margin-top: 20px;
-      padding: 16px;
-      border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 16px;
-      background: rgba(255,255,255,0.1);
-      font-size: 0.9rem;
-      text-align: left;
-    }
-    .note strong { color: #bfdbfe; }
-    button {
-      margin-top: 28px;
-      padding: 12px 28px;
+      gap: 10px;
+      margin-top: 30px;
+      padding: 0 21px;
       border: 0;
-      border-radius: 14px;
-      background: #fff;
-      color: #1d4ed8;
-      font-size: 1rem;
-      font-weight: 800;
+      border-radius: 12px;
+      background: #b9e9dc;
+      color: #10221f;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 750;
       cursor: pointer;
+      transition: background .15s ease, transform .15s ease;
+    }
+    button:hover { background: #d0f3e9; transform: translateY(-1px); }
+    button:active { transform: translateY(0); }
+    button:focus-visible { outline: 3px solid #e6fff5; outline-offset: 3px; }
+    .help {
+      margin: 24px 0 0;
+      padding-top: 20px;
+      border-top: 1px solid #2a3542;
+      color: #8998a9;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
     }
   </style>
 </head>
 <body>
-  <main class="container">
-    <div class="icon" aria-hidden="true">
-      <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M18.364 5.636a9 9 0 0 1 0 12.728" />
-        <path d="M15.536 8.464a5 5 0 0 1 0 7.072" />
-        <path d="M12.707 11.293a1 1 0 0 1 0 1.414" />
-        <path d="M3 3l18 18" />
-      </svg>
+  <main>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">M</span> Moly</div>
+    <div class="card">
+      <div class="icon" aria-hidden="true">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4.2 9a12.5 12.5 0 0 1 12.1-1.3" />
+          <path d="M7.4 12.3a7.8 7.8 0 0 1 5.4-1.7" />
+          <path d="M10.7 15.6a2.8 2.8 0 0 1 2.2-.2" />
+          <path d="M12 19h.01" />
+          <path d="M3 3l18 18" />
+        </svg>
+      </div>
+      <p class="eyebrow">Kết nối tạm gián đoạn</p>
+      <h1>Chưa tải được trang</h1>
+      <p class="description">Có thể kết nối vừa bị gián đoạn trong chốc lát. Bạn thử tải lại để tiếp tục nhé.</p>
+      <button type="button" onclick="window.location.reload()">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 11a8 8 0 1 1-2.1-5.4" />
+          <path d="M20 4v6h-6" />
+        </svg>
+        Thử lại
+      </button>
+      <p class="help">Nếu vẫn chưa mở được, hãy kiểm tra Wi-Fi hoặc dữ liệu di động rồi thử lại sau ít phút.</p>
     </div>
-    <h1>Không có kết nối mạng</h1>
-    <p>Bạn đang offline. Hãy kiểm tra Wi-Fi hoặc dữ liệu di động rồi thử lại.</p>
-    <div class="note">
-      <strong>Tài khoản vẫn an toàn.</strong><br />
-      Bạn không bị đăng xuất khi mất mạng. Nếu đang làm bài thi, câu trả lời có thể được giữ trên máy và đồng bộ lại khi có mạng.
-    </div>
-    <button type="button" onclick="window.location.reload()">Thử lại</button>
   </main>
+  <script>
+    window.addEventListener('online', function () { window.location.reload(); });
+  </script>
 </body>
 </html>
