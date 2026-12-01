@@ -137,7 +137,7 @@ export default function SubjectStudyShell({
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#fdfaf7] text-slate-800 dark:bg-[#0b1120] dark:text-slate-100">
+    <div className="relative min-h-screen overflow-x-clip bg-[#fdfaf7] text-slate-800 dark:bg-[#0b1120] dark:text-slate-100">
       <div
         className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-90 dark:hidden"
         style={{ backgroundImage: "url('/images/study-bg-20260705b.png')" }}
