@@ -2,152 +2,1103 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0c1018" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f5f8ff" id="theme-color-meta" />
   <meta name="robots" content="noindex" />
-  <title>Không tải được trang | Moly</title>
+  <title>Oops! Mất kết nối rồi | Moly</title>
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem('theme');
+        if (stored === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          var meta = document.getElementById('theme-color-meta');
+          if (meta) meta.setAttribute('content', '#070d1b');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <style>
-    :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
-    body {
+    :root {
+      color-scheme: light;
+      --bg: #f6f9ff;
+      --bg-elevated: rgba(255, 255, 255, 0.78);
+      --bg-pill: rgba(255, 255, 255, 0.88);
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --border: rgba(15, 23, 42, 0.08);
+      --border-strong: rgba(37, 99, 235, 0.16);
+      --brand: #2563eb;
+      --brand-deep: #1d4ed8;
+      --brand-soft: rgba(37, 99, 235, 0.1);
+      --sky-soft: rgba(56, 189, 248, 0.16);
+      --coral: #ef4444;
+      --coral-soft: rgba(239, 68, 68, 0.1);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.12);
+      --amber-text: #b45309;
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.14);
+      --emerald-text: #047857;
+      --grid-dot: rgba(37, 99, 235, 0.1);
+      --shadow-cta: 0 14px 32px -10px rgba(37, 99, 235, 0.48), 0 4px 12px -4px rgba(37, 99, 235, 0.28);
+      --shadow-soft: 0 20px 50px -24px rgba(15, 23, 42, 0.14);
+      --bubble-bg: #ffffff;
+      --bubble-border: rgba(37, 99, 235, 0.18);
+      --bubble-shadow: 0 14px 30px -12px rgba(37, 99, 235, 0.22);
+      --cat-outline: #1e293b;
+      --cloud-fill: #ffffff;
+      --cloud-stroke: #cbd5e1;
+      --ground-shadow: rgba(37, 99, 235, 0.13);
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #070d1b;
+      --bg-elevated: rgba(15, 23, 42, 0.72);
+      --bg-pill: rgba(15, 23, 42, 0.82);
+      --text: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(96, 165, 250, 0.24);
+      --brand: #3b82f6;
+      --brand-deep: #2563eb;
+      --brand-soft: rgba(59, 130, 246, 0.16);
+      --sky-soft: rgba(56, 189, 248, 0.14);
+      --coral: #fb7185;
+      --coral-soft: rgba(251, 113, 133, 0.16);
+      --amber: #fbbf24;
+      --amber-bg: rgba(251, 191, 36, 0.14);
+      --amber-text: #fcd34d;
+      --emerald: #34d399;
+      --emerald-bg: rgba(52, 211, 153, 0.16);
+      --emerald-text: #6ee7b7;
+      --grid-dot: rgba(96, 165, 250, 0.12);
+      --shadow-cta: 0 16px 36px -10px rgba(37, 99, 235, 0.56), 0 4px 14px -4px rgba(59, 130, 246, 0.35);
+      --shadow-soft: 0 24px 60px -24px rgba(0, 0, 0, 0.55);
+      --bubble-bg: #111c34;
+      --bubble-border: rgba(96, 165, 250, 0.28);
+      --bubble-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.5);
+      --cat-outline: #0f172a;
+      --cloud-fill: #162340;
+      --cloud-stroke: #334155;
+      --ground-shadow: rgba(59, 130, 246, 0.22);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
       min-height: 100vh;
       min-height: 100dvh;
-      margin: 0;
-      display: grid;
-      place-items: center;
-      padding: 24px;
-      background:
-        radial-gradient(circle at 50% 15%, rgba(73, 103, 136, .16), transparent 42%),
-        #0c1018;
-      color: #f4f6f9;
-      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
     }
-    main { width: min(100%, 480px); }
+
+    /* Full-screen atmospheric backdrop */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background:
+        radial-gradient(62% 58% at 14% 16%, var(--brand-soft), transparent 72%),
+        radial-gradient(52% 50% at 86% 24%, var(--sky-soft), transparent 70%),
+        radial-gradient(46% 44% at 72% 88%, var(--coral-soft), transparent 72%),
+        var(--bg);
+    }
+
+    .backdrop::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(var(--grid-dot) 1.25px, transparent 1.25px);
+      background-size: 28px 28px;
+      mask-image: radial-gradient(ellipse 78% 72% at 50% 48%, #000 35%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 48%, #000 35%, transparent 100%);
+    }
+
+    /* Full-viewport 3-band shell */
+    .shell {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Top bar */
+    .topbar {
+      width: 100%;
+      padding: max(18px, env(safe-area-inset-top)) clamp(20px, 4vw, 56px) 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      background: color-mix(in srgb, var(--bg) 72%, transparent);
+    }
+
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      margin-bottom: 22px;
-      color: #dce4eb;
-      font-size: 14px;
+      gap: 11px;
+      text-decoration: none;
+      color: var(--text);
+    }
+
+    .brand-logo-wrap {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-logo {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 2px 6px rgba(37, 99, 235, 0.16));
+    }
+
+    .brand-logo-fallback {
+      display: none;
+      width: 100%;
+      height: 100%;
+    }
+
+    .brand-logo-wrap.is-fallback .brand-logo {
+      display: none;
+    }
+
+    .brand-logo-wrap.is-fallback .brand-logo-fallback {
+      display: block;
+    }
+
+    .brand-name {
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      color: var(--text);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--amber-bg);
+      color: var(--amber-text);
+      border: 1px solid color-mix(in srgb, var(--amber) 28%, transparent);
+      font-size: 12.5px;
       font-weight: 700;
-      letter-spacing: .025em;
+      letter-spacing: 0.01em;
+      transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+      white-space: nowrap;
     }
-    .brand-mark {
-      width: 28px;
-      height: 28px;
+
+    .status-pill.is-online {
+      background: var(--emerald-bg);
+      color: var(--emerald-text);
+      border-color: color-mix(in srgb, var(--emerald) 32%, transparent);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--amber);
+      box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55);
+      animation: pulse-dot 1.9s ease-out infinite;
+      flex-shrink: 0;
+    }
+
+    .status-pill.is-online .status-dot {
+      background: var(--emerald);
+      animation: none;
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22);
+    }
+
+    /* Main full-screen hero stage */
+    .stage {
+      flex: 1;
+      width: 100%;
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: clamp(28px, 5vh, 56px) clamp(20px, 4vw, 56px);
       display: grid;
-      place-items: center;
-      border: 1px solid #334554;
-      border-radius: 9px;
-      background: #1b2a32;
-      color: #a9e4d3;
-      font-size: 16px;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+      align-items: center;
+      gap: clamp(28px, 5vw, 72px);
+    }
+
+    .copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .oops-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--bg-pill);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-soft);
+      color: var(--brand);
+      font-size: 12px;
       font-weight: 800;
-    }
-    .card {
-      padding: clamp(28px, 7vw, 42px);
-      border: 1px solid #293441;
-      border-radius: 28px;
-      background: #151c27;
-      box-shadow: 0 24px 70px rgba(0, 0, 0, .24);
-    }
-    .icon {
-      width: 56px;
-      height: 56px;
-      display: grid;
-      place-items: center;
-      margin-bottom: 30px;
-      border: 1px solid #314441;
-      border-radius: 17px;
-      background: #1d302e;
-      color: #a9e4d3;
-    }
-    .eyebrow {
-      margin: 0 0 9px;
-      color: #a9e4d3;
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: .14em;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
+      margin-bottom: 20px;
     }
+
+    .oops-badge-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #2563eb, #38bdf8);
+      color: #ffffff;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+    }
+
     h1 {
       margin: 0;
-      font-size: clamp(26px, 6vw, 34px);
-      font-weight: 750;
-      letter-spacing: -.035em;
-      line-height: 1.2;
+      font-size: clamp(31px, 4.4vw, 52px);
+      font-weight: 800;
+      line-height: 1.16;
+      letter-spacing: -0.03em;
+      color: var(--text);
+      text-wrap: balance;
     }
-    .description {
-      max-width: 36ch;
-      margin: 15px 0 0;
-      color: #aebbc9;
-      font-size: 15px;
+
+    .accent {
+      white-space: nowrap;
+      background: linear-gradient(120deg, #2563eb 0%, #0284c7 52%, #ef4444 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .lead {
+      margin: 18px 0 0;
+      max-width: 50ch;
+      font-size: clamp(15px, 1.55vw, 17.5px);
       line-height: 1.7;
+      color: var(--text-secondary);
+      font-weight: 450;
     }
-    button {
-      min-height: 48px;
+
+    .actions {
+      margin-top: 30px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn {
+      min-height: 52px;
+      padding: 0 24px;
+      border-radius: 15px;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 750;
+      cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 10px;
-      margin-top: 30px;
-      padding: 0 21px;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn-primary {
       border: 0;
-      border-radius: 12px;
-      background: #b9e9dc;
-      color: #10221f;
-      font: inherit;
-      font-size: 14px;
-      font-weight: 750;
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      color: #ffffff;
+      box-shadow: var(--shadow-cta);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    .btn-primary:focus-visible,
+    .btn-secondary:focus-visible,
+    .mascot-trigger:focus-visible {
+      outline: 3px solid color-mix(in srgb, var(--brand) 48%, transparent);
+      outline-offset: 3px;
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--border);
+      background: var(--bg-pill);
+      color: var(--text);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .btn-secondary:hover {
+      transform: translateY(-1px);
+      border-color: var(--border-strong);
+      background: var(--bg-elevated);
+    }
+
+    .btn-secondary:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    .btn-primary.is-checking .icon-refresh {
+      animation: spin 0.85s linear infinite;
+    }
+
+    .feedback {
+      margin: 16px 0 0;
+      min-height: 22px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      transition: color 0.2s ease;
+    }
+
+    .feedback.is-warn {
+      color: var(--amber-text);
+    }
+
+    .feedback.is-ok {
+      color: var(--emerald-text);
+    }
+
+    /* Right visual stage: Cute Moly Cat Mascot */
+    .visual {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .speech-bubble {
+      position: relative;
+      margin-bottom: 12px;
+      padding: 10px 18px;
+      border-radius: 18px;
+      background: var(--bubble-bg);
+      border: 1px solid var(--bubble-border);
+      box-shadow: var(--bubble-shadow);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.4;
+      text-align: center;
+      max-width: 310px;
+      animation: float-bubble 3.6s ease-in-out infinite;
+      transition: transform 0.22s ease;
+    }
+
+    .speech-bubble::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -7px;
+      width: 12px;
+      height: 12px;
+      background: var(--bubble-bg);
+      border-right: 1px solid var(--bubble-border);
+      border-bottom: 1px solid var(--bubble-border);
+      transform: translateX(-50%) rotate(45deg);
+    }
+
+    .mascot-trigger {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      padding: 0;
       cursor: pointer;
-      transition: background .15s ease, transform .15s ease;
+      width: min(100%, 420px);
+      display: block;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
-    button:hover { background: #d0f3e9; transform: translateY(-1px); }
-    button:active { transform: translateY(0); }
-    button:focus-visible { outline: 3px solid #e6fff5; outline-offset: 3px; }
-    .help {
-      margin: 24px 0 0;
-      padding-top: 20px;
-      border-top: 1px solid #2a3542;
-      color: #8998a9;
+
+    .mascot-trigger:hover {
+      transform: translateY(-4px);
+    }
+
+    .mascot-trigger.is-booped {
+      animation: boop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .mascot-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      overflow: visible;
+      filter: drop-shadow(0 20px 34px rgba(37, 99, 235, 0.14));
+    }
+
+    .cat-float {
+      animation: cat-bob 3.8s ease-in-out infinite;
+      transform-origin: 210px 190px;
+    }
+
+    .cloud-drift-1 {
+      animation: cloud-drift 5.2s ease-in-out infinite;
+    }
+
+    .cloud-drift-2 {
+      animation: cloud-drift 6.4s ease-in-out infinite reverse;
+    }
+
+    .spark-blink {
+      animation: spark-pop 1.8s ease-in-out infinite;
+      transform-origin: 210px 282px;
+    }
+
+    .wifi-fade {
+      animation: wifi-blink 2.4s ease-in-out infinite;
+    }
+
+    .eye-blink {
+      animation: blink 4.4s ease-in-out infinite;
+      transform-origin: center;
+      transform-box: fill-box;
+    }
+
+    .mascot-hint {
+      margin-top: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      opacity: 0.78;
+    }
+
+    /* Bottom quick-tips strip */
+    .bottom-bar {
+      width: 100%;
+      padding: 18px clamp(20px, 4vw, 56px) max(20px, env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg) 70%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .tips-grid {
+      max-width: 1220px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .tip {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+    }
+
+    .tip-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .tip-title {
+      margin: 0;
       font-size: 13px;
-      line-height: 1.6;
+      font-weight: 750;
+      color: var(--text);
+      line-height: 1.3;
     }
+
+    .tip-desc {
+      margin: 3px 0 0;
+      font-size: 12px;
+      line-height: 1.48;
+      color: var(--text-muted);
+    }
+
+    /* Animations */
+    @keyframes pulse-dot {
+      0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+      70% { box-shadow: 0 0 0 9px rgba(245, 158, 11, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes cat-bob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-7px); }
+    }
+
+    @keyframes float-bubble {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+
+    @keyframes cloud-drift {
+      0%, 100% { transform: translateX(0px) translateY(0px); }
+      50% { transform: translateX(7px) translateY(-4px); }
+    }
+
+    @keyframes spark-pop {
+      0%, 100% { opacity: 0.35; transform: scale(0.86); }
+      50% { opacity: 1; transform: scale(1.1); }
+    }
+
+    @keyframes wifi-blink {
+      0%, 100% { opacity: 0.58; }
+      50% { opacity: 1; }
+    }
+
+    @keyframes blink {
+      0%, 44%, 48%, 100% { transform: scaleY(1); }
+      46% { transform: scaleY(0.12); }
+    }
+
+    @keyframes boop {
+      0% { transform: scale(1); }
+      35% { transform: scale(0.95) rotate(-1.5deg); }
+      70% { transform: scale(1.04) rotate(1.5deg); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px); }
+      40% { transform: translateX(5px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+
+    .is-shaking {
+      animation: shake 0.36s ease;
+    }
+
+    /* Responsive layout */
+    @media (max-width: 920px) {
+      .stage {
+        grid-template-columns: 1fr;
+        gap: 24px;
+        text-align: center;
+        padding-top: 22px;
+        padding-bottom: 24px;
+      }
+
+      .visual {
+        order: -1;
+      }
+
+      .mascot-trigger {
+        width: min(76vw, 310px);
+      }
+
+      .copy {
+        align-items: center;
+      }
+
+      .actions {
+        justify-content: center;
+        width: 100%;
+      }
+
+      .tips-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .tip {
+        padding: 10px 12px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .topbar {
+        padding-top: max(14px, env(safe-area-inset-top));
+        padding-bottom: 12px;
+      }
+
+      .brand-logo-wrap {
+        width: 34px;
+        height: 34px;
+      }
+
+      .brand-name {
+        font-size: 20px;
+      }
+
+      .status-pill {
+        padding: 6px 11px;
+        font-size: 11.5px;
+      }
+
+      .actions {
+        flex-direction: column;
+      }
+
+      .btn {
+        width: 100%;
+      }
+
+      .speech-bubble {
+        font-size: 12.5px;
+        padding: 8px 14px;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      button { transition: none; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
 <body>
-  <main>
-    <div class="brand"><span class="brand-mark" aria-hidden="true">M</span> Moly</div>
-    <div class="card">
-      <div class="icon" aria-hidden="true">
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4.2 9a12.5 12.5 0 0 1 12.1-1.3" />
-          <path d="M7.4 12.3a7.8 7.8 0 0 1 5.4-1.7" />
-          <path d="M10.7 15.6a2.8 2.8 0 0 1 2.2-.2" />
-          <path d="M12 19h.01" />
-          <path d="M3 3l18 18" />
-        </svg>
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <div class="shell">
+    <!-- Top Brand & Connection Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo-wrap" id="brand-logo-wrap">
+          <img
+            src="/images/moly-logo.png"
+            alt="Moly Logo"
+            width="40"
+            height="40"
+            class="brand-logo"
+            onerror="this.parentElement.classList.add('is-fallback')"
+          />
+          <svg class="brand-logo-fallback" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="molyRibbonL" x1="6" y1="50" x2="36" y2="14" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#00f2ff" />
+                <stop offset="55%" stop-color="#00c4ff" />
+                <stop offset="100%" stop-color="#0088ff" />
+              </linearGradient>
+              <linearGradient id="molyRibbonR" x1="28" y1="42" x2="58" y2="20" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#0095ff" />
+                <stop offset="55%" stop-color="#006cff" />
+                <stop offset="100%" stop-color="#0052ff" />
+              </linearGradient>
+            </defs>
+            <path d="M10 47L17 19C18.5 13 26.5 11.5 30.5 16.5L39 27L32 39L20.5 24.5L17.5 47C16.8 51.5 9.2 51.5 10 47Z" fill="url(#molyRibbonL)" />
+            <path d="M27.5 36.5L40.5 17C44 11.8 52 13.4 53.5 19.5L59 46.5C59.8 51 52.5 52 51.2 47.5L47 26L34.5 44C31.5 48.2 24.5 41 27.5 36.5Z" fill="url(#molyRibbonR)" />
+          </svg>
+        </div>
+        <span class="brand-name">Moly</span>
       </div>
-      <p class="eyebrow">Kết nối tạm gián đoạn</p>
-      <h1>Chưa tải được trang</h1>
-      <p class="description">Có thể kết nối vừa bị gián đoạn trong chốc lát. Bạn thử tải lại để tiếp tục nhé.</p>
-      <button type="button" onclick="window.location.reload()">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M20 11a8 8 0 1 1-2.1-5.4" />
-          <path d="M20 4v6h-6" />
-        </svg>
-        Thử lại
-      </button>
-      <p class="help">Nếu vẫn chưa mở được, hãy kiểm tra Wi-Fi hoặc dữ liệu di động rồi thử lại sau ít phút.</p>
-    </div>
-  </main>
+
+      <div class="status-pill" id="status-pill" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="status-text">Đang ngoại tuyến</span>
+      </div>
+    </header>
+
+    <!-- Full-Screen Editorial Hero Stage -->
+    <main class="stage">
+      <section class="copy">
+        <div class="oops-badge">
+          <span class="oops-badge-tag">OOPS!</span>
+          <span>Tín hiệu vừa đi lạc</span>
+        </div>
+
+        <h1>
+          Oops! Mạng vừa <span class="accent">"đi chơi"</span> đâu mất rồi…
+        </h1>
+
+        <p class="lead">
+          Bé mèo Moly đang đi dò lại sóng Wi-Fi giúp bạn nè. Bạn thử kiểm tra lại kết nối rồi bấm nút bên dưới — vừa có mạng trang sẽ tự mở lại ngay!
+        </p>
+
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="retry-btn">
+            <svg class="icon-refresh" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+            <span id="retry-label">Thử kết nối lại</span>
+          </button>
+
+          <button type="button" class="btn btn-secondary" id="back-btn" hidden>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 12H5" />
+              <path d="M12 19l-7-7 7-7" />
+            </svg>
+            <span>Quay lại trang trước</span>
+          </button>
+        </div>
+
+        <p class="feedback" id="feedback-msg" aria-live="polite">
+          Đang tự động lắng nghe tín hiệu mạng để mở lại cho bạn…
+        </p>
+      </section>
+
+      <!-- Cute Animated Moly Cat Mascot Scene -->
+      <section class="visual" aria-label="Minh họa bé mèo Moly đang tìm lại kết nối mạng">
+        <div class="speech-bubble" id="speech-bubble">
+          Meow~ Wi-Fi chạy đâu mất tiêu rồi ta? 🐾
+        </div>
+
+        <button type="button" class="mascot-trigger" id="mascot-btn" aria-label="Chạm vào bé mèo Moly">
+          <svg class="mascot-svg" viewBox="0 0 420 340" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="haloGrad" x1="80" y1="30" x2="340" y2="290" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.22" />
+                <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.16" />
+                <stop offset="100%" stop-color="#ef4444" stop-opacity="0.1" />
+              </linearGradient>
+              <linearGradient id="circleBadge" x1="110" y1="54" x2="310" y2="262" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#2563eb" />
+                <stop offset="100%" stop-color="#1d4ed8" />
+              </linearGradient>
+              <linearGradient id="shirtGrad" x1="150" y1="205" x2="270" y2="290" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1e3a8a" />
+                <stop offset="100%" stop-color="#172554" />
+              </linearGradient>
+              <linearGradient id="scarfGrad" x1="145" y1="194" x2="285" y2="225" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ef4444" />
+                <stop offset="100%" stop-color="#dc2626" />
+              </linearGradient>
+              <linearGradient id="cableGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="100%" stop-color="#2563eb" />
+              </linearGradient>
+            </defs>
+
+            <!-- Soft ambient orbit circle -->
+            <circle cx="210" cy="168" r="126" fill="url(#haloGrad)" />
+            <circle cx="210" cy="168" r="102" fill="url(#circleBadge)" opacity="0.11" />
+            <circle cx="210" cy="168" r="118" stroke="#3b82f6" stroke-opacity="0.2" stroke-width="1.5" stroke-dasharray="5 8" />
+
+            <!-- Ground soft shadow -->
+            <ellipse cx="210" cy="316" rx="104" ry="12" fill="var(--ground-shadow)" />
+
+            <!-- Floating sleepy Wi-Fi cloud (top right) -->
+            <g class="cloud-drift-1">
+              <path d="M312 88H358C367.4 88 375 80.6 375 71.5C375 63.2 368.7 56.3 360.5 55.2C357.8 44.7 348.2 37 336.8 37C324.4 37 314.1 46.2 312.6 58.1C305.5 59.3 300 65.5 300 73C300 81.3 305.4 88 312 88Z" fill="var(--cloud-fill)" stroke="var(--cloud-stroke)" stroke-width="2" />
+              <!-- Disconnected Wi-Fi arcs inside cloud -->
+              <g class="wifi-fade" stroke="#3b82f6" stroke-width="2.4" stroke-linecap="round">
+                <path d="M325 62C331.5 56.5 341.5 56.5 348 62" stroke-opacity="0.45" />
+                <path d="M329.5 68.5C333.5 65.2 339.5 65.2 343.5 68.5" stroke-opacity="0.7" />
+                <circle cx="336.5" cy="74.5" r="2" fill="#3b82f6" stroke="none" />
+              </g>
+              <path d="M324 76L349 54" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round" />
+            </g>
+
+            <!-- Small decorative cloud (left) -->
+            <g class="cloud-drift-2">
+              <path d="M56 122H90C96.6 122 102 116.8 102 110.5C102 104.7 97.6 100 92 99.2C90.1 92 83.4 86.8 75.5 86.8C67.1 86.8 60.1 93 58.9 101.1C53.4 102 49 106.6 49 112.2C49 117.7 52.2 122 56 122Z" fill="var(--cloud-fill)" stroke="var(--cloud-stroke)" stroke-width="2" />
+              <!-- Cute question mark -->
+              <text x="75" y="111" text-anchor="middle" fill="#3b82f6" font-size="16" font-weight="800" font-family="ui-sans-serif, system-ui, sans-serif">?</text>
+            </g>
+
+            <!-- Little floating sparkles -->
+            <path d="M98 202L101 209L108 212L101 215L98 222L95 215L88 212L95 209L98 202Z" fill="#38bdf8" opacity="0.85" />
+            <path d="M332 192L334.5 197.5L340 200L334.5 202.5L332 208L329.5 202.5L324 200L329.5 197.5L332 192Z" fill="#f59e0b" opacity="0.85" />
+            <circle cx="316" cy="144" r="4" fill="#ef4444" opacity="0.55" />
+            <circle cx="108" cy="68" r="3.5" fill="#2563eb" opacity="0.45" />
+
+            <!-- Floating Cute Moly Cat Character -->
+            <g class="cat-float">
+              <!-- Blue signature backdrop halo behind Moly -->
+              <circle cx="210" cy="170" r="88" fill="url(#circleBadge)" />
+              <circle cx="210" cy="170" r="88" stroke="#ffffff" stroke-opacity="0.28" stroke-width="3" />
+
+              <!-- Cute curly white tail peeking right -->
+              <path d="M266 238C284 234 294 218 287 204C282 194 270 197 271 208" stroke="#ffffff" stroke-width="14" stroke-linecap="round" />
+              <path d="M266 238C284 234 294 218 287 204C282 194 270 197 271 208" stroke="var(--cat-outline)" stroke-width="2.6" stroke-linecap="round" />
+
+              <!-- Navy shirt body with white "M" -->
+              <path d="M158 212C155 232 152 252 156 266C171 278 190 284 210 284C230 284 249 278 264 266C268 252 265 232 262 212H158Z" fill="url(#shirtGrad)" stroke="var(--cat-outline)" stroke-width="2.8" stroke-linejoin="round" />
+              <!-- Signature white "M" on shirt -->
+              <path d="M192 266V232L210 251L228 232V266" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+
+              <!-- Signature Red Scarf + waving knot -->
+              <path d="M249 211C269 207 284 198 294 190C290 204 281 213 266 218L249 211Z" fill="#dc2626" stroke="var(--cat-outline)" stroke-width="2.4" stroke-linejoin="round" />
+              <path d="M254 216C272 217 285 224 292 232C279 234 266 230 253 222L254 216Z" fill="#ef4444" stroke="var(--cat-outline)" stroke-width="2.4" stroke-linejoin="round" />
+              <path d="M156 202C176 218 244 218 264 202C267 211 264 221 257 224C234 234 186 234 163 224C156 221 153 211 156 202Z" fill="url(#scarfGrad)" stroke="var(--cat-outline)" stroke-width="2.6" stroke-linejoin="round" />
+
+              <!-- Cat Head + Ears -->
+              <path d="M148 148L142 100C141 93 148 88 154 92L185 112C193 109.5 201.5 108 210 108C218.5 108 227 109.5 235 112L266 92C272 88 279 93 278 100L272 148C276.5 157 279 167 279 177C279 205 248 223 210 223C172 223 141 205 141 177C141 167 143.5 157 148 148Z" fill="#ffffff" stroke="var(--cat-outline)" stroke-width="2.8" stroke-linejoin="round" />
+
+              <!-- Soft pink inner ears -->
+              <path d="M152 106L155 135L176 121L152 106Z" fill="#fecdd3" />
+              <path d="M268 106L265 135L244 121L268 106Z" fill="#fecdd3" />
+
+              <!-- Cute rosy blush cheeks -->
+              <ellipse cx="166" cy="186" rx="11.5" ry="6.5" fill="#fda4af" opacity="0.55" />
+              <ellipse cx="254" cy="186" rx="11.5" ry="6.5" fill="#fda4af" opacity="0.55" />
+
+              <!-- Whiskers -->
+              <g stroke="var(--cat-outline)" stroke-width="2.1" stroke-linecap="round" opacity="0.75">
+                <path d="M145 176L127 173" />
+                <path d="M146 186L128 190" />
+                <path d="M275 176L293 173" />
+                <path d="M274 186L292 190" />
+              </g>
+
+              <!-- Cute "Oops!" Face: One shiny wide eye + one playful squinting/confused arc -->
+              <g class="eye-blink">
+                <!-- Left eye: cute big sparkling eye -->
+                <circle cx="184" cy="166" r="10.5" fill="#0f172a" />
+                <circle cx="180.5" cy="162.5" r="3.6" fill="#ffffff" />
+                <circle cx="187.5" cy="169.5" r="1.7" fill="#ffffff" />
+                <!-- Right eye: cute puzzled/wink "> " arc -->
+                <path d="M244 160L230 166.5L244 173" stroke="#0f172a" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+              </g>
+
+              <!-- Tiny cute sweat drop (shows "oops!" vibe) -->
+              <path d="M259 138C259 138 265 147 265 151.5C265 154.8 262.3 157.5 259 157.5C255.7 157.5 253 154.8 253 151.5C253 147 259 138 259 138Z" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5" />
+
+              <!-- Tiny nose & adorable "o" / cat mouth -->
+              <path d="M205.5 177.5C205.5 175.5 214.5 175.5 214.5 177.5C214.5 179.8 211.5 182 210 182C208.5 182 205.5 179.8 205.5 177.5Z" fill="#1e293b" />
+              <path d="M210 182V186" stroke="#1e293b" stroke-width="2.2" stroke-linecap="round" />
+              <path d="M199 187C201.5 191.5 207.5 191.5 210 186.5C212.5 191.5 218.5 191.5 221 187" stroke="#1e293b" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+              <ellipse cx="210" cy="193.5" rx="4.2" ry="4.5" fill="#fb7185" stroke="#1e293b" stroke-width="1.8" />
+
+              <!-- Left & Right Cute White Paws holding unplugged cable ends -->
+              <ellipse cx="148" cy="260" rx="17" ry="14" transform="rotate(-16 148 260)" fill="#ffffff" stroke="var(--cat-outline)" stroke-width="2.6" />
+              <ellipse cx="272" cy="260" rx="17" ry="14" transform="rotate(16 272 260)" fill="#ffffff" stroke="var(--cat-outline)" stroke-width="2.6" />
+            </g>
+
+            <!-- Unplugged Cute Network Cables & Animated Sparks -->
+            <!-- Left cable & plug -->
+            <path d="M58 292C92 292 114 274 148 274H172" stroke="url(#cableGrad)" stroke-width="7" stroke-linecap="round" />
+            <rect x="166" y="263" width="24" height="22" rx="6" fill="#2563eb" stroke="var(--cat-outline)" stroke-width="2.4" />
+            <path d="M190 270H199M190 278H199" stroke="#64748b" stroke-width="3.2" stroke-linecap="round" />
+
+            <!-- Right cable & socket -->
+            <path d="M362 292C328 292 306 274 272 274H248" stroke="url(#cableGrad)" stroke-width="7" stroke-linecap="round" />
+            <rect x="230" y="263" width="24" height="22" rx="6" fill="#38bdf8" stroke="var(--cat-outline)" stroke-width="2.4" />
+            <circle cx="238" cy="274" r="2.2" fill="#0f172a" />
+
+            <!-- Tiny reconnection sparks in the gap -->
+            <g class="spark-blink" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round">
+              <path d="M210 252V260" />
+              <path d="M202 260L206 264" />
+              <path d="M218 260L214 264" />
+              <path d="M210 288V295" />
+            </g>
+          </svg>
+        </button>
+
+        <span class="mascot-hint">Chạm nhẹ vào bé mèo Moly để cổ vũ dò sóng nha</span>
+      </section>
+    </main>
+
+    <!-- Bottom Quick-Check Tips Strip -->
+    <footer class="bottom-bar">
+      <div class="tips-grid">
+        <div class="tip">
+          <div class="tip-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+              <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+              <circle cx="12" cy="20" r="1" fill="currentColor" />
+            </svg>
+          </div>
+          <div>
+            <p class="tip-title">Kiểm tra Wi-Fi hoặc 4G/5G</p>
+            <p class="tip-desc">Xem thử cột sóng thiết bị đã bật và còn ổn định chưa nhé.</p>
+          </div>
+        </div>
+
+        <div class="tip">
+          <div class="tip-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" />
+            </svg>
+          </div>
+          <div>
+            <p class="tip-title">Bật tắt Chế độ máy bay</p>
+            <p class="tip-desc">Mẹo nhỏ trong 5 giây giúp điện thoại bắt lại sóng siêu nhanh.</p>
+          </div>
+        </div>
+
+        <div class="tip">
+          <div class="tip-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+            </svg>
+          </div>
+          <div>
+            <p class="tip-title">Tự động mở lại khi có mạng</p>
+            <p class="tip-desc">Cứ giữ nguyên tab này, vừa có sóng Moly đưa bạn về bài học liền.</p>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
   <script>
-    window.addEventListener('online', function () { window.location.reload(); });
+    (function () {
+      var retryBtn = document.getElementById('retry-btn');
+      var retryLabel = document.getElementById('retry-label');
+      var backBtn = document.getElementById('back-btn');
+      var statusPill = document.getElementById('status-pill');
+      var statusText = document.getElementById('status-text');
+      var feedbackMsg = document.getElementById('feedback-msg');
+      var mascotBtn = document.getElementById('mascot-btn');
+      var speechBubble = document.getElementById('speech-bubble');
+
+      var cuteLines = [
+        'Meow~ Wi-Fi chạy đâu mất tiêu rồi ta? 🐾',
+        'Thử kiểm tra lại Wi-Fi hoặc 4G xem sao nha~',
+        'Đừng lo, tiến độ học của bạn vẫn an toàn nè!',
+        'Moly đang giơ ăng-ten tai mèo dò sóng đây… 📡',
+        'Có mạng phát là trang tự mở liền luôn nha! ✨'
+      ];
+      var lineIndex = 0;
+      var checking = false;
+
+      if (window.history.length > 1 && backBtn) {
+        backBtn.hidden = false;
+        backBtn.addEventListener('click', function () {
+          window.history.back();
+        });
+      }
+
+      function boopMascot(customText) {
+        if (!mascotBtn || !speechBubble) return;
+        mascotBtn.classList.remove('is-booped');
+        void mascotBtn.offsetWidth;
+        mascotBtn.classList.add('is-booped');
+        if (customText) {
+          speechBubble.textContent = customText;
+        } else {
+          lineIndex = (lineIndex + 1) % cuteLines.length;
+          speechBubble.textContent = cuteLines[lineIndex];
+        }
+      }
+
+      if (mascotBtn) {
+        mascotBtn.addEventListener('click', function () {
+          boopMascot();
+        });
+      }
+
+      function handleReconnected() {
+        if (statusPill) statusPill.classList.add('is-online');
+        if (statusText) statusText.textContent = 'Đã có mạng trở lại!';
+        if (feedbackMsg) {
+          feedbackMsg.className = 'feedback is-ok';
+          feedbackMsg.textContent = 'Yay! Đã bắt được sóng rồi, đang mở lại trang cho bạn…';
+        }
+        boopMascot('Yay! Có mạng lại rồi, đi học tiếp thôi! 🎉');
+        window.setTimeout(function () {
+          window.location.reload();
+        }, 450);
+      }
+
+      function showStillOffline() {
+        if (retryBtn) {
+          retryBtn.classList.remove('is-checking');
+          retryBtn.classList.remove('is-shaking');
+          void retryBtn.offsetWidth;
+          retryBtn.classList.add('is-shaking');
+        }
+        if (retryLabel) retryLabel.textContent = 'Thử kết nối lại';
+        if (feedbackMsg) {
+          feedbackMsg.className = 'feedback is-warn';
+          feedbackMsg.textContent = 'Oops! Vẫn chưa thấy sóng Wi-Fi đâu bạn ơi, thử lại sau vài giây nhé.';
+        }
+        boopMascot('Huhu chưa thấy sóng đâu, bật Wi-Fi/4G giúp Moly nha!');
+        checking = false;
+      }
+
+      function tryReconnect() {
+        if (checking) return;
+        checking = true;
+        if (retryBtn) retryBtn.classList.add('is-checking');
+        if (retryLabel) retryLabel.textContent = 'Đang kiểm tra mạng…';
+        if (feedbackMsg) {
+          feedbackMsg.className = 'feedback';
+          feedbackMsg.textContent = 'Moly đang dò lại kết nối đến molycsca.com…';
+        }
+
+        if (navigator.onLine === false) {
+          window.setTimeout(showStillOffline, 420);
+          return;
+        }
+
+        fetch('/manifest.webmanifest?ping=' + Date.now(), {
+          method: 'HEAD',
+          cache: 'no-store'
+        })
+          .then(function (res) {
+            if (res && res.status < 500) {
+              handleReconnected();
+            } else {
+              showStillOffline();
+            }
+          })
+          .catch(function () {
+            showStillOffline();
+          });
+      }
+
+      if (retryBtn) {
+        retryBtn.addEventListener('click', tryReconnect);
+      }
+
+      window.addEventListener('online', handleReconnected);
+    })();
   </script>
 </body>
 </html>

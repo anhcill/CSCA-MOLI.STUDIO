@@ -1,4 +1,5 @@
 const db = require("../config/database");
+const { getEnrollmentCountCaps, buildLiveEnrolledCountSql } = require("../utils/courseEnrollmentCountSql");
 
 const COURSE_COLUMNS = `
   id, external_key, slug, title, short_description, description, subject_code,
@@ -28,8 +29,11 @@ async function transaction(work) {
 
 async function list({ q = null, subjectCode = null, status = null, page = 1, limit = 20, scopeUserId = null }) {
   const offset = (page - 1) * limit;
+  const countCaps = await getEnrollmentCountCaps(db);
+  const enrolledCountSql = buildLiveEnrolledCountSql(countCaps, "courses");
   const result = await db.query(
     `SELECT ${COURSE_COLUMNS},
+       ${enrolledCountSql},
        ARRAY(
          SELECT cpa.package_id FROM course_package_access cpa
          WHERE cpa.course_id = courses.id ORDER BY cpa.package_id
@@ -49,8 +53,12 @@ async function list({ q = null, subjectCode = null, status = null, page = 1, lim
 }
 
 async function findById(courseId, client = null, { forUpdate = false } = {}) {
-  const result = await executor(client).query(
+  const run = executor(client);
+  const countCaps = await getEnrollmentCountCaps(run);
+  const enrolledCountSql = buildLiveEnrolledCountSql(countCaps, "courses");
+  const result = await run.query(
     `SELECT ${COURSE_COLUMNS},
+       ${enrolledCountSql},
        ARRAY(
          SELECT cpa.package_id FROM course_package_access cpa
          WHERE cpa.course_id = courses.id ORDER BY cpa.package_id

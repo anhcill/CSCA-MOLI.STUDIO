@@ -32,7 +32,7 @@ import axiosInstance from '@/lib/utils/axios';
 import SocialAuthButtons from './SocialAuthButtons';
 import TermsModal from './TermsModal';
 import TurnstileBox, { isTurnstileEnabled } from './TurnstileBox';
-import { FiAlertCircle, FiArrowRight, FiLock, FiMessageCircle, FiMonitor, FiPhone, FiShield, FiUser } from 'react-icons/fi';
+import { FiAlertCircle, FiArrowRight, FiEye, FiEyeOff, FiLock, FiMessageCircle, FiMonitor, FiPhone, FiShield, FiUser } from 'react-icons/fi';
 
 export default function LoginForm() {
   const router = useRouter();
@@ -49,6 +49,7 @@ export default function LoginForm() {
     password: '',
   });
   const [errors, setErrors] = useState<{ email?: string; password?: string; general?: string }>({});
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loginAttempts, setLoginAttempts] = useState(0);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
@@ -780,7 +781,7 @@ export default function LoginForm() {
     return () => window.clearInterval(timer);
   }, [deviceLimitData?.requestToken, deviceOtpOpen]);
 
-  const loginInputBaseClass = 'auth-login-input w-full rounded-2xl border px-4 py-3.5 pl-12 font-semibold text-[#2f2926] caret-[#850b16] shadow-[0_12px_30px_rgba(90,54,24,0.08)] outline-none transition-all placeholder:text-[#7a675a] focus:border-[#c1121f] focus:ring-4 focus:ring-[#c1121f]/20 disabled:cursor-not-allowed disabled:opacity-60';
+  const loginInputBaseClass = 'auth-login-input w-full rounded-2xl border px-4 py-3.5 pl-12 font-semibold text-[#1f1a17] caret-[#c1121f] shadow-[0_12px_30px_rgba(90,54,24,0.08)] outline-none transition-all placeholder:font-normal placeholder:text-[#9e8c80] focus:border-[#c1121f] focus:ring-4 focus:ring-[#c1121f]/20 disabled:cursor-not-allowed disabled:opacity-60';
 
   return (
     <div className="auth-login-form w-full max-w-md">
@@ -1247,16 +1248,24 @@ export default function LoginForm() {
           <div className="relative">
             <FiLock className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#bd111c]" />
             <input
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               id="password"
               name="password"
               autoComplete="current-password"
               value={formData.password}
               onChange={handleChange}
               disabled={isSubmitting || isLocked}
-              className={`${loginInputBaseClass} ${errors.password ? 'border-red-500' : 'border-white/80'}`}
-              placeholder="••••••••"
+              className={`${loginInputBaseClass} pr-12 ${errors.password ? 'border-red-500' : 'border-white/80'}`}
+              placeholder={t('auth.passwordPlaceholder')}
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8c786a] transition-colors hover:bg-[#f6ebe2] hover:text-[#bd111c]"
+            >
+              {showPassword ? <FiEyeOff className="h-4 w-4" /> : <FiEye className="h-4 w-4" />}
+            </button>
           </div>
           {errors.password && <p className="mt-1.5 text-sm text-red-600">{errors.password}</p>}
         </div>
@@ -1338,7 +1347,7 @@ export default function LoginForm() {
           >
             {t('auth.privacy')}
           </button>
-          {t('auth.consentSuffix')}
+          {/^[.,。]/.test(t('auth.consentSuffix').trim()) ? t('auth.consentSuffix').trim() : ` ${t('auth.consentSuffix').trim()}`}
         </p>
       </div>
 

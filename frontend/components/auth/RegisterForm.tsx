@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { FiAlertCircle, FiArrowRight, FiLock, FiMail, FiUser } from 'react-icons/fi';
+import { FiAlertCircle, FiArrowRight, FiEye, FiEyeOff, FiLock, FiMail, FiUser } from 'react-icons/fi';
 import { register, googleAuth, getCurrentUser, isAuthSessionData } from '@/lib/api/auth';
 import { useAuthStore } from '@/lib/store/authStore';
 import { getDefaultAdminRoute } from '@/lib/utils/permissions';
@@ -27,6 +27,8 @@ export default function RegisterForm() {
     full_name: '',
   });
   const [errors, setErrors] = useState<ParsedAuthFormErrors>({});
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [termsModalType, setTermsModalType] = useState<'terms' | 'privacy'>('terms');
@@ -34,7 +36,7 @@ export default function RegisterForm() {
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
-  const inputBaseClass = 'auth-login-input w-full rounded-2xl border px-4 py-3.5 pl-12 font-semibold text-[#2f2926] caret-[#850b16] shadow-[0_12px_30px_rgba(90,54,24,0.08)] outline-none transition-all placeholder:text-[#7a675a] focus:border-[#c1121f] focus:ring-4 focus:ring-[#c1121f]/12 disabled:cursor-not-allowed disabled:opacity-60';
+  const inputBaseClass = 'auth-login-input w-full rounded-2xl border px-4 py-3.5 pl-12 font-semibold text-[#1f1a17] caret-[#c1121f] shadow-[0_12px_30px_rgba(90,54,24,0.08)] outline-none transition-all placeholder:font-normal placeholder:text-[#9e8c80] focus:border-[#c1121f] focus:ring-4 focus:ring-[#c1121f]/12 disabled:cursor-not-allowed disabled:opacity-60';
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -241,7 +243,7 @@ export default function RegisterForm() {
               onChange={handleChange}
               disabled={isSubmitting}
               className={`${inputBaseClass} ${errors.username ? 'border-red-500' : 'border-white/80'}`}
-              placeholder="username123"
+              placeholder={t('auth.usernamePlaceholder')}
             />
           </div>
           {errors.username && <p className="mt-1.5 text-sm text-red-600">{errors.username}</p>}
@@ -281,7 +283,7 @@ export default function RegisterForm() {
               onChange={handleChange}
               disabled={isSubmitting}
               className={`${inputBaseClass} ${errors.email ? 'border-red-500' : 'border-white/80'}`}
-              placeholder="example@email.com"
+              placeholder={t('auth.emailPlaceholder')}
             />
           </div>
           {errors.email && <p className="mt-1.5 text-sm text-red-600">{errors.email}</p>}
@@ -292,16 +294,24 @@ export default function RegisterForm() {
           <div className="relative">
             <FiLock className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#bd111c]" />
             <input
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               id="password"
               name="password"
               autoComplete="new-password"
               value={formData.password}
               onChange={handleChange}
               disabled={isSubmitting}
-              className={`${inputBaseClass} ${errors.password ? 'border-red-500' : 'border-white/80'}`}
-              placeholder="••••••••"
+              className={`${inputBaseClass} pr-12 ${errors.password ? 'border-red-500' : 'border-white/80'}`}
+              placeholder={t('auth.passwordPlaceholder')}
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8c786a] transition-colors hover:bg-[#f6ebe2] hover:text-[#bd111c]"
+            >
+              {showPassword ? <FiEyeOff className="h-4 w-4" /> : <FiEye className="h-4 w-4" />}
+            </button>
           </div>
           {errors.password && <p className="mt-1.5 text-sm font-semibold text-red-700">{errors.password}</p>}
           <PasswordStrengthIndicator password={formData.password} />
@@ -312,16 +322,24 @@ export default function RegisterForm() {
           <div className="relative">
             <FiLock className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#bd111c]" />
             <input
-              type="password"
+              type={showConfirmPassword ? 'text' : 'password'}
               id="confirmPassword"
               name="confirmPassword"
               autoComplete="new-password"
               value={formData.confirmPassword}
               onChange={handleChange}
               disabled={isSubmitting}
-              className={`${inputBaseClass} ${errors.confirmPassword ? 'border-red-500' : 'border-white/80'}`}
-              placeholder="••••••••"
+              className={`${inputBaseClass} pr-12 ${errors.confirmPassword ? 'border-red-500' : 'border-white/80'}`}
+              placeholder={t('auth.confirmPasswordPlaceholder')}
             />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((prev) => !prev)}
+              aria-label={showConfirmPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8c786a] transition-colors hover:bg-[#f6ebe2] hover:text-[#bd111c]"
+            >
+              {showConfirmPassword ? <FiEyeOff className="h-4 w-4" /> : <FiEye className="h-4 w-4" />}
+            </button>
           </div>
           {errors.confirmPassword && <p className="mt-1.5 text-sm text-red-600">{errors.confirmPassword}</p>}
         </div>
@@ -363,7 +381,7 @@ export default function RegisterForm() {
             >
               {t('auth.privacy')}
             </button>
-            {t('auth.consentSuffix')}
+            {/^[.,。]/.test(t('auth.consentSuffix').trim()) ? t('auth.consentSuffix').trim() : ` ${t('auth.consentSuffix').trim()}`}
           </label>
         </div>
         {errors.terms && <p className="-mt-2 text-sm font-semibold text-red-600">{errors.terms}</p>}

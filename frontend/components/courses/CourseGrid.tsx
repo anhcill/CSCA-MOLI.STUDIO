@@ -1,5 +1,6 @@
 import { FiBookOpen } from 'react-icons/fi';
 import type { CourseCatalogItemDto } from '@/lib/types/courses';
+import { resolveDistinctCourseCoverMap } from '@/lib/coursePresentation';
 import { CourseCard } from './CourseCard';
 
 export function CourseGrid({ courses }: { courses: CourseCatalogItemDto[] }) {
@@ -13,10 +14,17 @@ export function CourseGrid({ courses }: { courses: CourseCatalogItemDto[] }) {
     );
   }
 
+  const coverMap = resolveDistinctCourseCoverMap(courses);
+
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {courses.map((course) => (
-        <CourseCard key={course.id} course={course} variant="compact" />
+        <CourseCard
+          key={course.id}
+          course={course}
+          variant="compact"
+          coverUrlOverride={coverMap.get(String(course.id))}
+        />
       ))}
     </div>
   );

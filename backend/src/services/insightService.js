@@ -18,6 +18,7 @@
  */
 
 const { pool } = require("../config/database");
+const aiRoadmapService = require("./aiRoadmapService");
 const STUDY_PLAN_TITLE_PREFIX = "Kế hoạch 7 ngày";
 
 // ─── Utility helpers ──────────────────────────────────────────────────────────
@@ -881,47 +882,55 @@ async function recommendNextExams(userId, subjectCode = null) {
  * @param {string|null} subjectCode - tập trung vào môn nào, null = tất cả
  * @returns {Promise<Object>}
  */
-async function generateStudyPlan(userId, subjectCode = null) {
+function decorateStudyPlanDays(days = []) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayStr = today.toISOString().split("T")[0];
+  let currentDayIndex = -1;
+
+  for (let i = 0; i < days.length; i += 1) {
+    if (days[i]?.date === todayStr) {
+      currentDayIndex = i;
+      break;
+    }
+  }
+
+  return days.map((d, i) => ({
+    ...d,
+    isToday: i === currentDayIndex,
+    isPast: d?.date ? new Date(d.date) < today : false,
+  }));
+}
+
+async function generateStudyPlan(userId, subjectCode = null, options = {}) {
   subjectCode = normalizeSubjectCode(subjectCode);
   const client = await pool.connect();
   try {
-    // Lấy 3 chủ đề yếu nhất
-    const weakTopicsQuery = subjectCode
-      ? `
-        SELECT
-          qt.id as topic_id,
-          qt.name as topic_name,
-          uts.error_percentage
-        FROM user_topic_stats uts
-        JOIN question_topics qt ON uts.topic_id = qt.id
-        JOIN subjects s ON uts.subject_id = s.id
-        WHERE uts.user_id = $1 AND s.code = $2 AND uts.total_questions >= 2
-        ORDER BY uts.error_percentage DESC
-        LIMIT 2
-      `
-      : `
-        SELECT
-          qt.id as topic_id,
-          qt.name as topic_name,
-          uts.error_percentage
-        FROM user_topic_stats uts
-        JOIN question_topics qt ON uts.topic_id = qt.id
-        WHERE uts.user_id = $1 AND uts.total_questions >= 2
-        ORDER BY uts.error_percentage DESC
-        LIMIT 2
-      `;
+    // Gather real learning analytics in parallel to feed into the Chat Pet AI model
+    const [overviewRes, topicsRes, trendRes, timeRes] = await Promise.allSettled([
+      getOverview(userId),
+      analyzeTopics(userId, subjectCode),
+      analyzeTrend(userId, 10),
+      analyzeTimeManagement(userId),
+    ]);
 
-    const weakParams = subjectCode ? [userId, subjectCode] : [userId];
-    const weakResult = await client.query(weakTopicsQuery, weakParams);
-    const weakTopics = weakResult.rows;
+    const overview = overviewRes.status === "fulfilled" ? overviewRes.value : null;
+    const topicsData = topicsRes.status === "fulfilled" ? topicsRes.value : { weaknesses: [], strengths: [] };
+    const trend = trendRes.status === "fulfilled" ? trendRes.value : null;
+    const timeManagement = timeRes.status === "fulfilled" ? timeRes.value : null;
 
-    // Lấy đề thi phù hợp
-    const examQuery = subjectCode
+    // Fetch real published exams so AI can link directly to actual system exams
+    const selectedSubjects = Array.isArray(options?.subjects)
+      ? options.subjects.map((c) => aiRoadmapService.normalizeSubjectCode(c)).filter(Boolean)
+      : [];
+    const examFilterCodes = subjectCode ? [subjectCode] : selectedSubjects;
+
+    const examQuery = examFilterCodes.length
       ? `
-        SELECT e.id, e.title, e.code, s.name as subject_name
+        SELECT e.id, e.title, e.code, e.difficulty_level, e.total_questions, s.code as subject_code, s.name as subject_name
         FROM exams e
         JOIN subjects s ON e.subject_id = s.id
-        WHERE s.code = $2
+        WHERE s.code = ANY($2::text[])
           AND e.status = 'published'
           AND e.deleted_at IS NULL
           AND e.id NOT IN (
@@ -929,10 +938,11 @@ async function generateStudyPlan(userId, subjectCode = null) {
             WHERE user_id = $1 AND status = 'completed'
             ORDER BY submit_time DESC LIMIT 3
           )
-        ORDER BY e.difficulty_level LIMIT 3
+        ORDER BY e.difficulty_level, e.id DESC
+        LIMIT 10
       `
       : `
-        SELECT e.id, e.title, e.code, s.name as subject_name
+        SELECT e.id, e.title, e.code, e.difficulty_level, e.total_questions, s.code as subject_code, s.name as subject_name
         FROM exams e
         JOIN subjects s ON e.subject_id = s.id
         WHERE e.status = 'published'
@@ -942,118 +952,37 @@ async function generateStudyPlan(userId, subjectCode = null) {
             WHERE user_id = $1 AND status = 'completed'
             ORDER BY submit_time DESC LIMIT 3
           )
-        ORDER BY e.difficulty_level LIMIT 5
+        ORDER BY e.difficulty_level, e.id DESC
+        LIMIT 12
       `;
 
-    const examParams = subjectCode ? [userId, subjectCode] : [userId];
+    const examParams = examFilterCodes.length ? [userId, examFilterCodes] : [userId];
     const examResult = await client.query(examQuery, examParams);
-    const availableExams = examResult.rows;
+    const availableExams = examResult.rows || [];
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const days = [];
-    const topicFocus = weakTopics.map((t) => t.topic_name);
-
-    // Ngày 1-2: Ôn lý thuyết chủ đề yếu
-    for (let i = 0; i < 2; i++) {
-      const date = new Date(today);
-      date.setDate(date.getDate() + i);
-      days.push({
-        day: i + 1,
-        date: date.toISOString().split("T")[0],
-        type: "theory",
-        title: `Ôn lý thuyết: ${topicFocus[i] || "Tổng ôn"}`,
-        description:
-          "Học lại các khái niệm và công thức cơ bản của chủ đề này",
-        tasks: [
-          "Đọc lại lý thuyết trong 30 phút",
-          "Ghi chép lại 5 công thức quan trọng",
-          "Làm 10 câu trắc nghiệm cơ bản",
-          "Review lại đáp án và giải thích",
-        ],
-        focusTopics: topicFocus[i] ? [topicFocus[i]] : [],
-        estimatedMinutes: 90,
-      });
-    }
-
-    // Ngày 3: Luyện đề
-    const date3 = new Date(today);
-    date3.setDate(date3.getDate() + 2);
-    days.push({
-      day: 3,
-      date: date3.toISOString().split("T")[0],
-      type: "exam",
-      title: "Luyện đề mô phỏng",
-      description: "Làm đề thi thử trong điều kiện giống thi thật",
-      tasks: [
-        "Làm 1 đề đầy đủ trong thời gian quy định",
-        "Không tra cứu khi đang làm",
-        "Sau khi nộp: đánh dấu câu sai",
-        "Review đáp án + giải thích chi tiết",
-      ],
-      targetExam: availableExams[0] || null,
-      estimatedMinutes: 120,
+    const aiPlan = await aiRoadmapService.generatePersonalizedRoadmap({
+      subjectCode,
+      options,
+      overview,
+      weakTopics: topicsData.weaknesses || [],
+      strengthTopics: topicsData.strengths || [],
+      trend,
+      timeManagement,
+      availableExams,
     });
 
-    // Ngày 4-5: Luyện专项 (topic yếu)
-    for (let i = 0; i < 2; i++) {
-      const date = new Date(today);
-      date.setDate(date.getDate() + 3 + i);
-      days.push({
-        day: 4 + i,
-        date: date.toISOString().split("T")[0],
-        type: "practice",
-        title: `Luyện tập chuyên sâu: ${topicFocus[i % topicFocus.length] || "Tổng ôn"}`,
-        description: "Luyện nhiều câu hỏi cùng chủ đề để cải thiện độ chính xác",
-        tasks: [
-          "Làm 20 câu cùng chủ đề",
-          "Phân tích từng câu sai: vì sao sai, cách khắc phục",
-          "Ghi lại 5 lỗi sai phổ biến nhất",
-          "Ôn lại 10 phút cuối ngày",
-        ],
-        focusTopics: topicFocus[i % topicFocus.length] ? [topicFocus[i % topicFocus.length]] : [],
-        estimatedMinutes: 90,
-      });
-    }
+    const days = aiPlan.days || [];
+    const planScopeTitle = `${STUDY_PLAN_TITLE_PREFIX}${subjectCode ? ` - ${subjectCode}` : ""}`;
+    const startsAt = days[0]?.date || new Date().toISOString().split("T")[0];
+    const endsAt = days[days.length - 1]?.date || startsAt;
 
-    // Ngày 6: Đánh giá tuần
-    const date6 = new Date(today);
-    date6.setDate(date6.getDate() + 5);
-    days.push({
-      day: 6,
-      date: date6.toISOString().split("T")[0],
-      type: "review",
-      title: "Tổng kết và đánh giá tuần",
-      description: "Xem lại toàn bộ quá trình học trong tuần",
-      tasks: [
-        "Xem lại sổ ghi chép lỗi sai",
-        "So sánh điểm với tuần trước",
-        "Xác định 3 điều cần cải thiện cho tuần tới",
-        "Nghỉ ngơi và thư giãn",
-      ],
-      estimatedMinutes: 60,
-    });
-
-    // Ngày 7: Thi thử
-    const date7 = new Date(today);
-    date7.setDate(date7.getDate() + 6);
-    days.push({
-      day: 7,
-      date: date7.toISOString().split("T")[0],
-      type: "exam",
-      title: "Thi thử cuối tuần",
-      description: "Làm đề để đánh giá sự tiến bộ",
-      tasks: [
-        "Làm đề mới (ưu tiên đề chưa làm)",
-        "Tính điểm và so sánh với đầu tuần",
-        "Ghi nhận tiến bộ và tiếp tục phát huy",
-      ],
-      targetExam: availableExams[1] || availableExams[0] || null,
-      estimatedMinutes: 120,
-    });
-
-    const planTitle = `${STUDY_PLAN_TITLE_PREFIX}${subjectCode ? ` - ${subjectCode}` : ""}`;
+    const storedPayload = {
+      ...aiPlan,
+      planScopeTitle,
+      startsAt,
+      endsAt,
+      completedTaskIds: [],
+    };
 
     await client.query("BEGIN");
     await client.query(
@@ -1062,28 +991,29 @@ async function generateStudyPlan(userId, subjectCode = null) {
         SET is_active = false, updated_at = CURRENT_TIMESTAMP
         WHERE user_id = $1 AND is_active = true AND title = $2
       `,
-      [userId, planTitle],
+      [userId, planScopeTitle],
     );
-    await client.query(
+    const insertRes = await client.query(
       `
         INSERT INTO user_study_plans (user_id, plan_type, title, data, is_active, starts_at, ends_at)
-        VALUES ($1, 'auto', $2, $3, true, $4, $5)
+        VALUES ($1, $2, $3, $4, true, $5, $6)
+        RETURNING id
       `,
       [
-      userId,
-      planTitle,
-      JSON.stringify(days),
-      days[0].date,
-      days[6].date,
+        userId,
+        aiPlan.aiPowered ? "ai_roadmap" : "auto",
+        planScopeTitle,
+        JSON.stringify(storedPayload),
+        startsAt,
+        endsAt,
       ],
     );
     await client.query("COMMIT");
 
     return {
-      planTitle,
-      startsAt: days[0].date,
-      endsAt: days[6].date,
-      days,
+      id: insertRes.rows[0]?.id,
+      ...storedPayload,
+      days: decorateStudyPlanDays(days),
     };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
@@ -1170,7 +1100,7 @@ async function getActiveStudyPlan(userId, subjectCode = null) {
   const normalizedSubjectCode = normalizeSubjectCode(subjectCode);
   const planTitle = `${STUDY_PLAN_TITLE_PREFIX}${normalizedSubjectCode ? ` - ${normalizedSubjectCode}` : ""}`;
   const query = `
-    SELECT id, title, data, starts_at, ends_at, created_at
+    SELECT id, plan_type, title, data, starts_at, ends_at, created_at
     FROM user_study_plans
     WHERE user_id = $1 AND is_active = true AND title = $2
     ORDER BY created_at DESC
@@ -1180,32 +1110,87 @@ async function getActiveStudyPlan(userId, subjectCode = null) {
   if (result.rows.length === 0) return null;
 
   const plan = result.rows[0];
-  const days = typeof plan.data === 'string' ? JSON.parse(plan.data) : plan.data;
+  const parsed = typeof plan.data === "string" ? JSON.parse(plan.data) : plan.data;
 
-  // Đánh dấu ngày hiện tại
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const todayStr = today.toISOString().split("T")[0];
-  let currentDayIndex = -1;
-  for (let i = 0; i < days.length; i++) {
-    if (days[i].date === todayStr) {
-      currentDayIndex = i;
-      break;
-    }
+  // Backward-compatible: legacy rows stored an array of days directly
+  if (Array.isArray(parsed)) {
+    return {
+      id: plan.id,
+      planTitle: plan.title,
+      title: plan.title,
+      startsAt: plan.starts_at,
+      endsAt: plan.ends_at,
+      days: decorateStudyPlanDays(parsed),
+      completedTaskIds: [],
+      aiPowered: false,
+      legacy: true,
+    };
   }
 
+  const rawDays = Array.isArray(parsed?.days) ? parsed.days : [];
   return {
     id: plan.id,
-    title: plan.title,
-    startsAt: plan.starts_at,
-    endsAt: plan.ends_at,
-    days: days.map((d, i) => ({
-      ...d,
-      isToday: i === currentDayIndex,
-      isPast: new Date(d.date) < today,
-    })),
+    ...parsed,
+    planTitle: parsed?.planTitle || plan.title,
+    title: parsed?.planTitle || plan.title,
+    startsAt: parsed?.startsAt || plan.starts_at,
+    endsAt: parsed?.endsAt || plan.ends_at,
+    completedTaskIds: Array.isArray(parsed?.completedTaskIds) ? parsed.completedTaskIds : [],
+    days: decorateStudyPlanDays(rawDays),
   };
+}
+
+async function toggleStudyPlanTask(userId, { subjectCode = null, taskId, completed }) {
+  const normalizedTaskId = String(taskId || "").trim().slice(0, 80);
+  if (!normalizedTaskId) {
+    throw new Error("Thiếu mã nhiệm vụ cần cập nhật");
+  }
+
+  const normalizedSubjectCode = normalizeSubjectCode(subjectCode);
+  const planTitle = `${STUDY_PLAN_TITLE_PREFIX}${normalizedSubjectCode ? ` - ${normalizedSubjectCode}` : ""}`;
+  const existingRes = await pool.query(
+    `
+      SELECT id, data
+      FROM user_study_plans
+      WHERE user_id = $1 AND is_active = true AND title = $2
+      ORDER BY created_at DESC
+      LIMIT 1
+    `,
+    [userId, planTitle],
+  );
+
+  if (existingRes.rows.length === 0) {
+    return { completedTaskIds: [] };
+  }
+
+  const row = existingRes.rows[0];
+  const raw = typeof row.data === "string" ? JSON.parse(row.data) : row.data;
+  const payload = Array.isArray(raw) ? { days: raw, completedTaskIds: [] } : { ...(raw || {}) };
+  const currentSet = new Set(Array.isArray(payload.completedTaskIds) ? payload.completedTaskIds : []);
+
+  if (completed === true) {
+    currentSet.add(normalizedTaskId);
+  } else if (completed === false) {
+    currentSet.delete(normalizedTaskId);
+  } else if (currentSet.has(normalizedTaskId)) {
+    currentSet.delete(normalizedTaskId);
+  } else {
+    currentSet.add(normalizedTaskId);
+  }
+
+  const completedTaskIds = [...currentSet];
+  payload.completedTaskIds = completedTaskIds;
+
+  await pool.query(
+    `
+      UPDATE user_study_plans
+      SET data = $1, updated_at = CURRENT_TIMESTAMP
+      WHERE id = $2 AND user_id = $3
+    `,
+    [JSON.stringify(payload), row.id, userId],
+  );
+
+  return { id: row.id, completedTaskIds };
 }
 
 // ─── 10. MARK INSIGHT AS READ ────────────────────────────────────────────────
@@ -1613,6 +1598,7 @@ module.exports = {
   generateStudyPlan,
   getFullAnalysis,
   getActiveStudyPlan,
+  toggleStudyPlanTask,
   markInsightRead,
   onExamSubmitted,
   analyzeByExamType,

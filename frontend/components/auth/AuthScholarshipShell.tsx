@@ -38,10 +38,16 @@ export default function AuthScholarshipShell({ children, showQuote = true, wideC
         .auth-login-input,
         .auth-login-input:hover,
         .auth-login-input:focus {
-          background: rgba(255, 255, 255, 0.88) !important;
-          color: #2d2926 !important;
-          -webkit-text-fill-color: #2d2926 !important;
-          caret-color: #850b16 !important;
+          background: rgba(255, 255, 255, 0.92) !important;
+          color: #1f1a17 !important;
+          caret-color: #c1121f !important;
+        }
+
+        .auth-login-input::placeholder {
+          color: #9e8c80 !important;
+          -webkit-text-fill-color: #9e8c80 !important;
+          font-weight: 500 !important;
+          opacity: 1 !important;
         }
 
         .auth-login-input:-webkit-autofill,
@@ -49,7 +55,7 @@ export default function AuthScholarshipShell({ children, showQuote = true, wideC
         .auth-login-input:-webkit-autofill:focus {
           -webkit-box-shadow: 0 0 0 1000px rgba(255, 255, 255, 0.92) inset !important;
           -webkit-text-fill-color: #2d2926 !important;
-          caret-color: #850b16 !important;
+          caret-color: #c1121f !important;
           transition: background-color 9999s ease-out 0s;
         }
 

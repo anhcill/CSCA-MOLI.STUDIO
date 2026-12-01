@@ -325,8 +325,15 @@ export default function HomeContent() {
         </div>
       </section>
 
+      {/* Đội ngũ gia sư MOLY Section (đặt trước Trạm Động Lực) */}
+      <section className="w-full bg-white px-4 pt-6 pb-4 dark:bg-gray-900 sm:px-6">
+        <div className="mx-auto max-w-6xl">
+          <CourseTutorShowcase courseTitle="hành trình luyện thi CSCA cùng MOLY" />
+        </div>
+      </section>
+
       {/* Trạm Động Lực Spotlight Section */}
-      <section className="w-full bg-white px-4 pt-8 pb-4 dark:bg-gray-900 sm:px-6">
+      <section className="w-full bg-white px-4 pt-4 pb-14 dark:bg-gray-900 sm:px-6">
         <div className="mx-auto max-w-6xl">
           <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-purple-950 to-rose-950 p-6 sm:p-8 text-white shadow-2xl border border-rose-500/25">
             {/* Ambient glow effects */}
@@ -364,12 +371,6 @@ export default function HomeContent() {
               </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section className="w-full bg-white px-4 pb-14 pt-4 dark:bg-gray-900 sm:px-6">
-        <div className="mx-auto max-w-6xl">
-          <CourseTutorShowcase courseTitle="hành trình luyện thi CSCA cùng MOLY" />
         </div>
       </section>
 

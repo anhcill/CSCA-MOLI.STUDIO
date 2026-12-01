@@ -15,7 +15,86 @@ import {
   FiX,
 } from 'react-icons/fi';
 import { MOLY_ZALO_DISPLAY, MOLY_ZALO_URL } from '@/lib/constants/moly';
-import { MOLY_TUTORS } from '@/lib/data/molyTutors';
+import { MOLY_TUTORS, type TutorProfile } from '@/lib/data/molyTutors';
+
+const TUTOR_CARD_THEMES = [
+  'from-[#1e3a8a] via-[#1d4ed8] to-[#0284c7]',
+  'from-[#0f766e] via-[#0d9488] to-[#10b981]',
+  'from-[#9f1239] via-[#be123c] to-[#ea580c]',
+  'from-[#312e81] via-[#4338ca] to-[#2563eb]',
+  'from-[#581c87] via-[#7c3aed] to-[#4f46e5]',
+  'from-[#115e59] via-[#0369a1] to-[#1d4ed8]',
+];
+
+function getTutorInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'ML';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[parts.length - 2][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
+}
+
+function TutorAvatarBackdrop({
+  tutor,
+  index,
+  large = false,
+}: {
+  tutor: TutorProfile;
+  index: number;
+  large?: boolean;
+}) {
+  const gradient = TUTOR_CARD_THEMES[index % TUTOR_CARD_THEMES.length];
+  const initials = getTutorInitials(tutor.name);
+  const topBadge = tutor.achievements[0]?.split('·')[0]?.trim() || 'Giảng viên CSCA';
+
+  return (
+    <div className={`absolute inset-0 overflow-hidden bg-gradient-to-br ${gradient}`}>
+      {/* Subtle academic grid & ambient circles */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 opacity-20"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(255,255,255,0.6) 1px, transparent 1px)',
+          backgroundSize: '20px 20px',
+        }}
+      />
+      <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/15 blur-2xl" />
+      <div className="pointer-events-none absolute -left-10 bottom-8 h-36 w-36 rounded-full bg-black/20 blur-2xl" />
+
+      {/* Top credential chip */}
+      <div className={`absolute left-4 ${large ? 'top-5' : 'top-4'} right-4 flex items-center justify-between gap-2`}>
+        <span className="max-w-full truncate rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[10px] font-black tracking-wide text-white backdrop-blur-md">
+          {topBadge}
+        </span>
+      </div>
+
+      {/* Stylized scholar avatar emblem */}
+      <div className={`absolute inset-0 flex flex-col items-center justify-center ${large ? '-translate-y-12' : '-translate-y-6'}`}>
+        <div className={`relative flex items-center justify-center rounded-full border-2 border-white/35 bg-white/15 shadow-[0_14px_34px_rgba(0,0,0,0.22)] backdrop-blur-md transition duration-500 group-hover:scale-105 ${large ? 'h-32 w-32' : 'h-24 w-24'}`}>
+          {/* Minimalist stylized mentor SVG silhouette behind monogram */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 96 96"
+            className="absolute inset-0 h-full w-full text-white/20"
+            fill="currentColor"
+          >
+            <path d="M48 14L20 26L48 38L76 26L48 14Z" />
+            <path d="M30 33V43C30 47 38 51 48 51C58 51 66 47 66 43V33L48 41L30 33Z" />
+            <circle cx="48" cy="54" r="12" opacity="0.45" />
+            <path d="M24 84C26 70 35 64 48 64C61 64 70 70 72 84H24Z" opacity="0.45" />
+          </svg>
+          <span className={`relative font-sans font-black tracking-tight text-white drop-shadow ${large ? 'text-4xl' : 'text-3xl'}`}>
+            {initials}
+          </span>
+        </div>
+        {!large && tutor.subjects[0] && (
+          <span className="mt-2.5 rounded-full bg-black/25 px-2.5 py-0.5 text-[10px] font-bold text-white/90 backdrop-blur-sm">
+            {tutor.subjects[0]}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function CourseTutorShowcase({ courseTitle }: { courseTitle: string }) {
   const [selectedTutorId, setSelectedTutorId] = useState<string | null>(null);
@@ -101,7 +180,7 @@ export function CourseTutorShowcase({ courseTitle }: { courseTitle: string }) {
             Học cùng người hiểu bạn cần gì
           </h2>
           <p className="mt-3 text-sm leading-6 text-[#71665d] dark:text-slate-300 sm:text-base">
-            Gặp gỡ các gia sư đồng hành cùng <span className="font-black text-[#a34239] dark:text-[#f3a5a5]">{courseTitle}</span>. Vuốt ngang để gặp thêm các thầy cô, rồi nhấn vào ảnh để xem profile chi tiết nha ✨ Cần tư vấn lớp và lộ trình phù hợp, nhắn Zalo MOLY: <span className="font-black text-[#a34239] dark:text-[#f3a5a5]">{MOLY_ZALO_DISPLAY}</span>.
+            Gặp gỡ các gia sư đồng hành cùng <span className="font-black text-[#a34239] dark:text-[#f3a5a5]">{courseTitle}</span>. Vuốt ngang để gặp thêm các thầy cô, rồi nhấn vào thẻ để xem profile chi tiết nha ✨ Cần tư vấn lớp và lộ trình phù hợp, nhắn Zalo MOLY: <span className="font-black text-[#a34239] dark:text-[#f3a5a5]">{MOLY_ZALO_DISPLAY}</span>.
           </p>
         </div>
 
@@ -152,9 +231,8 @@ export function CourseTutorShowcase({ courseTitle }: { courseTitle: string }) {
                 : 'polygon(0 4%, 100% 0, 100% 100%, 0 100%)',
             }}
           >
-            <img src={tutor.avatarUrl} alt={`Ảnh đại diện ${tutor.name}`} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
-            <div className={`absolute inset-0 bg-gradient-to-t ${tutor.accent} opacity-15 mix-blend-multiply`} />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/5 to-transparent" />
+            <TutorAvatarBackdrop tutor={tutor} index={index} />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
 
             <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#202020]/90 px-2.5 py-1 text-[10px] font-black text-[#ffd23f] shadow-lg backdrop-blur">
               <FiCheck /> CSCA
@@ -185,9 +263,8 @@ export function CourseTutorShowcase({ courseTitle }: { courseTitle: string }) {
 
           <div className="grid lg:h-full lg:grid-cols-[minmax(280px,.82fr)_1.35fr]">
             <div className="relative min-h-[280px] overflow-hidden bg-[#18253d] lg:min-h-0">
-              <img src={selectedTutor.avatarUrl} alt={`Ảnh đại diện ${selectedTutor.name}`} className="absolute inset-0 h-full w-full object-cover" />
-              <div className={`absolute inset-0 bg-gradient-to-t ${selectedTutor.accent} opacity-25 mix-blend-multiply`} />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#071228]/95 via-[#071228]/20 to-transparent" />
+              <TutorAvatarBackdrop tutor={selectedTutor} index={Math.max(0, MOLY_TUTORS.findIndex((t) => t.id === selectedTutor.id))} large />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#071228]/92 via-[#071228]/25 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
                 <p className="text-[11px] font-black uppercase tracking-[.15em] text-[#ffe2c4]">{selectedTutor.role}</p>
                 <h3 id="tutor-profile-name" className="mt-2 font-sans text-3xl font-black leading-tight sm:text-4xl">{selectedTutor.name}</h3>

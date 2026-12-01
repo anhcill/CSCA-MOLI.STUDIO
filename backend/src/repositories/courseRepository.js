@@ -1,4 +1,5 @@
 const db = require("../config/database");
+const { buildLiveEnrolledCountSql } = require("../utils/courseEnrollmentCountSql");
 
 const COURSE_COLUMNS = `
   c.id, c.external_key, c.slug, c.title, c.short_description, c.description,
@@ -6,7 +7,7 @@ const COURSE_COLUMNS = `
   c.instructor_id, c.access_type, c.required_tier, c.price_vnd,
   c.compare_at_price_vnd, c.status, c.is_featured, c.is_new, c.is_hot,
   c.certificate_enabled, c.total_sections, c.total_lessons,
-  c.total_duration_seconds, c.rating_avg, c.rating_count, c.enrolled_count,
+  c.total_duration_seconds, c.rating_avg, c.rating_count,
   c.published_at, c.content_updated_at, c.created_at, c.updated_at,
   COALESCE((
     SELECT jsonb_agg(
@@ -24,7 +25,17 @@ async function getCatalogCaps() {
   const cacheKey = db?.pool || db;
   if (cacheKey && typeof cacheKey === "object") {
     const cached = catalogCapsCache.get(cacheKey);
-    if (cached && cached.hasOrigin && cached.hasProfiles && cached.hasMappings && cached.hasVideoPackages && cached.hasVideoOfferColumns) {
+    if (
+      cached
+      && cached.hasOrigin
+      && cached.hasProfiles
+      && cached.hasMappings
+      && cached.hasVideoPackages
+      && cached.hasVideoOfferColumns
+      && cached.hasCourseEnrollments
+      && cached.hasVideoEntitlements
+      && cached.hasExternalEntitlements
+    ) {
       return cached;
     }
   }
@@ -37,6 +48,9 @@ async function getCatalogCaps() {
          ) AS has_origin,
          to_regclass('course_profile_projections') IS NOT NULL AS has_profiles,
          to_regclass('external_course_mappings') IS NOT NULL AS has_mappings,
+         to_regclass('course_enrollments') IS NOT NULL AS has_course_enrollments,
+         (to_regclass('user_video_entitlements') IS NOT NULL AND to_regclass('video_entitlement_courses') IS NOT NULL) AS has_video_entitlements,
+         to_regclass('external_entitlements') IS NOT NULL AS has_external_entitlements,
          (to_regclass('video_package_courses') IS NOT NULL AND to_regclass('video_packages') IS NOT NULL) AS has_video_packages,
          (
            SELECT COUNT(*) = 6
@@ -60,12 +74,15 @@ async function getCatalogCaps() {
       hasOrigin: row.has_origin === true,
       hasProfiles: row.has_profiles === true,
       hasMappings: row.has_mappings === true,
+      hasCourseEnrollments: row.has_course_enrollments === true,
+      hasVideoEntitlements: row.has_video_entitlements === true,
+      hasExternalEntitlements: row.has_external_entitlements === true,
       hasVideoPackages: row.has_video_packages === true,
       hasVideoOfferColumns: row.has_video_offer_columns === true,
       hasVpSubjectPrices: row.has_vp_subject_prices === true,
     };
     if (cacheKey && typeof cacheKey === "object"
-      && caps.hasOrigin && caps.hasProfiles && caps.hasMappings && caps.hasVideoPackages && caps.hasVideoOfferColumns && caps.hasVpSubjectPrices) {
+      && caps.hasOrigin && caps.hasProfiles && caps.hasMappings && caps.hasCourseEnrollments && caps.hasVideoEntitlements && caps.hasExternalEntitlements && caps.hasVideoPackages && caps.hasVideoOfferColumns && caps.hasVpSubjectPrices) {
       catalogCapsCache.set(cacheKey, caps);
     }
     return caps;
@@ -74,6 +91,9 @@ async function getCatalogCaps() {
       hasOrigin: false,
       hasProfiles: false,
       hasMappings: false,
+      hasCourseEnrollments: false,
+      hasVideoEntitlements: false,
+      hasExternalEntitlements: false,
       hasVideoPackages: false,
       hasVideoOfferColumns: false,
       hasVpSubjectPrices: false,
@@ -82,7 +102,7 @@ async function getCatalogCaps() {
 }
 
 function buildCourseColumns(caps) {
-  const extra = [];
+  const extra = [buildLiveEnrolledCountSql(caps, "c")];
   if (caps.hasOrigin) {
     extra.push(
       "c.content_origin, c.remote_source_system, c.remote_course_id, c.sync_revision, c.tombstoned_at",

@@ -127,9 +127,21 @@ function ProgressBar({ course }: { course: CourseCatalogItemDto }) {
   );
 }
 
-export function CourseCard({ course, variant = 'compact' }: { course: CourseCatalogItemDto; variant?: 'wide' | 'featured' | 'compact' }) {
+export function CourseCard({
+  course,
+  variant = 'compact',
+  coverUrlOverride,
+}: {
+  course: CourseCatalogItemDto;
+  variant?: 'wide' | 'featured' | 'compact';
+  coverUrlOverride?: string;
+}) {
   const subject = subjectMeta[course.subjectCode];
-  const cover = resolveCourseCoverImage(course.thumbnailUrl, course.subjectCode);
+  const cover = coverUrlOverride || resolveCourseCoverImage(
+    course.thumbnailUrl,
+    course.subjectCode,
+    `${course.id}:${course.slug}:${course.title}`,
+  );
   const detailHref = `/khoa-hoc/${course.slug}`;
   const continueHref = learningHref(course);
 

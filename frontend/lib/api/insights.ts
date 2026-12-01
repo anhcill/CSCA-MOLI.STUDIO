@@ -171,13 +171,26 @@ export interface RecommendationsData {
   }[];
 }
 
+export interface StudyPlanTaskItem {
+  id: string;
+  title: string;
+  detail?: string;
+  minutes: number;
+  category: 'theory' | 'practice' | 'exam' | 'vocab' | 'review';
+  actionHref: string;
+  actionLabel: string;
+}
+
 export interface StudyPlanDay {
   day: number;
   date: string;
   type: 'theory' | 'exam' | 'practice' | 'review';
+  subjectCode?: string;
+  subjectName?: string;
   title: string;
   description: string;
   tasks: string[];
+  taskItems?: StudyPlanTaskItem[];
   focusTopics: string[];
   targetExam?: {
     id: number;
@@ -185,16 +198,85 @@ export interface StudyPlanDay {
     code: string;
     subject_name: string;
   } | null;
+  proTip?: string;
   estimatedMinutes: number;
   isToday?: boolean;
   isPast?: boolean;
 }
 
+export interface StudyPlanGoalProfile {
+  targetTrack: 'all' | 'natural' | 'social' | 'single' | 'custom';
+  subjects: string[];
+  targetScore: number;
+  weeks: number;
+  dailyMinutes: number;
+  currentLevel: 'beginner' | 'intermediate' | 'advanced';
+  focusNote?: string;
+}
+
+export interface StudyPlanDiagnostic {
+  currentReadiness: number;
+  targetScore: number;
+  estimatedGain: string;
+  summary: string;
+  keyGaps: string[];
+  strengthsToLeverage: string[];
+}
+
+export interface StudyPlanAllocation {
+  subjectCode: string;
+  subjectName: string;
+  percent: number;
+  minutesPerWeek: number;
+  focus: string;
+}
+
+export interface StudyPlanPhase {
+  phase: number;
+  weekRange: string;
+  title: string;
+  objective: string;
+  kpis: string[];
+  keyTopics: string[];
+  recommendedAction?: {
+    label: string;
+    href: string;
+  };
+}
+
+export interface StudyPlanExamStrategy {
+  timeSplit: string;
+  avoidMistakes: string[];
+  reviewRule: string;
+}
+
 export interface StudyPlanData {
+  id?: number;
   planTitle: string;
+  tagline?: string;
   startsAt: string;
   endsAt: string;
   days: StudyPlanDay[];
+  profile?: StudyPlanGoalProfile;
+  diagnostic?: StudyPlanDiagnostic;
+  weeklyAllocation?: StudyPlanAllocation[];
+  phases?: StudyPlanPhase[];
+  examStrategy?: StudyPlanExamStrategy;
+  completedTaskIds?: string[];
+  sourceModel?: string;
+  aiPowered?: boolean;
+  generatedAt?: string;
+}
+
+export interface CreateStudyPlanPayload {
+  subject?: string;
+  targetTrack?: 'all' | 'natural' | 'social' | 'custom';
+  subjects?: string[];
+  targetScore?: number;
+  weeks?: number;
+  dailyMinutes?: number;
+  currentLevel?: 'beginner' | 'intermediate' | 'advanced';
+  focusNote?: string;
 }
 
 export interface ExamHistoryItem {
@@ -336,7 +418,24 @@ export async function getRecommendations(subject?: string): Promise<Recommendati
 export async function getStudyPlan(subject?: string, force = false): Promise<StudyPlanData & { cached?: boolean }> {
   const res = await axios.get(`${BASE}/study-plan`, {
     params: { subject, force: force ? '1' : undefined },
+    timeout: force ? 65000 : 35000,
   });
+  return res.data.data;
+}
+
+export async function createCustomStudyPlan(payload: CreateStudyPlanPayload): Promise<StudyPlanData> {
+  const res = await axios.post(`${BASE}/study-plan`, payload, {
+    timeout: 65000,
+  });
+  return res.data.data;
+}
+
+export async function toggleStudyPlanTask(payload: {
+  subject?: string;
+  taskId: string;
+  completed: boolean;
+}): Promise<{ id?: number; completedTaskIds: string[] }> {
+  const res = await axios.patch(`${BASE}/study-plan/progress`, payload);
   return res.data.data;
 }
 

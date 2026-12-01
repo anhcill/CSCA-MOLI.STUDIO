@@ -98,7 +98,7 @@ async function callProvider(messages, options = {}) {
       temperature: options.temperature ?? 0.35,
     },
     {
-      timeout: Math.min(options.timeout || config.timeout || 45000, 45000),
+      timeout: Math.min(options.timeout || config.timeout || 45000, 65000),
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${config.apiKey}`,
@@ -140,7 +140,7 @@ async function callProviderStream(messages, options = {}, onDelta) {
         stream: true,
       },
       {
-        timeout: Math.min(options.timeout || config.timeout || 45000, 45000),
+        timeout: Math.min(options.timeout || config.timeout || 45000, 65000),
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${config.apiKey}`,
@@ -508,6 +508,8 @@ async function generateDailyGiftLetter(giftDate, context = {}) {
 module.exports = {
   askMoliPet,
   streamMoliPet,
+  callMoliMessages,
+  parseAIMaybeJSON,
   generateDailyGiftLetter,
   getDailyGiftFallback,
 };

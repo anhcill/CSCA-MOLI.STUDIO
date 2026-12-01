@@ -1521,6 +1521,17 @@ function createMolyCourseCatalogSyncService({
       ? coursePayload.thumbnailUrl.trim().slice(0, 1000)
       : null;
     const totalLessons = Math.max(0, Number.parseInt(coursePayload.totalLessons ?? 0, 10) || 0);
+    const remoteEnrolledCount = Math.max(
+      0,
+      Number.parseInt(
+        coursePayload.enrolledCount
+          ?? coursePayload.studentCount
+          ?? coursePayload.learnerCount
+          ?? coursePayload.activeLearnersCount
+          ?? 0,
+        10,
+      ) || 0,
+    );
     const hasSourcePrice = Object.prototype.hasOwnProperty.call(coursePayload, "priceVnd");
     const priceVnd = hasSourcePrice ? normalizeSourcePrice(coursePayload.priceVnd) : 0;
     const sourceIsFree = coursePayload.isFree === true;
@@ -1635,6 +1646,7 @@ function createMolyCourseCatalogSyncService({
                thumbnail_url = $8,
                status = $9::varchar,
                total_lessons = GREATEST(total_lessons, $10),
+               enrolled_count = GREATEST(COALESCE(enrolled_count, 0), $17::integer),
                price_vnd = CASE WHEN $11::boolean THEN $12::integer ELSE price_vnd END,
                access_type = CASE WHEN $11::boolean THEN $13::varchar ELSE access_type END,
                sync_revision = $14,
@@ -1664,6 +1676,7 @@ function createMolyCourseCatalogSyncService({
             revision,
             sourceUpdatedAt,
             deletedAt,
+            remoteEnrolledCount,
           ],
         )
       ).rows[0];
@@ -1673,7 +1686,7 @@ function createMolyCourseCatalogSyncService({
           `INSERT INTO courses (
              external_key, slug, title, short_description, description,
              subject_code, level, thumbnail_url,
-             access_type, required_tier, price_vnd, status, total_lessons,
+             access_type, required_tier, price_vnd, status, total_lessons, enrolled_count,
              published_at, content_updated_at,
              content_origin, remote_source_system, remote_course_id,
              sync_revision, source_updated_at, tombstoned_at
@@ -1681,7 +1694,7 @@ function createMolyCourseCatalogSyncService({
            VALUES (
              $1, $2, $3, $4, $5,
              $6, $7, $8,
-             $9, 'basic', $10, $11, $12,
+             $9, 'basic', $10, $11, $12, $19,
              $13, $14,
              'csca_course', $15, $16,
              $17, $14, $18
@@ -1706,6 +1719,7 @@ function createMolyCourseCatalogSyncService({
             courseId,
             revision,
             deletedAt,
+            remoteEnrolledCount,
           ],
         )
       ).rows[0];

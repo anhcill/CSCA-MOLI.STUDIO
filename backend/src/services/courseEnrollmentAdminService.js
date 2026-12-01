@@ -1,4 +1,5 @@
 const db = require("../config/database");
+const { getEnrollmentCountCaps } = require("../utils/courseEnrollmentCountSql");
 const { CourseApiError } = require("../utils/courseResponses");
 
 // Admin-side direct course access (course_enrollments.source = 'admin').
@@ -78,32 +79,181 @@ function createCourseEnrollmentAdminService({ database = db, courseOutbox = null
 
   async function listCourseEnrollments(courseIdValue, query = {}) {
     const courseId = positiveId(courseIdValue, "courseId");
-    await ensureCourse(courseId);
+    const course = await ensureCourse(courseId);
     const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(query.limit, 10) || 20));
     const search = typeof query.search === "string" && query.search.trim() ? query.search.trim().slice(0, 100) : null;
     const status = STATUS_FILTERS.has(query.status) ? query.status : null;
+    const caps = await getEnrollmentCountCaps(database);
+
+    const branches = [
+      `SELECT
+         ('u:' || e.user_id::text) AS learner_key,
+         1 AS source_priority,
+         TRUE AS can_revoke,
+         e.id::bigint AS record_id,
+         e.user_id::int AS user_id,
+         e.source::text AS source,
+         (${EFFECTIVE_STATUS_SQL})::text AS status,
+         e.starts_at AS enrolled_at,
+         e.expires_at AS expires_at,
+         e.created_at AS created_at,
+         COALESCE(e.updated_at, e.created_at) AS sort_at,
+         u.full_name::text AS full_name,
+         u.email::text AS email,
+         u.username::text AS username
+       FROM course_enrollments e
+       JOIN users u ON u.id = e.user_id
+       WHERE e.course_id = $1`,
+    ];
+
+    const params = [courseId, search, status, limit, (page - 1) * limit];
+    if (caps.hasVideoEntitlements) {
+      params.push(course.subject_code || null);
+      const subjectParam = `$${params.length}`;
+      branches.push(
+        `SELECT
+           ('u:' || uve.user_id::text) AS learner_key,
+           2 AS source_priority,
+           FALSE AS can_revoke,
+           uve.id::bigint AS record_id,
+           uve.user_id::int AS user_id,
+           'video_package'::text AS source,
+           (CASE
+             WHEN uve.status = 'revoked' THEN 'revoked'
+             WHEN uve.status = 'active' AND uve.expires_at IS NOT NULL AND uve.expires_at <= NOW() THEN 'expired'
+             WHEN uve.status = 'active' THEN 'active'
+             ELSE uve.status
+           END)::text AS status,
+           uve.starts_at AS enrolled_at,
+           uve.expires_at AS expires_at,
+           COALESCE(uve.created_at, uve.starts_at) AS created_at,
+           COALESCE(uve.starts_at, uve.created_at, NOW()) AS sort_at,
+           u.full_name::text AS full_name,
+           u.email::text AS email,
+           u.username::text AS username
+         FROM user_video_entitlements uve
+         JOIN video_entitlement_courses vec ON vec.entitlement_id = uve.id
+         JOIN users u ON u.id = uve.user_id
+         WHERE vec.course_id = $1
+           AND (${subjectParam}::text IS NULL OR ${subjectParam} = ANY(uve.allowed_subjects))`,
+      );
+    }
+
+    if (caps.hasExternalEntitlements) {
+      const mappingMatch = caps.hasMappings
+        ? `(ee.local_course_id = $1
+            OR (
+              ee.local_course_id IS NULL
+              AND ee.course_mapping_id IS NOT NULL
+              AND EXISTS (
+                SELECT 1
+                FROM external_course_mappings ecm
+                WHERE ecm.id = ee.course_mapping_id
+                  AND ecm.local_course_id = $1
+                  AND ecm.deleted_at IS NULL
+              )
+            ))`
+        : `ee.local_course_id = $1`;
+
+      branches.push(
+        `SELECT
+           COALESCE(
+             'u:' || ee.user_id::text,
+             'ext:' || COALESCE(ee.source_system, 'csca-course') || ':' || COALESCE(ee.external_user_id, ee.id::text)
+           ) AS learner_key,
+           3 AS source_priority,
+           FALSE AS can_revoke,
+           ee.id::bigint AS record_id,
+           ee.user_id::int AS user_id,
+           'csca_course'::text AS source,
+           (CASE
+             WHEN ee.status = 'revoked' OR COALESCE(ee.effective_owned, TRUE) = FALSE THEN 'revoked'
+             WHEN ee.status = 'active' AND ee.valid_until IS NOT NULL AND ee.valid_until <= NOW() THEN 'expired'
+             WHEN ee.status = 'active' THEN 'active'
+             ELSE ee.status
+           END)::text AS status,
+           COALESCE(ee.valid_from, ee.created_at) AS enrolled_at,
+           ee.valid_until AS expires_at,
+           ee.created_at AS created_at,
+           COALESCE(ee.source_updated_at, ee.created_at, NOW()) AS sort_at,
+           COALESCE(u.full_name, NULLIF(ee.metadata->>'fullName', ''), NULLIF(ee.metadata->>'name', ''))::text AS full_name,
+           COALESCE(u.email, NULLIF(ee.metadata->>'email', ''), 'course-user:' || COALESCE(ee.external_user_id, ee.id::text))::text AS email,
+           u.username::text AS username
+         FROM external_entitlements ee
+         LEFT JOIN users u ON u.id = ee.user_id
+         WHERE ${mappingMatch}`,
+      );
+    }
+
     const { rows } = await database.query(
-      `SELECT e.id, e.user_id, e.source, ${EFFECTIVE_STATUS_SQL} AS status, e.starts_at, e.expires_at,
-              e.created_at, u.full_name, u.email, u.username, ${PROGRESS_SQL},
-              COUNT(*) OVER()::int AS total_count
-         FROM course_enrollments e
-         JOIN users u ON u.id = e.user_id
-        WHERE e.course_id = $1
-          AND ($2::text IS NULL OR u.email ILIKE '%' || $2 || '%' OR u.full_name ILIKE '%' || $2 || '%'
-               OR u.username ILIKE '%' || $2 || '%')
-          AND ($3::text IS NULL OR ${EFFECTIVE_STATUS_SQL} = $3)
-        ORDER BY e.updated_at DESC, e.id DESC
-        LIMIT $4 OFFSET $5`,
-      [courseId, search, status, limit, (page - 1) * limit],
+      `WITH raw_learners AS (
+         ${branches.join("\n         UNION ALL\n         ")}
+       ),
+       dedup_learners AS (
+         SELECT DISTINCT ON (learner_key)
+           record_id AS id,
+           user_id,
+           source,
+           status,
+           can_revoke,
+           enrolled_at,
+           expires_at,
+           created_at,
+           sort_at,
+           full_name,
+           email,
+           username
+         FROM raw_learners
+         ORDER BY
+           learner_key,
+           (CASE WHEN status IN ('active', 'completed') THEN 0 ELSE 1 END) ASC,
+           source_priority ASC,
+           sort_at DESC,
+           record_id DESC
+       )
+       SELECT
+         d.id,
+         d.user_id,
+         d.source,
+         d.status,
+         d.can_revoke,
+         d.enrolled_at,
+         d.expires_at,
+         d.created_at,
+         d.full_name,
+         d.email,
+         d.username,
+         CASE WHEN d.user_id IS NULL THEN 0 ELSE (
+           SELECT COUNT(*)::int FROM lesson_progress lp
+           WHERE lp.user_id = d.user_id AND lp.course_id = $1 AND lp.status = 'completed'
+         ) END AS completed_lessons_count,
+         (
+           SELECT COUNT(*)::int FROM course_lessons cl
+           JOIN course_sections cs ON cs.id = cl.section_id AND cs.course_id = cl.course_id
+           WHERE cl.course_id = $1 AND cl.is_published AND cs.is_published
+         ) AS total_lessons_count,
+         CASE WHEN d.user_id IS NULL THEN NULL ELSE (
+           SELECT MAX(lp.updated_at) FROM lesson_progress lp
+           WHERE lp.user_id = d.user_id AND lp.course_id = $1
+         ) END AS last_accessed_at,
+         COUNT(*) OVER()::int AS total_count
+       FROM dedup_learners d
+       WHERE ($2::text IS NULL OR d.email ILIKE '%' || $2 || '%' OR d.full_name ILIKE '%' || $2 || '%'
+              OR d.username ILIKE '%' || $2 || '%')
+         AND ($3::text IS NULL OR d.status = $3)
+       ORDER BY d.sort_at DESC, d.id DESC
+       LIMIT $4 OFFSET $5`,
+      params,
     );
     const total = Number(rows[0]?.total_count || 0);
     return {
       items: rows.map((row) => ({
-        id: Number(row.id), userId: Number(row.user_id), fullName: row.full_name || null,
+        id: Number(row.id), userId: row.user_id == null ? 0 : Number(row.user_id), fullName: row.full_name || null,
         email: row.email, username: row.username || null, source: row.source, status: row.status,
+        canRevoke: row.can_revoke !== false,
         progressPercent: progressPercent(row), completedLessonsCount: Number(row.completed_lessons_count || 0),
-        enrolledAt: row.starts_at || row.created_at, expiresAt: row.expires_at || null,
+        enrolledAt: row.enrolled_at || row.created_at, expiresAt: row.expires_at || null,
         lastAccessedAt: row.last_accessed_at || null,
       })),
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },

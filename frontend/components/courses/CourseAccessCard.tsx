@@ -160,7 +160,11 @@ export function CourseAccessCard({ course }: { course: CourseDetailDto }) {
     }
   };
 
-  const coverUrl = resolveCourseCoverImage(course.thumbnailUrl, course.subjectCode);
+  const coverUrl = resolveCourseCoverImage(
+    course.thumbnailUrl,
+    course.subjectCode,
+    `${course.id}:${course.slug}:${course.title}`,
+  );
 
   return (
     <aside className="overflow-hidden rounded-[1.75rem] border border-slate-200/80 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.12)] dark:border-slate-800 dark:bg-[#0b1427] dark:shadow-[0_20px_60px_rgba(0,0,0,0.3)] lg:sticky lg:top-6">

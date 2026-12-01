@@ -14,7 +14,7 @@ import {
 import learningApi from '@/lib/api/learning';
 import type { MyLearningItemDto } from '@/lib/types/courses';
 import { CourseOwnershipBadge } from '@/components/courses/CourseOwnershipBadge';
-import { resolveCourseCoverImage } from '@/lib/coursePresentation';
+import { resolveCourseCoverImage, resolveDistinctCourseCoverMap } from '@/lib/coursePresentation';
 
 const courseSyncExplicitlyDisabled = process.env.NEXT_PUBLIC_COURSE_SYNC_ENABLED === 'false';
 
@@ -115,6 +115,8 @@ export function MyLearningClient() {
     );
   }
 
+  const coverMap = resolveDistinctCourseCoverMap(items.map((item) => item.course));
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
@@ -153,7 +155,11 @@ export function MyLearningClient() {
               ? `/hoc/${course.slug}/bai-hoc/${lessonId}${activeProfileId ? `?profileId=${encodeURIComponent(activeProfileId)}` : ''}`
               : unitHref)
             || `/khoa-hoc/${course.slug}`;
-          const coverUrl = resolveCourseCoverImage(course.thumbnailUrl, course.subjectCode);
+          const coverUrl = coverMap.get(String(course.id)) || resolveCourseCoverImage(
+            course.thumbnailUrl,
+            course.subjectCode,
+            `${course.id}:${course.slug}:${course.title}`,
+          );
           const coverStyle = {
             backgroundImage: `linear-gradient(90deg, rgba(15,23,42,.88), rgba(30,41,59,.45)), url("${coverUrl}")`,
           };

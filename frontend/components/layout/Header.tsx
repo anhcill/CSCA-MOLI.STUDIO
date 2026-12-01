@@ -50,7 +50,6 @@ const MAIN_NAV_TOP = [
 
 const MAIN_NAV_BOTTOM = [
   { id: 'roadmap', labelKey: 'nav.roadmap', href: '/lo-trinh', icon: FiGitBranch },
-  { id: 'games', labelKey: 'nav.games', href: '/games', icon: FaGamepad },
   { id: 'docs', labelKey: 'nav.docs', href: '/tailieu', icon: FiFileText },
   { id: 'station', labelKey: 'nav.studyStation', href: '/tram-dong-luc', icon: FaFire },
   { id: 'forum', labelKey: 'nav.forum', href: '/forum', icon: FiMessageSquare },
@@ -64,6 +63,14 @@ const FEEDBACK_DROPDOWN_ITEMS = [
     icon: FiHelpCircle,
     subtitle: 'Gửi phản hồi, góp ý',
     iconBg: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400',
+  },
+  {
+    id: 'games',
+    labelKey: 'nav.games',
+    href: '/games',
+    icon: FaGamepad,
+    subtitle: 'Mini game ôn tập vui nhộn',
+    iconBg: 'bg-violet-50 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400',
   },
   {
     id: 'qa',
@@ -417,7 +424,7 @@ export default function Header() {
               );
             })}
 
-            {/* Dropdown Góp ý (gộp Góp ý, Hỏi đáp VIP, Blog để tiết kiệm không gian) */}
+            {/* Dropdown Góp ý (gộp Góp ý, Game học tập, Hỏi đáp VIP, Blog để tiết kiệm không gian) */}
             <div
               className="relative"
               ref={feedbackMenuRef}
@@ -431,10 +438,10 @@ export default function Header() {
                   setShowFeedbackMenu((open) => !open);
                 }}
                 className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition-all duration-200 ${nationalDayTheme
-                  ? (isActive('/gop-y') || isActive('/hoi-dap') || isActive('/blog'))
+                  ? FEEDBACK_DROPDOWN_ITEMS.some((item) => isActive(item.href))
                     ? 'bg-white/18 text-[#fff0ba]'
                     : 'text-white/80 hover:bg-white/12 hover:text-[#ffe49a]'
-                  : (isActive('/gop-y') || isActive('/hoi-dap') || isActive('/blog'))
+                  : FEEDBACK_DROPDOWN_ITEMS.some((item) => isActive(item.href))
                   ? 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400'
                   : 'text-gray-500 hover:bg-gray-50 hover:text-violet-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-violet-400'
                 }`}

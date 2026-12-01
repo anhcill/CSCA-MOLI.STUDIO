@@ -1,6 +1,6 @@
 // Service Worker - Safe caching strategy
 // Version bump -> old caches purged on activate
-const APP_VERSION = '4.2';
+const APP_VERSION = '4.3';
 const CACHE_VERSION = `csca-moli-v${APP_VERSION}`;
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const IMAGE_CACHE = `images-${CACHE_VERSION}`;
@@ -13,6 +13,7 @@ const PRECACHE = [
   '/icons/app-icon-v3-512x512.png',
   '/icons/apple-touch-icon-v3.png',
   '/images/logo.svg',
+  '/images/moly-logo.png',
 ];
 
 // NEVER cache these API paths (auth, exam submissions, payments)

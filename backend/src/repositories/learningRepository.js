@@ -1,4 +1,5 @@
 const db = require("../config/database");
+const { getEnrollmentCountCaps, buildLiveEnrolledCountSql } = require("../utils/courseEnrollmentCountSql");
 const {
   buildActiveOfferingMappingSqlPredicate,
   detectMappingSchemaColumns,
@@ -21,7 +22,11 @@ async function hasCoursesContentOriginColumn() {
 }
 
 async function listUserEnrollments(userId) {
-  const hasOrigin = await hasCoursesContentOriginColumn();
+  const [hasOrigin, countCaps] = await Promise.all([
+    hasCoursesContentOriginColumn(),
+    getEnrollmentCountCaps(db),
+  ]);
+  const enrolledCountSql = buildLiveEnrolledCountSql(countCaps, "c");
   const originFilter = hasOrigin
     ? "AND COALESCE(c.content_origin, 'moly_native') <> 'csca_course'"
     : "";
@@ -32,7 +37,7 @@ async function listUserEnrollments(userId) {
        c.external_key, c.slug, c.title, c.short_description, c.description,
        c.subject_code, c.level, c.thumbnail_url, c.access_type,
        c.price_vnd, c.compare_at_price_vnd, c.is_featured, c.is_new, c.is_hot,
-       c.rating_avg, c.rating_count, c.enrolled_count, c.total_sections,
+       c.rating_avg, c.rating_count, ${enrolledCountSql}, c.total_sections,
        c.total_lessons, c.total_duration_seconds, c.published_at, c.content_updated_at,
        COALESCE(p.completed_lessons, 0)::int AS completed_lessons,
        COALESCE(p.total_lessons, 0)::int AS progress_total_lessons,
@@ -372,7 +377,12 @@ async function listExternalOnlyCourses(userId) {
        c.is_hot,
        c.rating_avg,
        c.rating_count,
-       c.enrolled_count,
+       ${buildLiveEnrolledCountSql({
+         hasCourseEnrollments: caps.has_course_enrollments === true,
+         hasVideoEntitlements: caps.has_video_entitlements === true && caps.has_video_entitlement_courses === true,
+         hasExternalEntitlements: caps.has_ext_entitlements === true,
+         hasMappings: caps.has_mappings === true,
+       }, "c")},
        c.total_sections,
        c.total_lessons,
        c.total_duration_seconds,

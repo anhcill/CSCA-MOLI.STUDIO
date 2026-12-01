@@ -564,6 +564,7 @@ export interface AdminCourseEnrollmentItemDto {
   enrolledAt: string;
   expiresAt: string | null;
   lastAccessedAt: string | null;
+  canRevoke?: boolean;
 }
 
 export interface AdminCourseEnrollmentsResponseDto {

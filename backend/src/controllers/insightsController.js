@@ -136,19 +136,21 @@ async function getStudyPlan(req, res) {
     const userId = req.user.id;
     const { subject } = req.query;
 
-    // Nếu có force=1 thì tạo mới
+    // Nếu có force=1 thì tạo mới bằng AI
     if (req.query.force === "1") {
       const data = await insightService.generateStudyPlan(userId, subject || null);
       return res.json({
         success: true,
         data,
+        cached: false,
       });
     }
 
     // Thử lấy plan đang active
     const existing = await insightService.getActiveStudyPlan(userId, subject || null);
 
-    if (existing) {
+    // Tự nâng cấp nếu bản cũ là template legacy chưa có phases/diagnostic
+    if (existing && !existing.legacy) {
       return res.json({
         success: true,
         data: existing,
@@ -156,7 +158,7 @@ async function getStudyPlan(req, res) {
       });
     }
 
-    // Chưa có → tạo mới
+    // Chưa có hoặc là bản legacy cũ → tạo lộ trình AI mới
     const data = await insightService.generateStudyPlan(userId, subject || null);
     return res.json({
       success: true,
@@ -168,6 +170,66 @@ async function getStudyPlan(req, res) {
     return res.status(500).json({
       success: false,
       message: "Lỗi khi lấy kế hoạch học tập",
+    });
+  }
+}
+
+async function createStudyPlan(req, res) {
+  try {
+    const userId = req.user.id;
+    const {
+      subject = null,
+      targetTrack,
+      subjects,
+      targetScore,
+      weeks,
+      dailyMinutes,
+      currentLevel,
+      focusNote,
+    } = req.body || {};
+
+    const data = await insightService.generateStudyPlan(userId, subject || null, {
+      targetTrack,
+      subjects,
+      targetScore,
+      weeks,
+      dailyMinutes,
+      currentLevel,
+      focusNote,
+    });
+
+    return res.json({
+      success: true,
+      data,
+      cached: false,
+    });
+  } catch (error) {
+    console.error("Create Study Plan Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tạo lộ trình AI lúc này, vui lòng thử lại sau.",
+    });
+  }
+}
+
+async function toggleStudyPlanTask(req, res) {
+  try {
+    const userId = req.user.id;
+    const { subject = null, taskId, completed } = req.body || {};
+    const data = await insightService.toggleStudyPlanTask(userId, {
+      subjectCode: subject || null,
+      taskId,
+      completed,
+    });
+    return res.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error("Toggle Study Plan Task Error:", error);
+    return res.status(400).json({
+      success: false,
+      message: error.message || "Không thể lưu trạng thái nhiệm vụ",
     });
   }
 }
@@ -356,6 +418,8 @@ module.exports = {
   getTimeAnalysis,
   getRecommendations,
   getStudyPlan,
+  createStudyPlan,
+  toggleStudyPlanTask,
   getFullAnalysis,
   markRead,
   getExamHistory,

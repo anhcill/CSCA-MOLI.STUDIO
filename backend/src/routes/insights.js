@@ -47,10 +47,12 @@ router.get("/recommendations", insightsController.getRecommendations);
 
 /**
  * GET /api/insights/study-plan
- * Lấy hoặc tạo lịch học 7 ngày
+ * Lấy hoặc tạo lộ trình học tập cá nhân hóa bằng AI
  * Query: ?subject=MATH&force=1
  */
 router.get("/study-plan", insightsController.getStudyPlan);
+router.post("/study-plan", insightsController.createStudyPlan);
+router.patch("/study-plan/progress", insightsController.toggleStudyPlanTask);
 
 /**
  * GET /api/insights/full

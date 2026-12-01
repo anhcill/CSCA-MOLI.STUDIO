@@ -73,6 +73,12 @@ function sourceBadge(source: string): { label: string; style: string } {
         label: 'Admin cấp quyền',
         style: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800/60',
       };
+    case 'csca_course':
+    case 'csca-course':
+      return {
+        label: 'Course dùng chung',
+        style: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800/60',
+      };
     case 'video':
     case 'video_package':
     case 'payment':
@@ -737,7 +743,7 @@ export function CourseStudentAccessPanel({
                   const pct = Math.min(100, Math.max(0, Math.round(item.progressPercent || 0)));
                   return (
                     <tr
-                      key={item.id}
+                      key={`${item.source}:${item.id}:${item.userId ?? item.email}`}
                       className="transition hover:bg-slate-50/80 dark:hover:bg-slate-800/50"
                     >
                       <td className="px-4 py-3.5">
@@ -785,7 +791,11 @@ export function CourseStudentAccessPanel({
                         </p>
                       </td>
                       <td className="px-4 py-3.5 text-right">
-                        {item.status !== 'revoked' ? (
+                        {item.canRevoke === false ? (
+                          <span className="text-xs font-medium text-slate-400">
+                            {item.source === 'csca_course' ? 'Đồng bộ từ Course' : 'Quản lý qua Gói Video'}
+                          </span>
+                        ) : item.status !== 'revoked' ? (
                           <button
                             type="button"
                             onClick={() => {
