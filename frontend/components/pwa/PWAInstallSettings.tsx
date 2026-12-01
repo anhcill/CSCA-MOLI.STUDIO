@@ -215,10 +215,10 @@ export default function PWAInstallSettings() {
 
   const copyLink = useCallback(async () => {
     try {
-      await navigator.clipboard?.writeText('https://www.molystudio.online');
+      await navigator.clipboard?.writeText('https://molycsca.com');
       setMessage('Đã copy link web.');
     } catch {
-      setMessage('Link web: https://www.molystudio.online');
+      setMessage('Link web: https://molycsca.com');
     }
   }, []);
 

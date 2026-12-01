@@ -417,7 +417,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                     <FiShare2 size={13} />
                     <span>Chia sẻ bài viết:</span>
                   </span>
-                  <a href={`https://www.facebook.com/sharer/sharer.php?u=https://www.molystudio.online/blog/${post.slug}`}
+                  <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(`${siteUrl}/blog/${post.slug}`)}`}
                      target="_blank"
                      rel="noopener noreferrer"
                      className="px-4 py-2 bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-sm active:scale-[0.98]">

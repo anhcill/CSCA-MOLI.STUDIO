@@ -79,7 +79,7 @@ const EMAIL_TEMPLATES: EmailTemplate[] = [
     subject: 'Nội dung học tập mới dành cho bạn',
     content: 'MOLY vừa cập nhật thêm nội dung học tập mới để bạn tiếp tục hành trình ôn luyện.\n\nBạn có thể mở bài học, xem lại kiến thức quan trọng và luyện tập theo tốc độ phù hợp với mình.',
     actionLabel: 'Vào học ngay',
-    actionUrl: 'https://molystudio.online',
+    actionUrl: 'https://molycsca.com',
     accent: '#047857',
     soft: '#ecfdf5',
   },
@@ -92,7 +92,7 @@ const EMAIL_TEMPLATES: EmailTemplate[] = [
     subject: 'Nhắc bạn về lịch thi sắp tới',
     content: 'Kỳ thi của bạn đang đến gần.\n\nThời gian: [điền thời gian]\nNội dung cần chuẩn bị: [điền nội dung]\n\nHãy kiểm tra thiết bị, đường truyền và đăng nhập sớm để có trạng thái tốt nhất trước giờ thi.',
     actionLabel: 'Xem lịch thi',
-    actionUrl: 'https://molystudio.online/exam-room',
+    actionUrl: 'https://molycsca.com/exam-room',
     accent: '#b45309',
     soft: '#fffbeb',
   },
@@ -105,7 +105,7 @@ const EMAIL_TEMPLATES: EmailTemplate[] = [
     subject: 'Một lời chúc mùa xuân từ MOLY.STUDIO',
     content: 'Mùa xuân đã ghé qua, MOLY chúc bạn và gia đình thật nhiều sức khỏe, bình an và niềm vui.\n\nMong rằng hành trình học tập trong năm mới của bạn sẽ luôn vững vàng, có thêm nhiều trải nghiệm đẹp và sớm chạm tới mục tiêu của mình.',
     actionLabel: 'Ghé thăm MOLY',
-    actionUrl: 'https://molystudio.online',
+    actionUrl: 'https://molycsca.com',
     accent: '#db2777',
     soft: '#fdf2f8',
   },
@@ -118,7 +118,7 @@ const EMAIL_TEMPLATES: EmailTemplate[] = [
     subject: 'Hẹn bạn tại sự kiện mới của MOLY',
     content: 'MOLY thân mời bạn cùng đón chờ một hoạt động đặc biệt.\n\nThời gian: [điền thời gian]\nSự kiện: [điền tên sự kiện]\n\nHy vọng chúng ta sẽ cùng nhau tạo nên những khoảnh khắc thật nhiều cảm xúc.',
     actionLabel: 'Xem chi tiết',
-    actionUrl: 'https://molystudio.online',
+    actionUrl: 'https://molycsca.com',
     accent: '#7c3aed',
     soft: '#f5f3ff',
   },
@@ -131,7 +131,7 @@ const EMAIL_TEMPLATES: EmailTemplate[] = [
     subject: 'Ưu đãi đặc biệt dành riêng cho bạn',
     content: 'MOLY gửi tặng bạn một ưu đãi để hành trình học tập nhẹ nhàng hơn.\n\nThời hạn áp dụng: [điền thời hạn]\nĐiều kiện áp dụng: [điền điều kiện]\n\nNhập mã bên dưới khi thanh toán để nhận ưu đãi.',
     actionLabel: 'Nhận ưu đãi ngay',
-    actionUrl: 'https://molystudio.online/vip',
+    actionUrl: 'https://molycsca.com/vip',
     accent: '#c2410c',
     soft: '#fff7ed',
   },
@@ -568,7 +568,7 @@ export default function EmailCampaignPage() {
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
                 {channel === 'notification' ? 'Trang mở khi bấm thông báo' : 'Đường dẫn khi bấm nút'}
                 <input type={channel === 'notification' ? 'text' : 'url'} value={actionUrl} maxLength={500} onChange={e => setActionUrl(e.target.value)}
-                  placeholder={channel === 'notification' ? '/vip' : 'https://molystudio.online/vip'} className={field} />
+                  placeholder={channel === 'notification' ? '/vip' : 'https://molycsca.com/vip'} className={field} />
               </label>
             </div>
           </section>
