@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Footer from '@/components/layout/Footer';
 import FloatingContactButtons from '@/components/common/FloatingContactButtons';
 import MoliPet from '@/components/common/MoliPet';
@@ -19,6 +19,8 @@ import { disconnectSocket, initSocket } from '@/lib/socket';
 import { isNationalDayThemeActive, NATIONAL_DAY_THEME_END } from '@/lib/nationalDayTheme';
 import FirstTimeWelcomeModal from '@/components/welcome/FirstTimeWelcomeModal';
 import {
+  DEFAULT_WELCOME_SETTINGS,
+  type WelcomeSettings,
   getCachedWelcomeSettings,
   saveCachedWelcomeSettings,
   getWelcomeSeenKey,
@@ -39,7 +41,8 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   const { isAuthenticated, token, user } = useAuthStore();
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [welcomeSettingsReady, setWelcomeSettingsReady] = useState(false);
-  const [welcomeSettingsRevision, setWelcomeSettingsRevision] = useState(0);
+  const [welcomeConfig, setWelcomeConfig] = useState<WelcomeSettings | null>(null);
+  const welcomeShownKeyRef = useRef<string | null>(null);
 
   // Keep query-dependent shell behavior without useSearchParams(), which would
   // force the entire root Suspense boundary into client-side rendering.
@@ -167,53 +170,106 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   // Register service worker + detect updates
   const { updateAvailable, updateVersion, activateUpdate } = useServiceWorker();
 
-  // Sync public site settings (welcome, etc.) from backend
+  // Sync public site settings (welcome, etc.) from backend (always fresh, no stale cache)
   useEffect(() => {
     if (!mounted) return;
     let cancelled = false;
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
-    fetch(`${apiUrl}/settings/public`)
+    setWelcomeSettingsReady(false);
+
+    fetch('/api/settings/public', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
+        if (cancelled) return;
         if (json?.data?.welcome_settings) {
-          saveCachedWelcomeSettings(json.data.welcome_settings);
-          if (!cancelled) setWelcomeSettingsRevision((revision) => revision + 1);
+          const merged: WelcomeSettings = {
+            ...DEFAULT_WELCOME_SETTINGS,
+            ...json.data.welcome_settings,
+          };
+          saveCachedWelcomeSettings(merged);
+          setWelcomeConfig(merged);
+        } else {
+          setWelcomeConfig(getCachedWelcomeSettings());
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) {
+          setWelcomeConfig(getCachedWelcomeSettings());
+        }
+      })
       .finally(() => {
         if (!cancelled) setWelcomeSettingsReady(true);
       });
+
     return () => {
       cancelled = true;
     };
-  }, [mounted]);
+  }, [mounted, isAuthenticated]);
 
-  // First-time login welcome modal check (reset for all users via versioning)
+  // Keep same-tab admin edits synced immediately without waiting for reload
   useEffect(() => {
-    if (!mounted || !welcomeSettingsReady || !isAuthenticated || !user) return;
-    if (pathname?.startsWith('/admin')) return;
+    if (typeof window === 'undefined') return;
+    const handleSettingsUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<Partial<WelcomeSettings>>).detail;
+      if (!detail) return;
+      const merged: WelcomeSettings = {
+        ...DEFAULT_WELCOME_SETTINGS,
+        ...getCachedWelcomeSettings(),
+        ...detail,
+      };
+      setWelcomeConfig(merged);
+      setWelcomeSettingsReady(true);
+    };
+    const handleSeenReset = () => {
+      welcomeShownKeyRef.current = null;
+    };
+    window.addEventListener('moli:welcome-settings-updated', handleSettingsUpdated);
+    window.addEventListener('moli:welcome-seen-reset', handleSeenReset);
+    return () => {
+      window.removeEventListener('moli:welcome-settings-updated', handleSettingsUpdated);
+      window.removeEventListener('moli:welcome-seen-reset', handleSeenReset);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      welcomeShownKeyRef.current = null;
+      setShowWelcomeModal(false);
+    }
+  }, [isAuthenticated]);
+
+  // First-time login welcome modal check (never flash on /login, /admin, or /exam; show once with fresh config)
+  useEffect(() => {
+    if (isAdmin || isAuth || isExam) {
+      setShowWelcomeModal(false);
+      return;
+    }
+    if (!mounted || !welcomeSettingsReady || !isAuthenticated || !user?.id) return;
 
     try {
-      const config = getCachedWelcomeSettings();
+      const config = welcomeConfig || getCachedWelcomeSettings();
       if (!config.enabled) return;
 
       const version = config.version || 2;
       const key = getWelcomeSeenKey(user.id, version);
+      if (welcomeShownKeyRef.current === key) return;
+
       const seen = localStorage.getItem(key);
       if (!seen) {
+        welcomeShownKeyRef.current = key;
+        localStorage.setItem(key, 'true');
         setShowWelcomeModal(true);
       }
     } catch {}
-  }, [mounted, welcomeSettingsReady, welcomeSettingsRevision, isAuthenticated, user, pathname]);
+  }, [mounted, welcomeSettingsReady, welcomeConfig, isAuthenticated, user, isAdmin, isAuth, isExam]);
 
   const handleWelcomeDismiss = () => {
     setShowWelcomeModal(false);
     if (user?.id) {
       try {
-        const config = getCachedWelcomeSettings();
+        const config = welcomeConfig || getCachedWelcomeSettings();
         const version = config.version || 2;
         const key = getWelcomeSeenKey(user.id, version);
+        welcomeShownKeyRef.current = key;
         localStorage.setItem(key, 'true');
       } catch {}
     }
@@ -221,10 +277,11 @@ export default function ClientShell({ children }: { children: React.ReactNode })
 
   return (
     <>
-      {showWelcomeModal && mounted && (
+      {showWelcomeModal && mounted && !isAdmin && !isAuth && !isExam && (
         <FirstTimeWelcomeModal
           isOpen={showWelcomeModal}
           onClose={handleWelcomeDismiss}
+          customConfig={welcomeConfig}
           userName={user?.full_name}
         />
       )}

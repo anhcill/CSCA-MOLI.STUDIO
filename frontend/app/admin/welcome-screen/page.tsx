@@ -91,6 +91,9 @@ export default function AdminWelcomeScreenPage() {
       });
 
       setOriginalConfig(config);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('moli:welcome-settings-updated', { detail: config }));
+      }
       setSaveSuccess(true);
       showToast('Đã lưu cấu hình Màn chào mừng & 404 thành công!');
       setTimeout(() => setSaveSuccess(false), 3000);
@@ -123,6 +126,7 @@ export default function AdminWelcomeScreenPage() {
       localStorage.removeItem(`moli_welcome_seen_${user.id}`);
       localStorage.removeItem(`moli_welcome_seen_v1_${user.id}`);
       localStorage.removeItem(`moli_welcome_seen_v2_${user.id}`);
+      window.dispatchEvent(new Event('moli:welcome-seen-reset'));
       showToast('Đã đặt lại! Lần tới khi bạn mở trang chủ hoặc đăng nhập lại, màn chào mừng sẽ xuất hiện.');
     } catch {
       showToast('Không thể đặt lại trạng thái.');
@@ -145,6 +149,9 @@ export default function AdminWelcomeScreenPage() {
       saveCachedWelcomeSettings(updated);
       await axios.put('/settings', { welcome_settings: updated });
       setOriginalConfig(updated);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('moli:welcome-settings-updated', { detail: updated }));
+      }
       showToast(`Đã đặt lại cho toàn bộ người dùng thành công! (Phiên bản v${nextVersion})`);
     } catch (err: any) {
       console.warn('Backend reset error, updated locally:', err?.message);

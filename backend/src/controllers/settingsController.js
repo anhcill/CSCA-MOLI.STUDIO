@@ -68,6 +68,7 @@ function addRequiredPair(pairs, provider, model) {
 async function getPublicSettings(req, res) {
   try {
     const data = await getSettings(PUBLIC_KEYS);
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({ success: true, data: { exam_date: data.exam_date, welcome_settings: parseWelcomeSettings(data) } });
   } catch {
     res.status(500).json({ success: false, message: 'Lỗi server' });
