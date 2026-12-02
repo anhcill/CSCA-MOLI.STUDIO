@@ -215,8 +215,13 @@ export default function Header() {
                 priority
               />
             </div>
-            <span className={`hidden text-xl font-black tracking-tight sm:inline sm:text-2xl ${nationalDayTheme ? 'text-white drop-shadow-sm' : 'text-gray-900 dark:text-white'}`}>
-              Moly
+            <span className="hidden flex-col items-start gap-0.5 sm:flex">
+              <span className={`text-xl font-black leading-none tracking-tight sm:text-2xl ${nationalDayTheme ? 'text-white drop-shadow-sm' : 'text-gray-900 dark:text-white'}`}>
+                Moly
+              </span>
+              <span className={`text-[9px] font-extrabold leading-none tracking-[0.2em] ${nationalDayTheme ? 'text-[#ffe7a8]' : 'text-cyan-600 dark:text-cyan-300'}`}>
+                CSCA
+              </span>
             </span>
           </Link>
 
