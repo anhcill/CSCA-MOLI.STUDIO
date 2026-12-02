@@ -40,6 +40,8 @@ import {
   errorText,
 } from './shared';
 import { CourseOwnershipBadge } from '@/components/courses/CourseOwnershipBadge';
+import ZaloConsultCard from '@/components/common/ZaloConsultCard';
+import { FEATURE_FLAGS } from '@/lib/config/features';
 
 function describePurchaseBlock(product: ShopProduct): string {
   const reason = product.purchaseBlockReason || '';
@@ -120,6 +122,22 @@ function CopyRow({
 }
 
 export default function VideoCheckout() {
+  if (!FEATURE_FLAGS.onlineQrPayment) {
+    return (
+      <ShopShell title="Đăng ký tư vấn khóa học" eyebrow="MOLY • HỖ TRỢ HỌC VIÊN">
+        <ZaloConsultCard
+          title="Đăng ký khóa học video qua Zalo"
+          description="Hiện tại MOLY đang hỗ trợ tư vấn chi tiết khóa học video / combo và kích hoạt quyền học trực tiếp qua Zalo. Nhắn tin kèm email tài khoản MOLY của bạn để được hỗ trợ ngay nhé!"
+          backHref="/vip?section=video"
+          backLabel="Quay lại danh sách khóa học video"
+        />
+      </ShopShell>
+    );
+  }
+  return <VideoCheckoutOnline />;
+}
+
+function VideoCheckoutOnline() {
   const params = useSearchParams();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);

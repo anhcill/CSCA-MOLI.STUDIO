@@ -1,5 +1,7 @@
 'use client';
 
+import { FEATURE_FLAGS } from '@/lib/config/features';
+
 export type CourseOwnershipUiStatus =
   | 'owned'
   | 'partially_owned'
@@ -35,7 +37,7 @@ const STATUS_STYLE_MAP: Record<CourseOwnershipUiStatus, { label: string; badgeCl
     badgeClass: 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200',
   },
   not_owned: {
-    label: 'Mua khóa học',
+    label: FEATURE_FLAGS.onlineQrPayment ? 'Mua khóa học' : 'Khóa học video',
     badgeClass: 'border-teal-300 bg-teal-50 text-teal-800 dark:border-teal-700/60 dark:bg-teal-950/50 dark:text-teal-200',
   },
 };
@@ -43,9 +45,11 @@ const STATUS_STYLE_MAP: Record<CourseOwnershipUiStatus, { label: string; badgeCl
 export function resolveOwnershipMeta(status?: string | null, customLabel?: string | null) {
   const key = (status && status in STATUS_STYLE_MAP ? status : 'not_owned') as CourseOwnershipUiStatus;
   const fallback = STATUS_STYLE_MAP[key];
+  const rawLabel = customLabel?.trim() || fallback.label;
+  const label = !FEATURE_FLAGS.onlineQrPayment && /^mua\b/i.test(rawLabel) ? fallback.label : rawLabel;
   return {
     key,
-    label: customLabel?.trim() || fallback.label,
+    label,
     badgeClass: fallback.badgeClass,
   };
 }

@@ -71,20 +71,20 @@ export const FAQ_DATA: FAQCategory[] = [
     ],
   },
   {
-    category: 'Thanh toán & Gói dịch vụ',
-    emoji: '💳',
+    category: 'Đăng ký & Gói hỗ trợ học tập',
+    emoji: '💬',
     items: [
       {
-        q: 'CSCA có những gói dịch vụ nào?',
-        a: 'CSCA cung cấp gói miễn phí (Free) với các tính năng cơ bản, và gói VIP với đầy đủ tính năng bao gồm: tất cả đề thi, tài liệu nâng cao, phân tích chi tiết kết quả, và hỗ trợ ưu tiên.',
+        q: 'CSCA có những gói hỗ trợ nào?',
+        a: 'MOLY cung cấp tài khoản miễn phí với các đề luyện cơ bản, và các gói học tập nâng cao với kho đề đầy đủ, tài liệu chuyên sâu, phân tích lộ trình và khóa học video.',
       },
       {
-        q: 'Tôi thanh toán bằng cách nào?',
-        a: 'Hiện tại CSCA hỗ trợ thanh toán qua chuyển khoản ngân hàng và ZaloPay. Thông tin chuyển khoản sẽ được hiển thị sau khi bạn chọn gói dịch vụ.',
+        q: 'Làm sao để đăng ký gói luyện đề hoặc khóa học video?',
+        a: 'Bạn chỉ cần nhắn trực tiếp qua Zalo 0812 352 005 kèm email tài khoản trên MOLY. Đội ngũ sẽ tư vấn lộ trình phù hợp và kích hoạt quyền học cho bạn.',
       },
       {
-        q: 'Tôi có được hoàn tiền không?',
-        a: 'Có. Nếu dịch vụ không đúng như mô tả hoặc bạn hủy trong vòng 7 ngày đầu tiên, vui lòng liên hệ khlyp05@gmail.com để yêu cầu hoàn tiền.',
+        q: 'Tôi cần hỗ trợ về quyền học hoặc chính sách gói thì liên hệ ở đâu?',
+        a: 'Bạn có thể nhắn trực tiếp qua Zalo 0812 352 005 hoặc gửi email về khlyp05@gmail.com để được đội ngũ MOLY hỗ trợ nhanh nhất.',
       },
     ],
   },

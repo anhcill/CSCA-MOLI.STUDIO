@@ -52,9 +52,9 @@ function learningHref(course: CourseCatalogItemDto) {
 function courseActionLabel(course: CourseCatalogItemDto) {
   if (course.owned || course.ownershipStatus === 'owned' || course.progress) return 'Xem khóa học';
   if (course.contentOrigin === 'csca_course') return 'Xem khóa học';
-  if (course.checkoutReady === false) return 'Chưa mở bán';
-  if (course.ownershipStatus === 'expired') return 'Mua lại khóa học';
-  return course.accessType === 'free' ? 'Xem khóa học' : 'Mua khóa học';
+  if (course.checkoutReady === false) return 'Xem khóa học';
+  if (course.ownershipStatus === 'expired') return 'Xem khóa học';
+  return 'Xem khóa học';
 }
 
 function CourseRating({ course, featured = false }: { course: CourseCatalogItemDto; featured?: boolean }) {
@@ -187,13 +187,13 @@ export function CourseCard({
                   {course.contentOrigin === 'csca_course' ? 'Xem khóa học' : course.progress
                     ? 'Tiếp tục học'
                     : course.ownershipStatus === 'expired'
-                      ? 'Mua lại khóa học'
+                      ? 'Xem khóa học'
                       : course.ownershipStatus === 'verification_required'
                         ? 'Cần xác minh tài khoản'
                         : course.ownershipStatus === 'pending_sync'
                           ? 'Đang đồng bộ quyền'
                           : course.ownershipStatus === 'not_owned' && course.accessType !== 'free'
-                            ? 'Mua khóa học'
+                            ? 'Xem khóa học'
                             : 'Bắt đầu học'} <FiArrowRight />
                 </Link>
               )}

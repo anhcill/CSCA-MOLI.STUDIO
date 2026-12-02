@@ -124,12 +124,11 @@ function TermsContent() {
       </section>
 
       <section className="mb-6">
-        <h3 className="text-base font-semibold text-gray-900 mb-2">6. Thanh toán và hoàn tiền</h3>
+        <h3 className="text-base font-semibold text-gray-900 mb-2">6. Đăng ký gói học và hỗ trợ</h3>
         <ul className="list-disc pl-5 space-y-1">
-          <li>Các gói VIP có phí sẽ được thanh toán trước khi kích hoạt</li>
-          <li>Hoàn tiền được xử lý trong vòng 7 ngày nếu dịch vụ không đúng như mô tả</li>
-          <li>Chúng tôi không hoàn tiền cho các gói đã sử dụng trên 50% thời gian</li>
-          <li>Thanh toán được xử lý qua cổng thanh toán bên thứ ba (VNPay, MoMo, ZaloPay)</li>
+          <li>Các gói hỗ trợ học tập nâng cao được tư vấn và xác nhận trực tiếp qua Zalo 0812 352 005 trước khi kích hoạt</li>
+          <li>Mọi thắc mắc về quyền truy cập hoặc chính sách hỗ trợ sẽ được xử lý qua Zalo 0812 352 005 hoặc email khlyp05@gmail.com</li>
+          <li>Chính sách hỗ trợ hoàn đổi áp dụng trong vòng 7 ngày nếu nội dung học tập không đúng như mô tả</li>
         </ul>
       </section>
 

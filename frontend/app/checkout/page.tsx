@@ -9,6 +9,8 @@ import { canAccessSubject, getTierLevel, type TierLevel } from '@/lib/utils/perm
 import { queueVipCelebration, VIP_CELEBRATION_HOME_URL } from '@/lib/utils/paymentCelebration';
 import { FaCrown, FaShieldAlt, FaBolt, FaGift, FaLock, FaArrowRight, FaCopy } from 'react-icons/fa';
 import { FiArrowLeft, FiCheck, FiClock, FiLoader, FiRefreshCw, FiTag, FiX } from 'react-icons/fi';
+import ZaloConsultCard from '@/components/common/ZaloConsultCard';
+import { FEATURE_FLAGS } from '@/lib/config/features';
 
 const BANK_TRANSFER_PAYMENT_WINDOW_SECONDS = 5 * 60;
 
@@ -1285,6 +1287,21 @@ function CheckoutContent() {
 }
 
 export default function CheckoutPage() {
+  if (!FEATURE_FLAGS.onlineQrPayment) {
+    return (
+      <div className="min-h-screen bg-slate-50 px-3 py-6 pt-20 dark:bg-slate-950 sm:px-4 sm:py-10 sm:pt-28">
+        <div className="mx-auto w-full max-w-4xl">
+          <ZaloConsultCard
+            title="Đăng ký hỗ trợ gói luyện đề qua Zalo"
+            description="Hiện tại MOLY đang hỗ trợ tư vấn lộ trình luyện đề CSCA và kích hoạt tài khoản trực tiếp qua Zalo. Nhắn tin ngay để đội ngũ hỗ trợ bạn nhanh nhất nhé!"
+            backHref="/vip"
+            backLabel="Quay lại xem các gói luyện tập"
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 px-3 py-6 pt-20 sm:px-4 sm:py-10 sm:pt-28">
       <div className="w-full max-w-7xl mx-auto">

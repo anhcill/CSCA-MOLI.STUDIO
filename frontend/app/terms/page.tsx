@@ -97,9 +97,9 @@ export default function TermsPage() {
           <Bullet text="Sử dụng nền tảng cho mục đích phi pháp hoặc lừa đảo" />
         </Section>
 
-        <Section title="6. Thanh toán và hoàn tiền">
+        <Section title="6. Đăng ký gói học và hỗ trợ">
           <p>
-            Các gói dịch vụ trả phí (nếu có) sẽ được thông báo rõ ràng về giá cả và nội dung trước khi thanh toán. Chính sách hoàn tiền áp dụng trong vòng 7 ngày kể từ ngày thanh toán nếu dịch vụ không đúng như mô tả. Liên hệ khlyp05@gmail.com để yêu cầu hoàn tiền.
+            Thông tin chi tiết về các gói hỗ trợ học tập và khóa học video sẽ được đội ngũ MOLY tư vấn rõ ràng qua Zalo 0812 352 005 trước khi kích hoạt. Chính sách hỗ trợ hoàn đổi áp dụng trong vòng 7 ngày nếu nội dung không đúng như mô tả. Liên hệ Zalo 0812 352 005 hoặc email khlyp05@gmail.com để được hỗ trợ.
           </p>
         </Section>
 

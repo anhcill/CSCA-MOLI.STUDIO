@@ -5,6 +5,8 @@ import { FiGift, FiCheck, FiStar, FiX, FiClock, FiHelpCircle } from 'react-icons
 import { useAuthStore } from '@/lib/store/authStore';
 import confetti from 'canvas-confetti';
 import axios from '@/lib/utils/axios';
+import { FEATURE_FLAGS } from '@/lib/config/features';
+import { MOLY_ZALO_DISPLAY, MOLY_ZALO_URL } from '@/lib/constants/moly';
 
 interface Quest {
   id: number;
@@ -235,13 +237,25 @@ export default function DailyQuestsBtn() {
                   <p className="text-[10px] leading-relaxed text-amber-700">
                     Xu chỉ là ưu đãi kích thích học tập: dùng để giảm nhẹ khi mua gói/khóa hoặc mở thử một vài lượt AI. Nội dung học đầy đủ vẫn nằm ở gói/khóa học.
                   </p>
-                  <a
-                    href="/checkout"
-                    onClick={() => setShow(false)}
-                    className="mt-2 inline-flex w-full items-center justify-center rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-600 transition-colors"
-                  >
-                    Dùng xu khi nâng cấp
-                  </a>
+                  {FEATURE_FLAGS.onlineQrPayment ? (
+                    <a
+                      href="/checkout"
+                      onClick={() => setShow(false)}
+                      className="mt-2 inline-flex w-full items-center justify-center rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-600 transition-colors"
+                    >
+                      Dùng xu khi nâng cấp
+                    </a>
+                  ) : (
+                    <a
+                      href={MOLY_ZALO_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => setShow(false)}
+                      className="mt-2 inline-flex w-full items-center justify-center rounded-lg bg-[#0068ff] px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-[#0055d4] transition-colors"
+                    >
+                      Liên hệ Zalo {MOLY_ZALO_DISPLAY}
+                    </a>
+                  )}
                 </div>
               </div>
             )}

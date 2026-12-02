@@ -6,6 +6,8 @@ import { FiCheck, FiGift, FiX } from 'react-icons/fi';
 import { useAuthStore } from '@/lib/store/authStore';
 import { useLanguage } from '@/context/LanguageContext';
 import axios from '@/lib/utils/axios';
+import { FEATURE_FLAGS } from '@/lib/config/features';
+import { MOLY_ZALO_URL } from '@/lib/constants/moly';
 
 interface Quest {
   id: number;
@@ -129,12 +131,23 @@ export default function DailyQuestBanner() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {promotion.coupon_code && (
-              <Link
-                href={`/checkout?coupon=${encodeURIComponent(promotion.coupon_code)}`}
-                className="rounded-full bg-white/20 px-3 py-0.5 text-xs font-black transition-colors hover:bg-white/30"
-              >
-                {promotion.cta_text || 'Dùng mã'}
-              </Link>
+              FEATURE_FLAGS.onlineQrPayment ? (
+                <Link
+                  href={`/checkout?coupon=${encodeURIComponent(promotion.coupon_code)}`}
+                  className="rounded-full bg-white/20 px-3 py-0.5 text-xs font-black transition-colors hover:bg-white/30"
+                >
+                  {promotion.cta_text || 'Dùng mã'}
+                </Link>
+              ) : (
+                <a
+                  href={MOLY_ZALO_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-full bg-white/20 px-3 py-0.5 text-xs font-black transition-colors hover:bg-white/30"
+                >
+                  Liên hệ Zalo
+                </a>
+              )
             )}
             <button
               type="button"

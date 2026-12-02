@@ -22,6 +22,8 @@ import {
   FiStar, FiZap, FiMonitor, FiRefreshCw, FiDownload, FiSmartphone, FiPlayCircle, FiExternalLink,
 } from 'react-icons/fi';
 import { FaCrown } from 'react-icons/fa';
+import { FEATURE_FLAGS } from '@/lib/config/features';
+import { MOLY_ZALO_DISPLAY, MOLY_ZALO_URL } from '@/lib/constants/moly';
 
 function derivePackageUI(pkg: any) {
   const isPre = pkg.tier === 'premium' || /pre/i.test(pkg.name);
@@ -1155,6 +1157,15 @@ export default function ProfilePage() {
                                   <div className="w-full py-2.5 text-center text-[10px] font-bold rounded-xl border border-amber-200 bg-amber-50 text-amber-800 leading-normal px-2">
                                     Không thể hạ cấp từ Premium
                                   </div>
+                                ) : !FEATURE_FLAGS.onlineQrPayment ? (
+                                  <a
+                                    href={MOLY_ZALO_URL}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="w-full py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl bg-[#0068ff] text-white shadow-sm transition-all hover:bg-[#0055d4] active:scale-[0.98]"
+                                  >
+                                    <span>Liên hệ Zalo {MOLY_ZALO_DISPLAY}</span>
+                                  </a>
                                 ) : (
                                   <button
                                     onClick={() => window.location.href = `/checkout?package_id=${pkg.id}`}

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { FEATURE_FLAGS } from '@/lib/config/features';
 
 export default function UpgradeNavigation({ section }: { section: string }) {
   const sections = [
@@ -16,6 +17,6 @@ export default function UpgradeNavigation({ section }: { section: string }) {
         <span className={`mt-1 block text-sm ${section === item.id ? 'text-teal-50' : 'text-slate-500'}`}>{item.description}</span>
       </Link>)}
     </div>
-    <div className="mt-4 text-right"><Link href="/tai-khoan/goi-video" className="text-sm font-bold text-teal-800 underline underline-offset-4">Gói video đã mua & lịch sử thanh toán</Link></div>
+    <div className="mt-4 text-right"><Link href="/tai-khoan/goi-video" className="text-sm font-bold text-teal-800 underline underline-offset-4">{FEATURE_FLAGS.onlineQrPayment ? 'Gói video đã mua & lịch sử thanh toán' : 'Quyền khóa học video của tôi'}</Link></div>
   </nav>;
 }

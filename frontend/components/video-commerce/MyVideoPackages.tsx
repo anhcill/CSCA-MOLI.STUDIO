@@ -18,7 +18,9 @@ import {
   errorText,
 } from "./shared";
 import { CourseOwnershipBadge } from "@/components/courses/CourseOwnershipBadge";
+import { FEATURE_FLAGS } from "@/lib/config/features";
 export default function MyVideoPackages() {
+  const onlineQrEnabled = FEATURE_FLAGS.onlineQrPayment;
   const user = useAuthStore((s) => s.user),
     [tab, setTab] = useState<"rights" | "orders">("rights"),
     [page, setPage] = useState(1),
@@ -44,21 +46,23 @@ export default function MyVideoPackages() {
   const data = tab === "rights" ? rights : orders;
   return (
     <ShopShell title="Gói video của tôi">
-      <div className="mb-6 flex gap-3">
-        {(["rights", "orders"] as const).map((t) => (
-          <button
-            aria-pressed={tab === t}
-            key={t}
-            className={secondaryClass}
-            onClick={() => {
-              setTab(t);
-              setPage(1);
-            }}
-          >
-            {t === "rights" ? "Quyền học" : "Lịch sử thanh toán"}
-          </button>
-        ))}
-      </div>
+      {onlineQrEnabled && (
+        <div className="mb-6 flex gap-3">
+          {(["rights", "orders"] as const).map((t) => (
+            <button
+              aria-pressed={tab === t}
+              key={t}
+              className={secondaryClass}
+              onClick={() => {
+                setTab(t);
+                setPage(1);
+              }}
+            >
+              {t === "rights" ? "Quyền học" : "Lịch sử thanh toán"}
+            </button>
+          ))}
+        </div>
+      )}
       {!user ? (
         <Message>
           <Link

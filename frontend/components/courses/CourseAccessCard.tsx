@@ -14,7 +14,8 @@ import {
 } from 'react-icons/fi';
 import coursesApi from '@/lib/api/courses';
 import type { CourseDetailDto } from '@/lib/types/courses';
-import { MOLY_ZALO_URL } from '@/lib/constants/moly';
+import { MOLY_ZALO_DISPLAY, MOLY_ZALO_URL } from '@/lib/constants/moly';
+import { FEATURE_FLAGS } from '@/lib/config/features';
 import { CourseOwnershipBadge } from '@/components/courses/CourseOwnershipBadge';
 import { resolveCourseCoverImage } from '@/lib/coursePresentation';
 
@@ -67,12 +68,15 @@ function actionLabel(course: CourseDetailDto) {
   if (course.contentOrigin === 'csca_course') return 'Xem khóa học';
   const blockCode = course.access.blockCode ?? course.blockCode ?? null;
   if ((course.checkoutReady === false && !course.owned) || blockCode === 'PRICE_NOT_CONFIGURED') {
-    return 'Chưa mở bán';
+    return FEATURE_FLAGS.onlineQrPayment ? 'Chưa mở bán' : `Liên hệ Zalo ${MOLY_ZALO_DISPLAY}`;
   }
   if (course.access.canEnroll) return course.accessType === 'free' ? 'Đăng ký miễn phí' : 'Đăng ký học';
   const ownershipStatus = course.access.ownershipStatus ?? course.ownershipStatus;
-  if (ownershipStatus === 'expired') return 'Mua lại khóa học';
   if (ownershipStatus === 'verification_required') return 'Cần xác minh tài khoản';
+  if (!FEATURE_FLAGS.onlineQrPayment && course.accessType !== 'free') {
+    return `Liên hệ Zalo ${MOLY_ZALO_DISPLAY}`;
+  }
+  if (ownershipStatus === 'expired') return 'Mua lại khóa học';
   if (ownershipStatus === 'not_owned' && course.accessType !== 'free' && course.accessType !== 'contact' && course.accessType !== 'private') {
     return 'Mua khóa học';
   }
@@ -128,6 +132,10 @@ export function CourseAccessCard({ course }: { course: CourseDetailDto }) {
     if (course.access.canLearn) return openFirstLesson(course.progress?.lastLessonId);
     if (isCscaCourse) {
       document.getElementById('course-curriculum')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (!FEATURE_FLAGS.onlineQrPayment && !course.access.canEnroll && course.accessType !== 'free') {
+      window.open(MOLY_ZALO_URL, '_blank', 'noopener,noreferrer');
       return;
     }
     if (isUnpricedBlocked) return;
@@ -203,7 +211,11 @@ export function CourseAccessCard({ course }: { course: CourseDetailDto }) {
             ))}
           </div>
         ) : course.accessType !== 'free' ? (
-          <p className="mt-2 text-sm font-semibold text-slate-600 dark:text-slate-300">Thanh toán một lần để mở toàn bộ nội dung khóa học.</p>
+          <p className="mt-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+            {FEATURE_FLAGS.onlineQrPayment
+              ? 'Thanh toán một lần để mở toàn bộ nội dung khóa học.'
+              : `Liên hệ Zalo ${MOLY_ZALO_DISPLAY} để được tư vấn và mở quyền học toàn bộ khóa học.`}
+          </p>
         ) : (
           <p className="mt-2 text-sm font-semibold text-slate-600 dark:text-slate-300">Bắt đầu học ngay hôm nay.</p>
         )}
@@ -244,7 +256,7 @@ export function CourseAccessCard({ course }: { course: CourseDetailDto }) {
           </div>
         ) : null}
 
-        {isUnpricedBlocked ? (
+        {isUnpricedBlocked && FEATURE_FLAGS.onlineQrPayment ? (
           <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
             <p>Khóa học chưa cấu hình học phí trên Moly nên chưa thể thanh toán hoặc tự đăng ký.</p>
           </div>
@@ -266,8 +278,12 @@ export function CourseAccessCard({ course }: { course: CourseDetailDto }) {
           <button
             type="button"
             onClick={handleAction}
-            disabled={busy || (ownershipStatus === 'pending_sync' && !isCscaCourse) || (ownershipStatus === 'grant_blocked' && !isCscaCourse) || (isUnpricedBlocked && !isCscaCourse)}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-700 px-5 py-4 font-black text-white shadow-[0_10px_25px_rgba(3,105,161,0.22)] transition hover:-translate-y-0.5 hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-700"
+            disabled={busy || (ownershipStatus === 'pending_sync' && !isCscaCourse) || (ownershipStatus === 'grant_blocked' && !isCscaCourse) || (FEATURE_FLAGS.onlineQrPayment && isUnpricedBlocked && !isCscaCourse)}
+            className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-4 font-black text-white transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 ${
+              !FEATURE_FLAGS.onlineQrPayment && !course.access.canLearn && !course.access.canEnroll && course.accessType !== 'free' && !isCscaCourse
+                ? 'bg-[#0068ff] shadow-[0_10px_25px_rgba(0,104,255,0.25)] hover:bg-[#0055d4]'
+                : 'bg-sky-700 shadow-[0_10px_25px_rgba(3,105,161,0.22)] hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-700'
+            }`}
           >
             {course.access.canLearn || course.access.canEnroll ? <FiPlayCircle className="text-xl" /> : <FiPackage className="text-xl" />}
             {busy ? 'Đang xử lý...' : actionLabel(course)}

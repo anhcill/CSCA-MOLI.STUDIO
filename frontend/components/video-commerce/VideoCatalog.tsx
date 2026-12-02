@@ -5,15 +5,18 @@ import { useSearchParams } from 'next/navigation';
 import { videoShop,type Page,type ShopProduct,type ProductType,type Promotion } from '@/lib/api/videoShop';
 import { ShopShell,Message,Pager,money,subjects,buttonClass,panelClass,errorText,secondaryClass } from './shared';
 import { CourseOwnershipBadge } from '@/components/courses/CourseOwnershipBadge';
+import { FEATURE_FLAGS } from '@/lib/config/features';
+import { MOLY_ZALO_DISPLAY, MOLY_ZALO_URL } from '@/lib/constants/moly';
 export default function VideoCatalog({ embedded = false, productType = 'video' }: { embedded?: boolean; productType?: ProductType }) {
   const params=useSearchParams(),courseId=Number(params.get('courseId'));
   const [type,setType]=useState<ProductType>(productType),[page,setPage]=useState(1),[data,setData]=useState<Page<ShopProduct>|null>(null);
   const [promotion,setPromotion]=useState<Promotion|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
+  const onlineQrEnabled = FEATURE_FLAGS.onlineQrPayment;
   useEffect(()=>{let live=true;setData(null);setError('');setPromotion(null);
     Promise.all([videoShop.catalog(type,page),videoShop.promotion(type)]).then(([d,p])=>{if(live){setData(d);setPromotion(p);}}).catch(e=>live&&setError(errorText(e)));
     return()=>{live=false;};
   },[type,page,retry]);
-  const content = <><h2 className="mb-6 text-2xl font-black text-slate-900">{type === 'video' ? 'Gói khóa học video' : 'Gói luyện tập kết hợp video'}</h2><p className="-mt-4 mb-7 max-w-2xl text-slate-600 dark:text-slate-300">Học video theo gói, hoặc kết hợp cùng quyền luyện tập VIP. Nội dung và thời hạn từng phần luôn được hiển thị trước khi thanh toán.</p>
+  const content = <><h2 className="mb-6 text-2xl font-black text-slate-900 dark:text-white">{type === 'video' ? 'Gói khóa học video' : 'Gói luyện tập kết hợp video'}</h2><p className="-mt-4 mb-7 max-w-2xl text-slate-600 dark:text-slate-300">{onlineQrEnabled ? 'Học video theo gói, hoặc kết hợp cùng quyền luyện tập VIP. Nội dung và thời hạn từng phần luôn được hiển thị trước khi thanh toán.' : `Học video theo gói, hoặc kết hợp cùng quyền luyện tập CSCA. Liên hệ Zalo ${MOLY_ZALO_DISPLAY} để được tư vấn lộ trình phù hợp và kích hoạt tài khoản nhanh chóng.`}</p>
     {!embedded && <div className="mb-6 flex flex-wrap gap-3" role="group" aria-label="Loại gói">{(['video','combo'] as const).map(t=><button key={t} aria-pressed={type===t} className={type===t?buttonClass:secondaryClass} onClick={()=>{setType(t);setPage(1);}}>{t==='video'?'Gói video':'Combo gói + video'}</button>)}<Link href="/vip" className={secondaryClass}>Gói luyện tập hiện tại ↗</Link></div>}
     {promotion&&<div className="mb-6 rounded-2xl bg-[#102b34] p-6 text-white"><p className="text-lg font-black">{promotion.title}</p><p className="mt-2 text-sm text-slate-200">{promotion.content}</p>{promotion.coupon_code&&<p className="mt-3">Mã ưu đãi: <strong>{promotion.coupon_code}</strong></p>}</div>}
     {error?<Message error>{error} <button className="underline" onClick={()=>setRetry(r=>r+1)}>Thử lại</button></Message>:!data?<Message>Đang tải gói học…</Message>:!data.items.length?<Message>Chưa có gói mở bán. Bạn có thể tiếp tục khám phá thư viện khóa học.</Message>:<>
@@ -47,6 +50,8 @@ export default function VideoCatalog({ embedded = false, productType = 'video' }
           <Link href={p.courses[0] ? `/khoa-hoc/${p.courses[0].slug}` : `/thanh-toan-khoa-hoc?type=${type}&productId=${p.id}`} className={`${secondaryClass} mt-auto`}>Chưa mở bán · Xem chi tiết</Link>
         ) : isOwned && !p.canPurchase ? (
           <Link href={p.courses[0] ? `/khoa-hoc/${p.courses[0].slug}` : '/hoc'} className={`${secondaryClass} mt-auto`}>Đã sở hữu · Xem khóa học</Link>
+        ) : !onlineQrEnabled ? (
+          <a href={MOLY_ZALO_URL} target="_blank" rel="noreferrer" className="mt-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0068ff] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#0055d4]">Liên hệ Zalo {MOLY_ZALO_DISPLAY}</a>
         ) : (
           <Link href={`/thanh-toan-khoa-hoc?type=${type}&productId=${p.id}`} className={`${p.canPurchase?buttonClass:secondaryClass} mt-auto`}>{p.canPurchase?(p.ownershipStatus==='expired'?'Mua lại khóa học':'Mua khóa học'):'Xem chi tiết gói'}</Link>
         )}

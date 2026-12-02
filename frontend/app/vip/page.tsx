@@ -7,8 +7,10 @@ import VideoCatalog from '@/components/video-commerce/VideoCatalog';
 import { useAuthStore } from '@/lib/store/authStore';
 import { canAccessSubject, getVipDisplay, type TierLevel } from '@/lib/utils/permissions';
 import { FaCheckCircle, FaStar, FaCrown, FaVideo } from 'react-icons/fa';
-import { FiArrowLeft, FiLoader, FiTag, FiX, FiAlertCircle, FiCheck } from 'react-icons/fi';
+import { FiArrowLeft, FiLoader, FiTag, FiX, FiAlertCircle, FiCheck, FiMessageCircle } from 'react-icons/fi';
 import axios from '@/lib/utils/axios';
+import { FEATURE_FLAGS } from '@/lib/config/features';
+import { MOLY_ZALO_DISPLAY, MOLY_ZALO_URL } from '@/lib/constants/moly';
 
 
 interface VipPackage {
@@ -246,6 +248,10 @@ function LegacyVipPricingPage() {
   }, []);
 
   const handleCheckout = (pkg: VipPackage, selectedSubjectCode?: string | null) => {
+    if (!FEATURE_FLAGS.onlineQrPayment) {
+      window.open(MOLY_ZALO_URL, '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (!isAuthenticated) {
       router.push('/login?redirect=/vip');
       return;
@@ -374,7 +380,8 @@ function LegacyVipPricingPage() {
           </div>
         ) : (
           <>
-            {/* ── Coupon input ─────────────────────────────────────── */}
+            {/* ── Coupon input (hidden while online QR payment is disabled) ── */}
+            {FEATURE_FLAGS.onlineQrPayment ? (
             <div className="max-w-xl mx-auto mb-10">
               <div className="bg-gradient-to-r from-violet-50 to-indigo-50 border border-violet-200 rounded-2xl p-5">
                 <div className="flex items-center gap-2 mb-3">
@@ -426,6 +433,34 @@ function LegacyVipPricingPage() {
                 )}
               </div>
             </div>
+            ) : (
+              <div className="max-w-2xl mx-auto mb-10 rounded-2xl border border-sky-200 bg-white/95 p-5 shadow-sm dark:border-sky-500/30 dark:bg-slate-900">
+                <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0068ff]/10 text-[#0068ff] dark:bg-[#0068ff]/20 dark:text-sky-300">
+                      <FiMessageCircle size={20} />
+                    </div>
+                    <div>
+                      <p className="text-sm font-black text-slate-900 dark:text-white">
+                        Hỗ trợ tư vấn & đăng ký lộ trình qua Zalo {MOLY_ZALO_DISPLAY}
+                      </p>
+                      <p className="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Chọn gói bạn quan tâm rồi nhắn Zalo kèm email tài khoản MOLY để đội ngũ tư vấn và kích hoạt nhanh cho bạn nhé.
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href={MOLY_ZALO_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#0068ff] px-4 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-[#0055d4]"
+                  >
+                    <FiMessageCircle size={15} />
+                    <span>Nhắn Zalo ngay</span>
+                  </a>
+                </div>
+              </div>
+            )}
 
             {/* Paid packages */}
             {paidPkgs.length > 0 && (
@@ -433,7 +468,7 @@ function LegacyVipPricingPage() {
                 <div className="mb-6 flex flex-col items-center gap-2 text-center">
                   <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-black text-emerald-700">
                     <FiTag size={15} />
-                    4 gói nạp - mỗi gói dùng 3 tháng
+                    {FEATURE_FLAGS.onlineQrPayment ? '4 gói nạp - mỗi gói dùng 3 tháng' : '4 lộ trình luyện thi · mỗi lộ trình 3 tháng'}
                   </div>
                 </div>
 
@@ -748,7 +783,8 @@ function PlanCard({ pkg, isVip, user, onCheckout, discount, onApplyCoupon, onRem
           </div>
         )}
 
-        {/* Per-card coupon input */}
+        {/* Per-card coupon input (hidden while online QR payment is disabled) */}
+        {FEATURE_FLAGS.onlineQrPayment && (
         <div className="mb-4 pt-5 mt-auto">
           {activeDiscount ? (
             <div className="flex items-center justify-between gap-2 px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs">
@@ -781,7 +817,20 @@ function PlanCard({ pkg, isVip, user, onCheckout, discount, onApplyCoupon, onRem
             <p className="mt-1 text-xs text-red-500">{localCouponError}</p>
           )}
         </div>
+        )}
 
+        {!FEATURE_FLAGS.onlineQrPayment && !packageCovered && !isFree ? (
+          <a
+            href={MOLY_ZALO_URL}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0068ff] py-3.5 text-sm font-black text-white shadow-md transition-all hover:bg-[#0055d4]"
+          >
+            <FiMessageCircle size={16} />
+            <span>Liên hệ Zalo {MOLY_ZALO_DISPLAY}</span>
+          </a>
+        ) : (
         <button
           onClick={(e) => { e.stopPropagation(); if (!packageCovered) onCheckout(pkg, activeSubjectCode || null); }}
           disabled={packageCovered}
@@ -801,6 +850,7 @@ function PlanCard({ pkg, isVip, user, onCheckout, discount, onApplyCoupon, onRem
             : isPre ? 'Nâng cấp lên Pre'
             : 'Gia hạn ngay'}
         </button>
+        )}
       </div>
     </div>
   );
