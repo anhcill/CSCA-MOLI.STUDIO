@@ -2,6 +2,12 @@
 
 Ghi log cập nhật theo từng version để sau này dễ biết bản nào sửa gì.
 
+## Version 4.4 - 2026-12-06
+
+- Gia cố Service Worker (`frontend/public/sw.js`): bật Navigation Preload, bỏ qua `only-if-cached` và speculative `prefetch`/`prerender` từ tìm kiếm, không trả `/offline.html` cho request bị abort, retry navigation bằng `Request` sạch và trả `/offline.html` với `Cache-Control: no-store`.
+- Thêm `SKIP_WAITING_IF_SAFE` và cập nhật `useServiceWorker.ts`: tự kích hoạt bản vá SW ở các trang không phải bài thi mà không tự reload gây gián đoạn, đồng thời sửa lỗi reload ngoài ý muốn ở lần cài SW đầu tiên.
+- Cập nhật `frontend/public/offline.html`: tự động dò lại mạng khi máy vốn đã online (có giới hạn chống lặp reload bằng `sessionStorage`).
+
 ## Version 3.2 - 2026-06-12
 
 - Xóa các file icon PWA cũ khỏi repo.

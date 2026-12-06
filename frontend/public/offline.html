@@ -1006,6 +1006,53 @@
       ];
       var lineIndex = 0;
       var checking = false;
+      var silentChecking = false;
+      var reloading = false;
+      var isDirectOfflineRoute = window.location.pathname === '/offline.html';
+      var AUTO_RELOAD_KEY = 'moly:offline-auto-reload';
+      var AUTO_RELOAD_WINDOW_MS = 30000;
+      var MAX_AUTO_RELOADS = 2;
+
+      function readAutoReloadState() {
+        try {
+          var raw = window.sessionStorage.getItem(AUTO_RELOAD_KEY);
+          if (!raw) return null;
+          var parsed = JSON.parse(raw);
+          if (!parsed || parsed.url !== window.location.href) return null;
+          if (Date.now() - Number(parsed.startedAt || 0) >= AUTO_RELOAD_WINDOW_MS) return null;
+          return parsed;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function canAutoReload() {
+        if (isDirectOfflineRoute) return false;
+        var state = readAutoReloadState();
+        return !state || Number(state.count || 0) < MAX_AUTO_RELOADS;
+      }
+
+      function recordAutoReload() {
+        try {
+          var state = readAutoReloadState();
+          var next = {
+            url: window.location.href,
+            startedAt: state ? state.startedAt : Date.now(),
+            count: (state ? Number(state.count || 0) : 0) + 1
+          };
+          window.sessionStorage.setItem(AUTO_RELOAD_KEY, JSON.stringify(next));
+        } catch (e) {
+          // Ignore restricted sessionStorage environments
+        }
+      }
+
+      function clearAutoReload() {
+        try {
+          window.sessionStorage.removeItem(AUTO_RELOAD_KEY);
+        } catch (e) {
+          // Ignore restricted sessionStorage environments
+        }
+      }
 
       if (window.history.length > 1 && backBtn) {
         backBtn.hidden = false;
@@ -1033,7 +1080,14 @@
         });
       }
 
-      function handleReconnected() {
+      function handleReconnected(isAuto) {
+        if (reloading) return;
+        reloading = true;
+        if (isAuto) {
+          recordAutoReload();
+        } else {
+          clearAutoReload();
+        }
         if (statusPill) statusPill.classList.add('is-online');
         if (statusText) statusText.textContent = 'Đã có mạng trở lại!';
         if (feedbackMsg) {
@@ -1042,8 +1096,12 @@
         }
         boopMascot('Yay! Có mạng lại rồi, đi học tiếp thôi! 🎉');
         window.setTimeout(function () {
-          window.location.reload();
-        }, 450);
+          if (isDirectOfflineRoute) {
+            window.location.replace('/');
+          } else {
+            window.location.reload();
+          }
+        }, isAuto ? 250 : 450);
       }
 
       function showStillOffline() {
@@ -1062,8 +1120,30 @@
         checking = false;
       }
 
+      function probeConnectivity() {
+        var controller = typeof AbortController === 'function' ? new AbortController() : null;
+        var timerId = controller
+          ? window.setTimeout(function () {
+              controller.abort();
+            }, 4500)
+          : null;
+
+        return fetch('/manifest.webmanifest?ping=' + Date.now(), {
+          method: 'HEAD',
+          cache: 'no-store',
+          signal: controller ? controller.signal : undefined
+        }).then(function (res) {
+          if (timerId !== null) window.clearTimeout(timerId);
+          return Boolean(res && res.status < 500);
+        }).catch(function () {
+          if (timerId !== null) window.clearTimeout(timerId);
+          return false;
+        });
+      }
+
       function tryReconnect() {
-        if (checking) return;
+        if (checking || reloading) return;
+        clearAutoReload();
         checking = true;
         if (retryBtn) retryBtn.classList.add('is-checking');
         if (retryLabel) retryLabel.textContent = 'Đang kiểm tra mạng…';
@@ -1077,27 +1157,48 @@
           return;
         }
 
-        fetch('/manifest.webmanifest?ping=' + Date.now(), {
-          method: 'HEAD',
-          cache: 'no-store'
-        })
-          .then(function (res) {
-            if (res && res.status < 500) {
-              handleReconnected();
-            } else {
-              showStillOffline();
-            }
-          })
-          .catch(function () {
+        probeConnectivity().then(function (ok) {
+          if (ok) {
+            handleReconnected(false);
+          } else {
             showStillOffline();
-          });
+          }
+        });
+      }
+
+      function trySilentAutoReconnect() {
+        if (checking || silentChecking || reloading || navigator.onLine === false || !canAutoReload()) return;
+        if (document.visibilityState === 'hidden') return;
+        silentChecking = true;
+        probeConnectivity().then(function (ok) {
+          silentChecking = false;
+          if (ok && !reloading && canAutoReload()) {
+            handleReconnected(true);
+          }
+        });
       }
 
       if (retryBtn) {
         retryBtn.addEventListener('click', tryReconnect);
       }
 
-      window.addEventListener('online', handleReconnected);
+      window.addEventListener('online', function () {
+        handleReconnected(false);
+      });
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          trySilentAutoReconnect();
+        }
+      });
+
+      // If the browser was already online during a transient navigation failure,
+      // the 'online' event will never fire — actively probe once shortly after load
+      // and periodically afterwards (capped by sessionStorage to prevent loops).
+      if (!isDirectOfflineRoute) {
+        window.setTimeout(trySilentAutoReconnect, 800);
+        window.setInterval(trySilentAutoReconnect, 6000);
+      }
     })();
   </script>
 </body>
