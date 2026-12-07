@@ -489,7 +489,7 @@ export default function LoginForm() {
     setLoginAttempts(0);
 
     try {
-      const response = await googleAuth({ accessToken });
+      const response = await googleAuth({ accessToken, acceptedTerms: true });
       if (response.success && await startAdminMfaFlow(response)) {
         return;
       }
@@ -593,7 +593,7 @@ export default function LoginForm() {
     setLoginAttempts(0);
 
     const redirect = `${window.location.origin}/auth/facebook/callback`;
-    const authUrl = `/api/auth/facebook?redirect=${encodeURIComponent(redirect)}`;
+    const authUrl = `/api/auth/facebook?redirect=${encodeURIComponent(redirect)}&acceptedTerms=true`;
     window.location.href = authUrl;
   };
 

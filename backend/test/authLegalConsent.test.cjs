@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const db = require('../src/config/database');
 const User = require('../src/models/User');
 const UserActivity = require('../src/models/UserActivity');
+const DeviceSessionService = require('../src/services/deviceSessionService');
 const emailService = require('../src/services/emailService');
 const authController = require('../src/controllers/authController');
 
@@ -27,29 +28,39 @@ function responseRecorder() {
   };
 }
 
-test('registration ignores client-supplied legal version strings', async () => {
+test('registration ignores client-supplied legal version strings and signs in directly', async () => {
   const originals = {
     findByEmail: User.findByEmail,
     findByUsername: User.findByUsername,
     create: User.create,
     query: db.query,
-    sendVerificationEmail: emailService.sendVerificationEmail,
+    registerSession: DeviceSessionService.registerSession,
     sendWelcomeEmail: emailService.sendWelcomeEmail,
     activityLog: UserActivity.log,
+    jwtSecret: process.env.JWT_SECRET,
+    jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
   };
   let capturedCreate;
+
+  process.env.JWT_SECRET = 'legal-consent-test-secret';
+  process.env.JWT_REFRESH_SECRET = 'legal-consent-refresh-secret';
 
   User.findByEmail = async () => null;
   User.findByUsername = async () => null;
   User.create = async (data) => {
     capturedCreate = data;
-    return { id: 101, username: data.username, email: data.email, full_name: data.full_name };
+    return {
+      id: 101,
+      username: data.username,
+      email: data.email,
+      full_name: data.full_name,
+      role: 'student',
+      is_active: true,
+      is_verified: true,
+    };
   };
-  db.query = async (sql) => {
-    assert.match(sql, /email_verify_token/);
-    return { rows: [] };
-  };
-  emailService.sendVerificationEmail = async () => ({ sent: true });
+  DeviceSessionService.registerSession = async ({ jti }) => ({ jti });
+  db.query = async () => ({ rows: [] });
   emailService.sendWelcomeEmail = async () => ({ sent: true });
   UserActivity.log = () => {};
 
@@ -63,6 +74,7 @@ test('registration ignores client-supplied legal version strings', async () => {
       termsVersion: 'attacker-version',
       privacyVersion: 'attacker-version',
     },
+    headers: {},
     get: () => 'RegressionTest/1.0',
     ip: '203.0.113.11',
     connection: {},
@@ -75,14 +87,20 @@ test('registration ignores client-supplied legal version strings', async () => {
     assert.equal(capturedCreate.termsVersion, '2026-04');
     assert.equal(capturedCreate.privacyVersion, '2026-04');
     assert.notEqual(capturedCreate.termsVersion, req.body.termsVersion);
+    assert.ok(res.body.data?.token);
+    assert.ok(res.body.data?.refreshToken);
   } finally {
     User.findByEmail = originals.findByEmail;
     User.findByUsername = originals.findByUsername;
     User.create = originals.create;
     db.query = originals.query;
-    emailService.sendVerificationEmail = originals.sendVerificationEmail;
+    DeviceSessionService.registerSession = originals.registerSession;
     emailService.sendWelcomeEmail = originals.sendWelcomeEmail;
     UserActivity.log = originals.activityLog;
+    if (originals.jwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originals.jwtSecret;
+    if (originals.jwtRefreshSecret === undefined) delete process.env.JWT_REFRESH_SECRET;
+    else process.env.JWT_REFRESH_SECRET = originals.jwtRefreshSecret;
   }
 });
 

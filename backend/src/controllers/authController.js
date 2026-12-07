@@ -738,15 +738,6 @@ const register = async (req, res) => {
     // Check duplicates
     const existingEmail = await User.findByEmail(email);
     if (existingEmail) {
-      if (!existingEmail.is_verified) {
-        return res.status(409).json({
-          success: false,
-          code: "EMAIL_ALREADY_REGISTERED_UNVERIFIED",
-          message:
-            "Email đã được đăng ký nhưng chưa xác minh. Vui lòng gửi lại email xác minh.",
-          data: { email: existingEmail.email },
-        });
-      }
       return res
         .status(409)
         .json({ success: false, message: "Email này đã được đăng ký" });
@@ -769,40 +760,14 @@ const register = async (req, res) => {
       privacyVersion: CURRENT_PRIVACY_VERSION,
     });
 
-    // ── Email verification (S11) ──────────────────────────────────────────────
-    const { verifyUrl } = await createEmailVerification(user.id);
-    try {
-      await emailService.sendVerificationEmail(
-        email,
-        user.full_name || username,
-        verifyUrl,
-      );
-      emailService.sendWelcomeEmail(email, user.full_name || username).catch(() => {});
-    } catch (emailError) {
-      console.error(`❌ Error sending verification email: ${emailError.message}`);
-      return res.status(503).json({
-        success: false,
-        code: "EMAIL_DELIVERY_FAILED",
-        message:
-          "Tài khoản đã được tạo nhưng chưa gửi được email xác minh. Vui lòng dùng chức năng gửi lại email.",
-        data: { email },
-      });
-    }
+    emailService.sendWelcomeEmail(email, user.full_name || username).catch(() => {});
 
-    // Log hành vi đăng ký
-    UserActivity.log(user.id, 'register', {
-      ip: req.ip || req.connection?.remoteAddress,
-      userAgent: req.get('User-Agent'),
-    });
+    const data = await completeLoginForUser(req, user, "Web Registration", "register");
 
     return res.status(201).json({
       success: true,
-      message:
-        "Đăng ký thành công! Vui lòng kiểm tra email để xác nhận tài khoản.",
-      data: {
-        email: user.email,
-        emailVerificationSent: true,
-      },
+      message: "Đăng ký thành công!",
+      data,
     });
   } catch (error) {
     console.error("Register error:", error.message);
@@ -878,129 +843,40 @@ const login = async (req, res) => {
         .json({ success: false, message: "Tên đăng nhập hoặc mật khẩu không đúng" });
     }
 
-    // Accounts created by the current registration flow always carry legal
-    // consent in the same transaction. Keep pre-consent legacy accounts
-    // compatible while requiring verification for every new registration.
-    if (!user.is_verified && user.terms_accepted_at) {
-      return res.status(403).json({
-        success: false,
-        code: "EMAIL_NOT_VERIFIED",
-        message: "Email chưa được xác minh. Vui lòng kiểm tra hộp thư hoặc gửi lại email xác minh.",
-        data: { email: user.email },
-      });
-    }
-
     // Success - clear attempts
     clearAttempts(identifier);
 
-    const deviceType = DeviceSessionService.getDeviceTypeFromUserAgent(req.get('User-Agent'));
-    const deviceId = getClientDeviceId(req);
-    const hasMatchingDeviceSession = await DeviceSessionService.hasMatchingDeviceSession({
-      userId: user.id,
-      deviceType,
-      deviceInfo: req.get('User-Agent')?.substring(0, 200) || 'Unknown',
-      ipAddress: getClientIp(req),
-      userAgent: req.get('User-Agent'),
-      deviceId,
-      previousSessionToken: req.get('X-Previous-Session'),
-    });
-    const loginAllowed = await DeviceSessionService.checkLoginAllowed(user.id, deviceType);
-    if (!isAdminUser(user) && loginAllowed.paidPolicy && loginAllowed.locked) {
-      return res.status(403).json(createDeviceLimitLockedPayload(Number(loginAllowed.attempts || 4)));
-    }
-    // Admins must finish email OTP + Authenticator before receiving a device
-    // replacement challenge. This prevents email-only replacement from
-    // bypassing the stronger admin MFA requirement.
-    if (!isAdminUser(user) && !loginAllowed.allowed && !hasMatchingDeviceSession) {
-      if (loginAllowed.paidPolicy) {
-        const state = await DeviceSessionService.recordDeviceLimitViolation(user.id);
-        if (state.device_limit_locked_at) {
-          await DeviceSessionService.removeAllUserSessions(user.id).catch(() => {});
-          return res.status(403).json(createDeviceLimitLockedPayload(Number(state.device_limit_attempts || 4)));
-        }
-        return res.status(409).json(createDeviceLimitPayload({
-          code: "DEVICE_LIMIT_REACHED",
-          message: "Tài khoản của bạn đã đạt giới hạn tối đa 2 thiết bị theo chính sách gói học. Vui lòng liên hệ Admin qua Zalo 0815913408 để được hỗ trợ kiểm tra hoặc đổi thiết bị.",
-          paidPolicy: true,
-          attempts: Number(state.device_limit_attempts || 0),
-          deviceType,
-          maxDevices: 2,
-          sessions: loginAllowed.sessions,
-        }));
-      }
-      const deviceRequest = await DeviceSessionService.createLoginRequest({
-        userId: user.id,
-        deviceType,
-        deviceInfo: req.get('User-Agent')?.substring(0, 200) || 'Unknown',
-        ipAddress: getClientIp(req),
-        userAgent: req.get('User-Agent'),
-      });
-      return res.status(409).json(createDeviceLimitPayload({
-        code: "DEVICE_LIMIT_REACHED",
-        message: loginAllowed.reason,
-        deviceType: loginAllowed.deviceType,
-        maxDevices: loginAllowed.maxDevices,
-        sessions: loginAllowed.sessions,
-        requestToken: deviceRequest.challengeToken,
-        approveUrl: buildDeviceApprovalUrl(deviceRequest.challengeToken),
-        expiresAt: deviceRequest.expiresAt,
-      }));
+    if (isAdminUser(user)) {
+      const mfaResponse = await createAdminMfaRequiredResponse(user);
+      return res.json(mfaResponse);
     }
 
-    // ── OTP: gửi mã khi đăng nhập ────────────────────────────────────────
-    let challenge;
-    try {
-      challenge = await createOtpChallenge(user, "login");
-    } catch (challengeError) {
-      if (challengeError.code === "OTP_RESEND_TOO_SOON") {
-        return res.status(429).json({
-          success: false,
-          code: challengeError.code,
-          retryAfterSeconds: challengeError.retryAfterSeconds,
-          message: `Vui lòng đợi ${challengeError.retryAfterSeconds} giây trước khi gửi lại OTP.`,
-        });
-      }
-      throw challengeError;
-    }
     const clientIp = getClientIp(req);
     const device = parseUserAgent(req.get('User-Agent'));
+    const data = await completeLoginForUser(req, user, "Unknown", "login");
 
-    try {
-      await emailService.sendOtpEmail({
-        email: user.email,
-        name: user.full_name || user.username,
-        otp: challenge.otp,
-        reason: 'login',
-      });
-      emailService.sendSecurityAlert({
-        email: user.email,
-        name: user.full_name || user.username,
-        event: 'login',
-        ip: clientIp,
-        location: null,
-        device,
-        time: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
-      }).catch(err => console.error('Login security email error:', err.message));
-    } catch (emailError) {
-      console.error('Login OTP email error:', emailError.message);
-      await invalidateAuthChallenge(challenge.challengeToken).catch(() => {});
-      return res.status(503).json({
-        success: false,
-        code: 'OTP_EMAIL_DELIVERY_FAILED',
-        message: 'Chưa thể gửi mã OTP. Vui lòng thử đăng nhập lại sau.',
-      });
-    }
+    emailService.sendSecurityAlert({
+      email: user.email,
+      name: user.full_name || user.username,
+      event: 'login',
+      ip: clientIp,
+      location: null,
+      device,
+      time: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+    }).catch(err => console.error('Login security email error:', err.message));
 
-    // Gửi OTP + security alert thành công → yêu cầu xác thực OTP
     return res.json({
       success: true,
-      requiresOtp: true,
-      challengeToken: challenge.challengeToken,
-      maskedEmail: maskEmail(user.email),
-      expiresAt: challenge.expiresAt,
-      message: 'Đã gửi mã OTP đến email của bạn. Vui lòng nhập mã để đăng nhập.',
+      message: "Đăng nhập thành công",
+      data,
     });
   } catch (error) {
+    if (error?.code === "DEVICE_LIMIT_LOCKED") {
+      return res.status(403).json(createDeviceLimitLockedPayload(Number(error.attempts || 4)));
+    }
+    if (isDeviceLimitError(error)) {
+      return res.status(409).json(createDeviceLimitPayload(error));
+    }
     console.error("Login error:", error.message);
     return res
       .status(500)
@@ -1431,15 +1307,6 @@ const facebookAuthCallback = async (req, res) => {
       if (existingUser) {
         user = await User.linkFacebookAccount(existingUser.id, facebookId, avatarUrl);
       } else {
-        if (!facebookState.acceptedTerms) {
-          return res.redirect(
-            buildRedirectWithHash(redirectTarget, {
-              error: 'legal_consent_required',
-              message:
-                'Để tạo tài khoản mới bằng Facebook, vui lòng đăng ký và đồng ý Điều khoản sử dụng cùng Chính sách bảo mật.',
-            }),
-          );
-        }
         user = await User.createFromFacebook({
           facebookId,
           email,
@@ -1551,15 +1418,7 @@ const googleAuth = async (req, res) => {
         // Email đã tồn tại với password → Link Google vào account đó
         user = await User.linkGoogleAccount(existingUser.id, googleId, picture);
       } else {
-        // 3. Tạo user mới từ Google
-        if (acceptedTerms !== true) {
-          return res.status(400).json({
-            success: false,
-            code: "LEGAL_CONSENT_REQUIRED",
-            message:
-              "Để tạo tài khoản mới bằng Google, vui lòng đăng ký và đồng ý Điều khoản sử dụng cùng Chính sách bảo mật.",
-          });
-        }
+        // 3. Tạo user mới từ Google (cả từ trang /login và /register)
         user = await User.createFromGoogle({
           googleId,
           email,

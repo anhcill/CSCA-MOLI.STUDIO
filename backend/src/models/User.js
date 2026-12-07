@@ -300,9 +300,10 @@ class User {
       const result = await client.query(
         `INSERT INTO users (
            username, email, password, full_name, role, avatar,
+           email_verified, is_verified,
            terms_accepted_at, terms_version, privacy_version
          )
-         VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7, $8)
+         VALUES ($1, $2, $3, $4, $5, $6, true, true, NOW(), $7, $8)
          RETURNING id, username, email, full_name, avatar, role, is_active,
                    is_verified, terms_accepted_at, terms_version, privacy_version,
                    is_vip, subscription_tier, vip_expires_at, vip_package_id,
