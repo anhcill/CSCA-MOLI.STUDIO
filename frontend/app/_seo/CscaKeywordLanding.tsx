@@ -70,7 +70,7 @@ export default function CscaKeywordLanding({
           <h1 className="text-3xl sm:text-5xl font-black leading-tight max-w-4xl">{title}</h1>
           <p className="mt-6 text-lg text-indigo-50 max-w-3xl leading-relaxed">{description}</p>
           <div className="mt-8 flex flex-col sm:flex-row gap-3">
-            <Link href="/de-thi-csca" className="rounded-2xl bg-white px-7 py-4 text-center font-black text-indigo-700 hover:bg-amber-50 transition-colors">
+            <Link href="/de-thi-csca" className="rounded-2xl bg-white px-7 py-4 text-center font-black text-indigo-700 hover:bg-amber-50 transition-colors dark:bg-white dark:text-indigo-700 dark:hover:bg-amber-50">
               {primaryCta}
             </Link>
             <Link href="/blog/csca-la-gi-chung-chi-thi-dau-vao-du-hoc-trung-quoc" className="rounded-2xl border border-white/40 px-7 py-4 text-center font-black text-white hover:bg-white/10 transition-colors">
@@ -118,7 +118,7 @@ export default function CscaKeywordLanding({
           <div className="rounded-3xl bg-indigo-700 p-6 text-white shadow-sm">
             <h2 className="font-black mb-2">Làm đề miễn phí</h2>
             <p className="text-sm text-indigo-100 mb-4">Kiểm tra trình độ, xem điểm và lỗi sai ngay.</p>
-            <Link href="/de-thi-csca" className="block rounded-2xl bg-white px-4 py-3 text-center font-black text-indigo-700">Vào phòng thi</Link>
+            <Link href="/de-thi-csca" className="block rounded-2xl bg-white px-4 py-3 text-center font-black text-indigo-700 dark:bg-white dark:text-indigo-700">Vào phòng thi</Link>
           </div>
         </aside>
       </section>

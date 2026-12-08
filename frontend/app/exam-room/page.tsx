@@ -140,8 +140,8 @@ export default function ExamRoomPage() {
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#f8fafc] relative flex flex-col">
       {/* Background Decorators */}
-      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-br from-rose-200/40 to-orange-200/40 blur-[100px] rounded-full mix-blend-multiply pointer-events-none" />
-      <div className="absolute top-1/4 left-0 w-[400px] h-[400px] bg-gradient-to-tr from-indigo-100/40 to-purple-200/40 blur-[100px] rounded-full mix-blend-multiply pointer-events-none" />
+      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-br from-rose-200/40 to-orange-200/40 blur-[100px] rounded-full mix-blend-multiply dark:mix-blend-normal dark:opacity-20 pointer-events-none" />
+      <div className="absolute top-1/4 left-0 w-[400px] h-[400px] bg-gradient-to-tr from-indigo-100/40 to-purple-200/40 blur-[100px] rounded-full mix-blend-multiply dark:mix-blend-normal dark:opacity-20 pointer-events-none" />
       
       <Header />
 
@@ -169,7 +169,7 @@ export default function ExamRoomPage() {
              <div className="flex flex-wrap gap-3">
                <button 
                  onClick={scrollToUpcomingExams}
-                 className="px-6 py-2.5 bg-white text-rose-600 text-sm font-bold rounded-xl shadow-md hover:bg-rose-50 hover:scale-105 transition-all duration-300"
+                 className="px-6 py-2.5 bg-white text-rose-600 text-sm font-bold rounded-xl shadow-md hover:bg-rose-50 hover:scale-105 transition-all duration-300 dark:bg-white dark:text-rose-600 dark:hover:bg-rose-50"
                >
                  Xem lịch kỳ thi
                </button>
@@ -188,7 +188,7 @@ export default function ExamRoomPage() {
                <FiMonitor className="text-5xl text-white drop-shadow-md" />
             </div>
             {/* Decorative orbit elements */}
-            <div className="absolute top-0 left-0 w-6 h-6 rounded-full bg-white/80 backdrop-blur animate-bounce shadow-md" style={{ animationDelay: '0.2s' }} />
+            <div className="absolute top-0 left-0 w-6 h-6 rounded-full bg-white/80 dark:bg-white/85 backdrop-blur animate-bounce shadow-md" style={{ animationDelay: '0.2s' }} />
             <div className="absolute bottom-2 right-2 w-10 h-10 rounded-xl bg-orange-200/90 backdrop-blur rotate-12 shadow-md flex items-center justify-center">
               <span className="text-xl">🏆</span>
             </div>

@@ -342,7 +342,7 @@ export default function OnThiCSCA() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link href="/register"
-              className="px-8 py-4 bg-white text-indigo-700 font-black rounded-2xl hover:bg-indigo-50 hover:-translate-y-1 hover:shadow-xl transition-all">
+              className="px-8 py-4 bg-white text-indigo-700 font-black rounded-2xl hover:bg-indigo-50 hover:-translate-y-1 hover:shadow-xl transition-all dark:bg-white dark:text-indigo-700 dark:hover:bg-indigo-50">
               Đăng ký miễn phí
             </Link>
             <Link href="/login"

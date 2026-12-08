@@ -719,7 +719,7 @@ export default function HomeContent() {
           <h2 className="mb-4 text-4xl font-black tracking-tight text-white md:text-5xl">{t('home.final.title')}</h2>
           <p className="mb-10 text-xl text-indigo-200">{t('home.final.desc')}</p>
           <div className="flex flex-col justify-center gap-4 sm:flex-row">
-            <Link href="/register" className="flex items-center justify-center gap-2 rounded-xl bg-white px-10 py-4 text-lg font-black text-indigo-700 shadow-2xl transition-all hover:scale-105 hover:bg-indigo-50 active:scale-95">
+            <Link href="/register" className="flex items-center justify-center gap-2 rounded-xl bg-white px-10 py-4 text-lg font-black text-indigo-700 shadow-2xl transition-all hover:scale-105 hover:bg-indigo-50 active:scale-95 dark:bg-white dark:text-indigo-700 dark:hover:bg-indigo-50">
               {t('home.hero.signup')} <FiArrowRight size={20} />
             </Link>
             <Link href="/de-mo-phong" className="flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-10 py-4 text-lg font-semibold text-white transition-all hover:bg-white/20">

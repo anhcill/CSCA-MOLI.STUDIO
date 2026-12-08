@@ -245,7 +245,7 @@ export default function TuVanPage() {
               </p>
               <Link
                 href="/forum"
-                className="inline-block px-6 py-2.5 bg-white text-indigo-700 font-bold rounded-xl hover:bg-indigo-50 transition-colors shadow"
+                className="inline-block px-6 py-2.5 bg-white text-indigo-700 font-bold rounded-xl hover:bg-indigo-50 transition-colors shadow dark:bg-white dark:text-indigo-700 dark:hover:bg-indigo-50"
               >
                 Vào Diễn Đàn →
               </Link>

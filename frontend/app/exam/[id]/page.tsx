@@ -1877,7 +1877,7 @@ export default function ExamPage() {
                 type="button"
                 onClick={() => flushQueue()}
                 disabled={isSyncing}
-                className="shrink-0 rounded-xl bg-white px-3 py-1.5 text-xs font-black text-blue-700 shadow-sm disabled:opacity-60"
+                className="shrink-0 rounded-xl bg-white px-3 py-1.5 text-xs font-black text-blue-700 shadow-sm disabled:opacity-60 dark:bg-white dark:text-blue-700"
               >
                 Gửi lại
               </button>

@@ -89,7 +89,7 @@ function PrintContent() {
           <button onClick={() => window.history.back()} className="px-4 py-1.5 bg-white/20 rounded-lg text-sm hover:bg-white/30 transition">
             ← Quay lại
           </button>
-          <button onClick={() => window.print()} className="px-4 py-1.5 bg-white rounded-lg text-blue-700 font-bold text-sm hover:bg-blue-50 transition">
+          <button onClick={() => window.print()} className="px-4 py-1.5 bg-white rounded-lg text-blue-700 font-bold text-sm hover:bg-blue-50 transition dark:bg-white dark:text-blue-700 dark:hover:bg-blue-50">
             🖨️ In
           </button>
         </div>

@@ -423,7 +423,7 @@ export default function ForumPage() {
                      <p className="text-violet-200 text-sm leading-relaxed">Đăng nhập để chia sẻ kinh nghiệm ôn thi học bổng, đặt câu hỏi cho cao thủ và tìm đồng đội chạy deadline.</p>
                   </div>
                   <Link href="/auth"
-                    className="relative z-10 shrink-0 w-full sm:w-auto text-center px-8 py-3.5 bg-white text-violet-700 text-sm font-bold rounded-2xl hover:scale-105 transition-transform shadow-xl shadow-indigo-900/40"
+                    className="relative z-10 shrink-0 w-full sm:w-auto text-center px-8 py-3.5 bg-white text-violet-700 text-sm font-bold rounded-2xl hover:scale-105 transition-transform shadow-xl shadow-indigo-900/40 dark:bg-white dark:text-violet-700"
                   >
                     Gia Nhập Ngay
                   </Link>

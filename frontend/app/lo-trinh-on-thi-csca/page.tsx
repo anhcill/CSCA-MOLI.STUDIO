@@ -311,7 +311,7 @@ export default function LoTrinhOnThiCSCA() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link href="/lo-trinh"
-              className="px-8 py-4 bg-white text-violet-700 font-black rounded-2xl hover:bg-violet-50 hover:-translate-y-1 hover:shadow-xl transition-all">
+              className="px-8 py-4 bg-white text-violet-700 font-black rounded-2xl hover:bg-violet-50 hover:-translate-y-1 hover:shadow-xl transition-all dark:bg-white dark:text-violet-700 dark:hover:bg-violet-50">
               Tạo lộ trình với AI
             </Link>
             <Link href="/register"

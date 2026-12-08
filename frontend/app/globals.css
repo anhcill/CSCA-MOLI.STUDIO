@@ -128,11 +128,10 @@ body {
 
 :where(.dark) .bg-white\/70,
 :where(.dark) .bg-white\/60,
-:where(.dark) .bg-white\/50,
-:where(.dark) .bg-white\/30,
-:where(.dark) .bg-white\/20,
-:where(.dark) .bg-white\/10,
-:where(.dark) .bg-white\/5,
+:where(.dark) .bg-white\/50 {
+  background-color: rgb(15 23 42 / 0.72);
+}
+
 :where(.dark) .bg-slate-100,
 :where(.dark) .bg-slate-100\/80,
 :where(.dark) .bg-slate-100\/70,
@@ -302,7 +301,6 @@ body {
   color: rgb(148 163 184);
 }
 
-:where(.dark) .border-white\/20,
 :where(.dark) .border-slate-50,
 :where(.dark) .border-slate-100,
 :where(.dark) .border-slate-200,

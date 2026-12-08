@@ -279,7 +279,7 @@ export default function TuVungCSCA() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link href="/tu-vung"
-              className="px-8 py-4 bg-white text-blue-700 font-black rounded-2xl hover:bg-blue-50 hover:-translate-y-1 hover:shadow-xl transition-all">
+              className="px-8 py-4 bg-white text-blue-700 font-black rounded-2xl hover:bg-blue-50 hover:-translate-y-1 hover:shadow-xl transition-all dark:bg-white dark:text-blue-700 dark:hover:bg-blue-50">
               Học từ vựng ngay
             </Link>
             <Link href="/register"

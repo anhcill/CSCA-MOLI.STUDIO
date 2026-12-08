@@ -280,7 +280,7 @@ export default function DuHocTrungQuoc() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link href="/on-thi-csca"
-              className="px-8 py-4 bg-white text-red-700 font-black rounded-2xl hover:bg-red-50 hover:-translate-y-1 hover:shadow-xl transition-all">
+              className="px-8 py-4 bg-white text-red-700 font-black rounded-2xl hover:bg-red-50 hover:-translate-y-1 hover:shadow-xl transition-all dark:bg-white dark:text-red-700 dark:hover:bg-red-50">
               Ôn thi CSCA ngay
             </Link>
             <Link href="/hoc-bong-du-hoc-trung-quoc"

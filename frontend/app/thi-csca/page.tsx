@@ -310,7 +310,7 @@ export default function ThiCSCA() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link href="/on-thi-csca"
-              className="px-8 py-4 bg-white text-amber-700 font-black rounded-2xl hover:bg-amber-50 hover:-translate-y-1 hover:shadow-xl transition-all">
+              className="px-8 py-4 bg-white text-amber-700 font-black rounded-2xl hover:bg-amber-50 hover:-translate-y-1 hover:shadow-xl transition-all dark:bg-white dark:text-amber-700 dark:hover:bg-amber-50">
               Ôn thi CSCA ngay
             </Link>
             <Link href="/register"

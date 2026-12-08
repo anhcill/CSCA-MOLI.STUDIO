@@ -535,7 +535,7 @@ export default function Header() {
                   <p className="text-xs text-white/80">{t('nav.mobileUpgradeDesc')}</p>
                 </div>
               </div>
-              <div className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-orange-600 shadow-sm">{t('nav.viewNow')}</div>
+              <div className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-orange-600 shadow-sm dark:bg-white dark:text-orange-600">{t('nav.viewNow')}</div>
             </Link>
           )}
 

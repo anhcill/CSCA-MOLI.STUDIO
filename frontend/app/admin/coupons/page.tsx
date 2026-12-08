@@ -113,35 +113,35 @@ function getPromotionTheme(theme: PromotionBanner['theme']) {
       return {
         shell: 'from-violet-700 via-fuchsia-600 to-pink-500',
         badge: 'bg-white/20 text-white ring-white/25',
-        button: 'bg-white text-violet-700 hover:bg-violet-50',
+        button: 'bg-white text-violet-700 hover:bg-violet-50 dark:bg-white dark:text-violet-700 dark:hover:bg-violet-50',
         glow: 'bg-fuchsia-300',
       };
     case 'emerald':
       return {
         shell: 'from-emerald-700 via-teal-600 to-cyan-500',
         badge: 'bg-white/20 text-white ring-white/25',
-        button: 'bg-white text-emerald-700 hover:bg-emerald-50',
+        button: 'bg-white text-emerald-700 hover:bg-emerald-50 dark:bg-white dark:text-emerald-700 dark:hover:bg-emerald-50',
         glow: 'bg-teal-300',
       };
     case 'rose':
       return {
         shell: 'from-rose-700 via-pink-600 to-orange-500',
         badge: 'bg-white/20 text-white ring-white/25',
-        button: 'bg-white text-rose-700 hover:bg-rose-50',
+        button: 'bg-white text-rose-700 hover:bg-rose-50 dark:bg-white dark:text-rose-700 dark:hover:bg-rose-50',
         glow: 'bg-pink-300',
       };
     case 'blue':
       return {
         shell: 'from-blue-700 via-indigo-600 to-sky-500',
         badge: 'bg-white/20 text-white ring-white/25',
-        button: 'bg-white text-blue-700 hover:bg-blue-50',
+        button: 'bg-white text-blue-700 hover:bg-blue-50 dark:bg-white dark:text-blue-700 dark:hover:bg-blue-50',
         glow: 'bg-sky-300',
       };
     default:
       return {
         shell: 'from-amber-500 via-orange-500 to-rose-500',
         badge: 'bg-white/25 text-white ring-white/30',
-        button: 'bg-white text-orange-700 hover:bg-amber-50',
+        button: 'bg-white text-orange-700 hover:bg-amber-50 dark:bg-white dark:text-orange-700 dark:hover:bg-amber-50',
         glow: 'bg-amber-200',
       };
   }

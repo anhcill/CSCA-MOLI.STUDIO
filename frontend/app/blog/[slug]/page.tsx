@@ -494,7 +494,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                 Mở khóa đề thi thử mô phỏng, tích lũy từ vựng học thuật HSK và chuẩn bị sẵn sàng đạt điểm số mục tiêu cao nhất.
               </p>
               <Link href="/de-thi-csca"
-                className="w-full inline-block py-3 bg-white hover:bg-indigo-50 text-indigo-700 text-xs font-black uppercase tracking-widest rounded-2xl shadow-sm transition-all active:scale-[0.98]">
+                className="w-full inline-block py-3 bg-white hover:bg-indigo-50 text-indigo-700 text-xs font-black uppercase tracking-widest rounded-2xl shadow-sm transition-all active:scale-[0.98] dark:bg-white dark:text-indigo-700 dark:hover:bg-indigo-50">
                 Luyện đề thi ngay
               </Link>
             </div>

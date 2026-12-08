@@ -64,7 +64,7 @@ export default function AdminExamRoomPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <button onClick={load} className="inline-flex items-center gap-2 rounded-xl border border-white/30 px-4 py-2 text-sm font-bold hover:bg-white/10"><FiRefreshCw className={loading ? 'animate-spin' : ''} /> Làm mới</button>
-              <Link href="/admin/exam-room/create" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-black text-violet-700 hover:bg-violet-50"><FiPlus /> Tạo kỳ thi mới</Link>
+              <Link href="/admin/exam-room/create" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-black text-violet-700 hover:bg-violet-50 dark:bg-white dark:text-violet-700 dark:hover:bg-violet-50"><FiPlus /> Tạo kỳ thi mới</Link>
             </div>
           </div>
         </div>

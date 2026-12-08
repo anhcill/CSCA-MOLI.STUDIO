@@ -134,7 +134,7 @@ function ExamPrintContent({ examId }: { examId: string }) {
         <div className="flex items-center gap-3">
           <LanguageSwitcher compact />
           <button onClick={() => window.history.back()} className="rounded-lg bg-white/20 px-4 py-1.5 text-sm transition hover:bg-white/30">{t('common.back')}</button>
-          <button onClick={() => window.print()} className="rounded-lg bg-white px-4 py-1.5 text-sm font-bold text-purple-700 transition hover:bg-purple-50">
+          <button onClick={() => window.print()} className="rounded-lg bg-white px-4 py-1.5 text-sm font-bold text-purple-700 transition hover:bg-purple-50 dark:bg-white dark:text-purple-700 dark:hover:bg-purple-50">
             {pick({ vi: 'Tải xuống PDF', en: 'Download PDF', zh: '下载PDF' })}
           </button>
         </div>
