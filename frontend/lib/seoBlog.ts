@@ -32,13 +32,18 @@ function normalizeApiPost(raw: unknown, requireContent = false): BlogPost | null
     tags.unshift(primaryKeyword);
   }
   const publishedAt = stringValue(item.publishedAt ?? item.published_at, new Date().toISOString());
-  const words = content.trim().split(/\s+/).length;
+  const words = content ? content.trim().split(/\s+/).filter(Boolean).length : 0;
+  const computedReadTime = Math.max(1, Math.ceil(words / 220));
+  const rawReadTime = typeof item.readTime === 'number' ? item.readTime : typeof item.read_time === 'number' ? item.read_time : null;
+  const readTime = rawReadTime && (rawReadTime > 1 || words < 300) ? rawReadTime : computedReadTime;
+  const metaDescription = stringValue(item.meta_description ?? item.metaDescription ?? seo.description);
 
   return {
     slug,
     title,
     seoTitle: stringValue(item.meta_title, title),
-    excerpt: stringValue(item.excerpt ?? item.metaDescription ?? item.meta_description ?? seo.description, title),
+    metaDescription: metaDescription || undefined,
+    excerpt: stringValue(item.excerpt ?? metaDescription, title),
     content,
     coverImage: stringValue(item.coverImage ?? item.cover_image ?? item.featuredImage ?? item.featured_image, '/images/logo.svg'),
     author: stringValue(item.author ?? item.author_name, 'Ban biên tập Moly'),
@@ -46,7 +51,7 @@ function normalizeApiPost(raw: unknown, requireContent = false): BlogPost | null
     updatedAt: stringValue(item.updatedAt ?? item.updated_at, publishedAt),
     category: stringValue(item.category ?? item.topic, 'Kiến thức CSCA'),
     tags,
-    readTime: typeof item.readTime === 'number' ? item.readTime : typeof item.read_time === 'number' ? item.read_time : Math.max(1, Math.ceil(words / 220)),
+    readTime,
     featured: item.featured === true,
   };
 }

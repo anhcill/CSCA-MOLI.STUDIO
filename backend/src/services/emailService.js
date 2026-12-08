@@ -1083,6 +1083,123 @@ class EmailService {
       }),
     });
   }
+
+  async sendSeoBlogReviewNotification({ email, post, quality, cannibalization, dryRun = false }) {
+    const recipient = String(email || process.env.SEO_BLOG_NOTIFY_EMAIL || 'ducanhle28072003@gmail.com').trim();
+    const safeTitle = this.escapeHtml(post?.title || '(Chưa có tiêu đề)');
+    const safeKeyword = this.escapeHtml(post?.primary_keyword || '');
+    const safeCategory = this.escapeHtml(post?.category || 'Luyện thi CSCA');
+    const safeSlug = this.escapeHtml(post?.slug || '');
+    const safeMetaTitle = this.escapeHtml(post?.meta_title || '');
+    const safeMetaDesc = this.escapeHtml(post?.meta_description || '');
+    const safeExcerpt = this.escapeHtml(post?.excerpt || '');
+    const safeModel = this.escapeHtml(post?.generated_model || 'AI');
+    const score = quality?.score ?? 0;
+    const wordCount = quality?.wordCount ?? 0;
+    const readTime = post?.read_time || quality?.readTime || 1;
+    const faqCount = quality?.faqCount ?? 0;
+    const passed = Boolean(quality?.passed);
+    const reviewUrl = post?.id
+      ? this.frontendUrl(`/admin/seo-blog?postId=${post.id}`)
+      : this.frontendUrl('/admin/seo-blog');
+    const secondary = Array.isArray(post?.secondary_keywords) && post.secondary_keywords.length
+      ? this.escapeHtml(post.secondary_keywords.join(', '))
+      : '—';
+
+    const statusBadge = passed
+      ? '<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#dcfce7;color:#166534;font-size:12px;font-weight:700">ĐẠT QUALITY GATE</span>'
+      : '<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:700">CẦN REVIEW KỸ TRƯỚC KHI ĐĂNG</span>';
+
+    const coverBlock = post?.cover_image
+      ? `<div style="margin:0 0 18px"><img src="${this.escapeHtml(post.cover_image)}" alt="${this.escapeHtml(post.cover_image_alt || post.title || '')}" style="width:100%;max-height:240px;object-fit:cover;border-radius:10px;border:1px solid #e4e4e7" /></div>`
+      : '';
+
+    const issuesList = (quality?.reasons || []).length
+      ? `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:14px 16px;margin:0 0 18px;color:#92400e;font-size:13px;line-height:1.6">
+          <strong>Điểm cần lưu ý trước khi nhấn đăng:</strong>
+          <ul style="margin:8px 0 0;padding-left:18px">
+            ${quality.reasons.map((item) => `<li>${this.escapeHtml(item)}</li>`).join('')}
+          </ul>
+        </div>`
+      : '';
+
+    const cannibalList = (cannibalization?.posts || []).length
+      ? `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:14px 16px;margin:0 0 18px;color:#991b1b;font-size:13px;line-height:1.6">
+          <strong>Bài viết có từ khóa gần giống (${cannibalization.posts.length}):</strong>
+          <ul style="margin:8px 0 0;padding-left:18px">
+            ${cannibalization.posts.slice(0, 4).map((item) => `<li>${this.escapeHtml(item.title)} (${Math.round((item.similarity || 0) * 100)}% · /blog/${this.escapeHtml(item.slug || '')})</li>`).join('')}
+          </ul>
+        </div>`
+      : '';
+
+    const content = `
+      ${this.heroCard({
+        title: `${dryRun ? '[DRY-RUN] ' : ''}Bài SEO mới đã sẵn sàng duyệt`,
+        subtitle: `${safeTitle}`,
+      })}
+      <div style="margin:0 0 16px">${statusBadge}</div>
+      ${coverBlock}
+      ${this.infoRows([
+        { label: 'Trạng thái bài', value: post?.status === 'draft' ? 'Bản nháp (chờ admin duyệt & nhấn đăng tay)' : this.escapeHtml(post?.status || 'draft') },
+        { label: 'Chuyên mục', value: safeCategory },
+        { label: 'Từ khóa chính', value: safeKeyword },
+        { label: 'Từ khóa phụ', value: secondary },
+        { label: 'Điểm SEO / Độ dài', value: `${score}/100 · ${wordCount} từ · ${readTime} phút đọc · ${faqCount} câu FAQ` },
+        { label: 'Slug dự kiến', value: `/blog/${safeSlug}` },
+        { label: 'SEO Title', value: `${safeMetaTitle} (${(post?.meta_title || '').length} ký tự)` },
+        { label: 'Meta Description', value: `${safeMetaDesc} (${(post?.meta_description || '').length} ký tự)` },
+        { label: 'Model AI', value: safeModel },
+      ])}
+      <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:14px 16px;margin:0 0 18px;color:#3f3f46;font-size:13px;line-height:1.65">
+        <strong>Tóm tắt (Excerpt):</strong><br/>${safeExcerpt}
+      </div>
+      ${issuesList}
+      ${cannibalList}
+      ${this.callout('Bài đang ở trạng thái <strong>Bản nháp (draft)</strong>. Hãy mở trang Quản trị SEO Blog bên dưới để đọc lại nội dung, tinh chỉnh SEO title / meta / ảnh bìa nếu cần, rồi nhấn <strong>Đăng ngay</strong> hoặc <strong>Đặt lịch</strong>.')}
+      ${this.button('Mở trang Admin để Review & Đăng bài', reviewUrl)}`;
+
+    const subjectPrefix = dryRun ? '[DRY-RUN] ' : '';
+    return this._send({
+      to: recipient,
+      subject: `${subjectPrefix}[SEO Blog · ${score}/100] Chờ duyệt: ${post?.title || post?.primary_keyword || 'Bài mới'}`,
+      account: 'critical',
+      html: this._wrapper({
+        title: 'Bài SEO Blog mới chờ duyệt',
+        category: 'SEO Blog Tự Động',
+        preheader: `${score}/100 điểm SEO · ${wordCount} từ · Nhấn vào để review và đăng tay.`,
+        content,
+      }),
+      text: `Bài SEO mới chờ duyệt: ${post?.title}\nTừ khóa: ${post?.primary_keyword}\nĐiểm SEO: ${score}/100 | ${wordCount} từ | ${readTime} phút đọc\nReview & đăng tại: ${reviewUrl}`,
+    });
+  }
+
+  async sendSeoBlogErrorNotification({ email, errorMessage, context = '' }) {
+    const recipient = String(email || process.env.SEO_BLOG_NOTIFY_EMAIL || 'ducanhle28072003@gmail.com').trim();
+    const safeError = this.escapeHtml(errorMessage || 'Lỗi không xác định');
+    const safeContext = this.escapeHtml(context || 'auto_seo_blog cron');
+    const content = `
+      ${this.heroCard({ title: 'Cron SEO Blog hôm nay gặp sự cố', subtitle: 'Hệ thống tự động tạo bài nháp SEO chưa hoàn tất được tác vụ.' })}
+      ${this.infoRows([
+        { label: 'Tác vụ', value: safeContext },
+        { label: 'Chi tiết lỗi', value: safeError },
+        { label: 'Thời gian', value: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) },
+      ])}
+      ${this.callout('Vui lòng kiểm tra log của Railway Cron Service hoặc cấu hình AI/Database rồi chạy lại nếu cần.')}
+      ${this.button('Mở trang Quản trị SEO Blog', this.frontendUrl('/admin/seo-blog'))}`;
+
+    return this._send({
+      to: recipient,
+      subject: '[SEO Blog · LỖI] Không thể tạo bài nháp tự động hôm nay',
+      account: 'critical',
+      html: this._wrapper({
+        title: 'Cảnh báo lỗi SEO Blog Cron',
+        category: 'Hệ thống',
+        preheader: safeError,
+        content,
+      }),
+      text: `Cron SEO Blog gặp sự cố (${context}): ${errorMessage}`,
+    });
+  }
 }
 
 module.exports = new EmailService();

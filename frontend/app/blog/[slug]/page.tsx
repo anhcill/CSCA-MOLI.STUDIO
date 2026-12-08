@@ -235,16 +235,18 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const post = await getPublicBlogPost(slug);
   if (!post) return {};
 
+  const description = post.metaDescription || post.excerpt;
+
   return {
     title: post.seoTitle || post.title,
-    description: post.excerpt,
+    description,
     authors: [{ name: post.author }],
     alternates: {
       canonical: `/blog/${post.slug}`,
     },
     openGraph: {
       title: post.seoTitle || post.title,
-      description: post.excerpt,
+      description,
       type: 'article',
       url: `/blog/${post.slug}`,
       publishedTime: post.publishedAt,
@@ -255,7 +257,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     twitter: {
       card: 'summary_large_image',
       title: post.seoTitle || post.title,
-      description: post.excerpt,
+      description,
       images: [post.coverImage],
     },
   };
@@ -272,7 +274,7 @@ export default async function BlogPostPage({ params }: PageProps) {
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline: post.title,
-    description: post.excerpt,
+    description: post.metaDescription || post.excerpt,
     image: post.coverImage,
     datePublished: post.publishedAt,
     dateModified: post.updatedAt,

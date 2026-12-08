@@ -106,6 +106,25 @@ export default function Page() {
   useEffect(() => {
     if (allowed) void load();
   }, [allowed, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!allowed || typeof window === "undefined") return;
+    const postId = new URLSearchParams(window.location.search).get("postId");
+    if (!postId) return;
+    void (async () => {
+      try {
+        const detail = await seoBlogApi.getById(postId);
+        setDraft({ ...detail });
+        setSecondary((detail.secondary_keywords || []).join(", "));
+        setSelectedIdeaId(null);
+        setImageOptions([]);
+        setImagePage(0);
+        setOpen(true);
+        void loadIdeas();
+      } catch {
+        setNotice(`Không mở được bài viết #${postId} để duyệt.`);
+      }
+    })();
+  }, [allowed]); // eslint-disable-line react-hooks/exhaustive-deps
   const edit = (p?: SeoPost) => {
     const v = p || blank;
     setDraft({ ...v });
@@ -115,6 +134,12 @@ export default function Page() {
     setImagePage(0);
     setOpen(true);
     void loadIdeas();
+    if (p?.id) {
+      void seoBlogApi.getById(p.id).then((detail) => {
+        setDraft((current) => (current.id === p.id ? { ...current, ...detail } : current));
+        setSecondary((detail.secondary_keywords || []).join(", "));
+      }).catch(() => undefined);
+    }
   };
   const payload = () => ({
     ...draft,

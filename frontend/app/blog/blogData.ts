@@ -8,6 +8,7 @@ export interface BlogPost {
   slug: string;
   title: string;
   seoTitle?: string;
+  metaDescription?: string;
   excerpt: string;
   content: string;
   coverImage: string;
