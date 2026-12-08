@@ -4,7 +4,7 @@ import Header from '@/components/layout/Header';
 import { getCanonicalSiteUrl } from '@/lib/seo/site';
 
 export const metadata: Metadata = {
-  title: 'Luyện Thi CSCA Online - Bài Tập, Đề Thi & Phân Tích AI | MOLI.STUDIO',
+  title: 'Luyện Thi CSCA Online - Bài Tập, Đề Thi & Phân Tích AI | Moly CSCA',
   description: 'Luyện thi CSCA online với 5000+ câu hỏi, đề thi mô phỏng chuẩn format, AI phân tích kết quả chi tiết. Học mọi lúc mọi nơi, theo dõi tiến độ và cải thiện điểm số nhanh chóng.',
   keywords: ['luyện thi CSCA', 'luyện thi CSCA online', 'bài tập CSCA', 'thi thử CSCA', 'ôn thi CSCA', 'CSCA', 'luyện CSCA'],
   openGraph: {
@@ -37,7 +37,7 @@ export default function LuyenThiCSCA() {
     about: ['luyện thi CSCA', 'bài tập CSCA', 'thi thử CSCA'],
     provider: {
       '@type': 'EducationalOrganization',
-      name: 'CSCA MOLI.STUDIO',
+      name: 'Moly CSCA',
       url: siteUrl,
     },
     hasCourseInstance: {
@@ -95,7 +95,7 @@ export default function LuyenThiCSCA() {
       <section className="py-16 sm:py-20 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
-            <span className="text-xs font-bold text-indigo-600 uppercase tracking-widest">Tại sao chọn MOLI.STUDIO</span>
+            <span className="text-xs font-bold text-indigo-600 uppercase tracking-widest">Tại sao chọn Moly CSCA</span>
             <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mt-3 mb-4">
               Luyện Thi CSCA Online — Tại Sao Hiệu Quả Hơn?
             </h2>
@@ -209,7 +209,7 @@ export default function LuyenThiCSCA() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
             <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-4">
-              Cách Luyện Thi CSCA Tại MOLI.STUDIO
+              Cách Luyện Thi CSCA Tại Moly CSCA
             </h2>
           </div>
 
@@ -238,7 +238,7 @@ export default function LuyenThiCSCA() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
           <div className="text-center mb-10">
             <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-4">
-              So Sánh: Tự Luyện vs MOLI.STUDIO
+              So Sánh: Tự Luyện vs Moly CSCA
             </h2>
           </div>
 
@@ -264,7 +264,7 @@ export default function LuyenThiCSCA() {
               </ul>
             </div>
             <div className="bg-white rounded-3xl p-6 border-2 border-indigo-300 shadow-lg shadow-indigo-100">
-              <h3 className="font-black text-indigo-600 text-lg mb-4 text-center">MOLI.STUDIO</h3>
+              <h3 className="font-black text-indigo-600 text-lg mb-4 text-center">Moly CSCA</h3>
               <ul className="space-y-3">
                 {[
                   '20+ đề thi chuẩn format CSCA',
@@ -338,7 +338,7 @@ export default function LuyenThiCSCA() {
       {/* Footer */}
       <footer className="bg-gray-900 py-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <div className="text-xl font-black text-white mb-3">MOLI.STUDIO</div>
+          <div className="text-xl font-black text-white mb-3">Moly CSCA</div>
           <p className="text-gray-400 text-sm mb-6">Nền tảng luyện thi CSCA hàng đầu Việt Nam với AI phân tích kết quả.</p>
           <div className="flex justify-center gap-6 text-sm text-gray-400">
             <Link href="/on-thi-csca" className="hover:text-white transition-colors">Ôn thi CSCA</Link>
@@ -347,7 +347,7 @@ export default function LuyenThiCSCA() {
             <Link href="/blog" className="hover:text-white transition-colors">Blog</Link>
           </div>
           <div className="mt-8 pt-8 border-t border-gray-800 text-sm text-gray-500">
-            © {new Date().getFullYear()} MOLI.STUDIO. Tất cả quyền được bảo lưu.
+            © {new Date().getFullYear()} Moly CSCA. Tất cả quyền được bảo lưu.
           </div>
         </div>
       </footer>

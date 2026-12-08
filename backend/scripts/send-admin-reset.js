@@ -21,7 +21,7 @@ const pool = new (require('pg').Pool)({
 
 const BREVO_API_KEY = process.env.BREVO_API_KEY;
 const SENDER_EMAIL = process.env.EMAIL_SENDER || 'cloudlystudio05@gmail.com';
-const SENDER_NAME  = process.env.EMAIL_SENDER_NAME || 'CSCA Platform';
+const SENDER_NAME  = process.env.EMAIL_SENDER_NAME || 'Moly CSCA';
 const FRONTEND_URL = getPrimaryFrontendUrl();
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -62,32 +62,63 @@ async function upsertResetToken(userId) {
 }
 
 function buildEmailHtml({ name, resetUrl }) {
+  const safeName = String(name || 'ban')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  const safeResetUrl = String(resetUrl || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
   return `<!DOCTYPE html>
-<html>
-<head><meta charset="UTF-8"></head>
-<body style="margin:0;padding:0;background:#f4f4f8;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif">
-  <div style="max-width:600px;margin:30px auto;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.08)">
-    <div style="background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);padding:32px 40px;text-align:center">
-      <div style="display:inline-block;width:56px;height:56px;background:rgba(255,255,255,.2);border-radius:14px;line-height:56px;font-size:28px;margin-bottom:12px">&#128272;</div>
-      <h1 style="color:#fff;font-size:22px;font-weight:800;margin:0;letter-spacing:-.3px">CSCA Platform</h1>
-      <p style="color:rgba(255,255,255,.75);font-size:13px;margin:6px 0 0">&#128273; &#272;at lai mat khau</p>
-    </div>
-    <div style="padding:36px 40px;font-size:15px;line-height:1.7;color:#333">
-      <h2 style="margin:0 0 20px;font-size:20px">Dat lai mat khau</h2>
-      <p style="margin:0 0 16px">Chung toi nhan duoc yeu cau dat lai mat khau cho tai khoan admin lien ket voi email nay.</p>
-      <p style="margin:0 0 24px">Nhan vao nut ben duoi de tao mat khau moi. Lien ket nay chi co hieu luc trong <strong style="color:#ef4444">15 phut</strong>.</p>
-      <div style="text-align:center;margin:0 0 24px">
-        <a href="${resetUrl}" style="display:inline-block;padding:16px 36px;background:#111827;color:#fff;font-weight:700;border-radius:10px;text-decoration:none;font-size:15px">&#128273; Dat lai mat khau &#8594;</a>
-      </div>
-      <p style="margin:0 0 16px;font-size:14px;color:#666">Neu nut khong hoat dong, sao chep duong dan sau vao trinh duyet:</p>
-      <p style="margin:0 0 24px;word-break:break-all;background:#f4f4f8;padding:12px 16px;border-radius:8px;font-size:12px;color:#666">${resetUrl}</p>
-      <p style="background:#fef9c3;border-left:4px solid #eab308;border-radius:0 8px 8px 0;padding:14px 18px;margin:0;font-size:14px;color:#713f12">&#9201; Lien ket dat lai se het han sau 15 phut. Neu ban khong yeu cau dat lai mat khau, hay bo qua email nay.</p>
-    </div>
-    <div style="padding:24px 40px;background:#f9f9f9;border-top:1px solid #eee;text-align:center">
-      <p style="margin:0 0 4px;color:#999;font-size:12px">Email nay duoc gui tu CSCA Platform.</p>
-      <p style="margin:0;color:#999;font-size:12px">&#169; 2026 CSCA Platform. Moi quyen duoc bao luu.</p>
-    </div>
-  </div>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dat lai mat khau</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#111827">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;background:#f4f4f5;padding:32px 16px">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:580px;background:#ffffff;border:1px solid #e4e4e7;border-radius:10px;overflow:hidden">
+          <tr>
+            <td style="padding:20px 32px;border-bottom:1px solid #f4f4f5">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="font-size:14px;font-weight:700;letter-spacing:0.04em;color:#111827">Moly CSCA</td>
+                  <td align="right" style="font-size:12px;font-weight:500;color:#71717a">Bao mat</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px 32px 28px;font-size:15px;line-height:1.65;color:#3f3f46">
+              <h1 style="margin:0 0 6px;color:#111827;font-size:21px;line-height:1.35;font-weight:700;letter-spacing:-0.015em">Dat lai mat khau admin</h1>
+              <p style="margin:0 0 20px;color:#71717a;font-size:14px">Xin chao ${safeName}, yeu cau dat lai mat khau da duoc ghi nhan.</p>
+              <p style="margin:0 0 20px">Nhan vao nut ben duoi de tao mat khau moi cho tai khoan admin. Lien ket co hieu luc trong <strong>15 phut</strong>.</p>
+              <div style="margin:24px 0">
+                <a href="${safeResetUrl}" style="display:inline-block;padding:11px 20px;background:#111827;color:#ffffff;font-weight:600;border-radius:7px;text-decoration:none;font-size:14px;line-height:1.2">Dat lai mat khau</a>
+              </div>
+              <p style="margin:20px 0 8px;color:#71717a;font-size:13px">Neu nut khong hoat dong, sao chep duong dan sau vao trinh duyet:</p>
+              <div style="word-break:break-all;background:#fafafa;border:1px solid #e4e4e7;border-radius:6px;padding:10px 12px;color:#52525b;font-size:12px;line-height:1.5">${safeResetUrl}</div>
+              <div style="margin:20px 0 0;background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:14px 16px;color:#52525b;font-size:13px;line-height:1.6">
+                Lien ket dat lai se het han sau 15 phut. Neu ban khong yeu cau thao tac nay, hay bo qua email.
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background:#fafafa;border-top:1px solid #f4f4f5">
+              <p style="margin:0 0 4px;color:#71717a;font-size:12px">Email tu dong tu Moly CSCA.</p>
+              <p style="margin:0;color:#a1a1aa;font-size:12px">&#169; 2026 Moly CSCA</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 }
@@ -183,7 +214,7 @@ async function main() {
   try {
     await sendEmailViaBrevo({
       to: user.email,
-      subject: '\uD83D\uDD11 Dat lai mat khau CSCA Platform',
+      subject: 'Dat lai mat khau Moly CSCA',
       html: buildEmailHtml({ name: user.full_name, resetUrl }),
     });
     console.log('  [OK] Email da gui thanh cong!');

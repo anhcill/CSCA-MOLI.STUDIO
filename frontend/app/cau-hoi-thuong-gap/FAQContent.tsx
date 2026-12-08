@@ -41,7 +41,7 @@ export default function FAQContent() {
           </div>
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Câu hỏi thường gặp</h1>
-            <p className="text-sm text-gray-500 mt-1">Giải đáp nhanh các thắc mắc phổ biến về MOLI.STUDIO</p>
+            <p className="text-sm text-gray-500 mt-1">Giải đáp nhanh các thắc mắc phổ biến về Moly CSCA</p>
           </div>
         </div>
 
@@ -110,7 +110,7 @@ export default function FAQContent() {
         {/* Still have questions */}
         <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-100 rounded-xl p-6 text-center">
           <p className="text-gray-700 font-medium mb-1">Không tìm thấy câu trả lời?</p>
-          <p className="text-sm text-gray-500 mb-4">Liên hệ với đội ngũ MOLI.STUDIO, chúng tôi sẵn sàng hỗ trợ bạn.</p>
+          <p className="text-sm text-gray-500 mb-4">Liên hệ với đội ngũ Moly CSCA, chúng tôi sẵn sàng hỗ trợ bạn.</p>
           <div className="flex flex-wrap justify-center gap-3">
             <a href="mailto:khlyp05@gmail.com"
               className="px-5 py-2 bg-amber-500 text-white rounded-lg text-sm font-semibold hover:bg-amber-600 transition-colors">

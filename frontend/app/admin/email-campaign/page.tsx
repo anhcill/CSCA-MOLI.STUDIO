@@ -44,96 +44,82 @@ type EmailTemplateId = 'classic' | 'study' | 'exam' | 'spring' | 'event' | 'prom
 type EmailTemplate = {
   id: EmailTemplateId;
   name: string;
+  category: string;
   description: string;
-  emoji: string;
   deliveryType: 'transactional' | 'marketing';
   subject: string;
   content: string;
   actionLabel: string;
   actionUrl: string;
   discountCode?: string;
-  accent: string;
-  soft: string;
 };
 
 const EMAIL_TEMPLATES: EmailTemplate[] = [
   {
     id: 'classic',
     name: 'Tự soạn',
-    description: 'Mẫu MOLY trang trọng, dùng cho nội dung bất kỳ.',
-    emoji: '✍️',
+    category: 'Thông báo',
+    description: 'Mẫu tối giản tiêu chuẩn, dùng cho nội dung bất kỳ.',
     deliveryType: 'transactional',
     subject: '',
     content: '',
     actionLabel: 'Xem thông báo',
     actionUrl: '',
-    accent: '#b4232e',
-    soft: '#fff7ed',
   },
   {
     id: 'study',
     name: 'Cập nhật học tập',
+    category: 'Học tập',
     description: 'Bài học, tài liệu hoặc nội dung ôn tập mới.',
-    emoji: '📚',
     deliveryType: 'transactional',
     subject: 'Nội dung học tập mới dành cho bạn',
     content: 'MOLY vừa cập nhật thêm nội dung học tập mới để bạn tiếp tục hành trình ôn luyện.\n\nBạn có thể mở bài học, xem lại kiến thức quan trọng và luyện tập theo tốc độ phù hợp với mình.',
     actionLabel: 'Vào học ngay',
     actionUrl: 'https://molycsca.com',
-    accent: '#047857',
-    soft: '#ecfdf5',
   },
   {
     id: 'exam',
     name: 'Nhắc lịch thi',
+    category: 'Lịch thi',
     description: 'Nhắc lịch, thời gian và việc cần chuẩn bị.',
-    emoji: '⏰',
     deliveryType: 'transactional',
     subject: 'Nhắc bạn về lịch thi sắp tới',
     content: 'Kỳ thi của bạn đang đến gần.\n\nThời gian: [điền thời gian]\nNội dung cần chuẩn bị: [điền nội dung]\n\nHãy kiểm tra thiết bị, đường truyền và đăng nhập sớm để có trạng thái tốt nhất trước giờ thi.',
     actionLabel: 'Xem lịch thi',
     actionUrl: 'https://molycsca.com/exam-room',
-    accent: '#b45309',
-    soft: '#fffbeb',
   },
   {
     id: 'spring',
-    name: 'Mùa xuân hoa đào',
-    description: 'Lời chúc Tết, đầu xuân hoặc một dịp nhẹ nhàng.',
-    emoji: '🌸',
+    name: 'Lời chúc theo dịp',
+    category: 'Lời chúc',
+    description: 'Lời chúc đầu năm, dịp lễ hoặc tri ân học viên.',
     deliveryType: 'marketing',
-    subject: 'Một lời chúc mùa xuân từ MOLY.STUDIO',
-    content: 'Mùa xuân đã ghé qua, MOLY chúc bạn và gia đình thật nhiều sức khỏe, bình an và niềm vui.\n\nMong rằng hành trình học tập trong năm mới của bạn sẽ luôn vững vàng, có thêm nhiều trải nghiệm đẹp và sớm chạm tới mục tiêu của mình.',
+    subject: 'Lời chúc từ đội ngũ Moly CSCA',
+    content: 'MOLY chúc bạn và gia đình thật nhiều sức khỏe, bình an và niềm vui.\n\nMong rằng hành trình học tập sắp tới của bạn sẽ luôn vững vàng và sớm chạm tới mục tiêu của mình.',
     actionLabel: 'Ghé thăm MOLY',
     actionUrl: 'https://molycsca.com',
-    accent: '#db2777',
-    soft: '#fdf2f8',
   },
   {
     id: 'event',
-    name: 'Sự kiện & chúc mừng',
-    description: 'MV, livestream, thành tích hoặc sự kiện cộng đồng.',
-    emoji: '🎉',
+    name: 'Sự kiện & cộng đồng',
+    category: 'Sự kiện',
+    description: 'Livestream, workshop, thành tích hoặc sự kiện cộng đồng.',
     deliveryType: 'marketing',
     subject: 'Hẹn bạn tại sự kiện mới của MOLY',
-    content: 'MOLY thân mời bạn cùng đón chờ một hoạt động đặc biệt.\n\nThời gian: [điền thời gian]\nSự kiện: [điền tên sự kiện]\n\nHy vọng chúng ta sẽ cùng nhau tạo nên những khoảnh khắc thật nhiều cảm xúc.',
+    content: 'MOLY thân mời bạn cùng đón chờ một hoạt động đặc biệt.\n\nThời gian: [điền thời gian]\nSự kiện: [điền tên sự kiện]\n\nHẹn gặp bạn trong chương trình sắp tới.',
     actionLabel: 'Xem chi tiết',
     actionUrl: 'https://molycsca.com',
-    accent: '#7c3aed',
-    soft: '#f5f3ff',
   },
   {
     id: 'promotion',
     name: 'Ưu đãi',
+    category: 'Ưu đãi',
     description: 'Khuyến mãi có mã giảm giá và thời hạn rõ ràng.',
-    emoji: '🎁',
     deliveryType: 'marketing',
     subject: 'Ưu đãi đặc biệt dành riêng cho bạn',
     content: 'MOLY gửi tặng bạn một ưu đãi để hành trình học tập nhẹ nhàng hơn.\n\nThời hạn áp dụng: [điền thời hạn]\nĐiều kiện áp dụng: [điền điều kiện]\n\nNhập mã bên dưới khi thanh toán để nhận ưu đãi.',
     actionLabel: 'Nhận ưu đãi ngay',
     actionUrl: 'https://molycsca.com/vip',
-    accent: '#c2410c',
-    soft: '#fff7ed',
   },
 ];
 
@@ -490,12 +476,9 @@ export default function EmailCampaignPage() {
 
           {channel === 'email' && (
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="mb-4 flex items-center gap-3">
-                <span className="rounded-xl bg-pink-100 p-2.5 text-pink-700">🪄</span>
-                <div>
-                  <h2 className="font-bold text-slate-900 dark:text-white">2. Chọn mẫu email</h2>
-                  <p className="text-sm text-slate-500">Chọn mẫu để điền nhanh, sau đó bạn vẫn sửa được mọi nội dung.</p>
-                </div>
+              <div className="mb-4">
+                <h2 className="font-bold text-slate-900 dark:text-white">2. Chọn mẫu nội dung</h2>
+                <p className="text-sm text-slate-500">Chọn mẫu để điền nhanh nội dung, toàn bộ email dùng chung giao diện tối giản sạch sẽ.</p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 {EMAIL_TEMPLATES.map(template => {
@@ -506,28 +489,23 @@ export default function EmailCampaignPage() {
                       type="button"
                       disabled={sentSuccessfully}
                       onClick={() => applyEmailTemplate(template)}
-                      className="rounded-xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700"
-                      style={selected ? {
-                        borderColor: template.accent,
-                        backgroundColor: template.soft,
-                        boxShadow: `0 0 0 2px ${template.accent}22`,
-                      } : undefined}
+                      className={`rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                        selected
+                          ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900/10 dark:border-slate-200 dark:bg-slate-800'
+                          : 'border-slate-200 hover:border-slate-300 dark:border-slate-700'
+                      }`}
                     >
-                      <span className="flex items-start justify-between gap-3">
-                        <span className="text-2xl">{template.emoji}</span>
-                        <span className="rounded-full bg-white/80 px-2 py-1 text-[10px] font-black uppercase text-slate-500 dark:bg-slate-800">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900 dark:text-white">{template.name}</span>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-500 dark:bg-slate-800 dark:text-slate-300">
                           {template.deliveryType === 'transactional' ? 'Học tập' : 'Marketing'}
                         </span>
                       </span>
-                      <span className="mt-2 block font-bold text-slate-900 dark:text-white">{template.name}</span>
-                      <span className="mt-1 block text-xs leading-5 text-slate-500">{template.description}</span>
+                      <span className="mt-1.5 block text-xs leading-5 text-slate-500">{template.description}</span>
                     </button>
                   );
                 })}
               </div>
-              <p className="mt-3 rounded-lg bg-pink-50 px-3 py-2 text-xs font-semibold leading-5 text-pink-700 dark:bg-pink-950/30 dark:text-pink-300">
-                🌸 Mẫu hoa đào dùng cánh hoa trang trí tĩnh để hiển thị ổn định trong Gmail. Email không hỗ trợ hiệu ứng rơi bằng JavaScript như trang đăng nhập.
-              </p>
             </section>
           )}
 
@@ -576,61 +554,33 @@ export default function EmailCampaignPage() {
 
         <div className="space-y-4 xl:sticky xl:top-24 xl:self-start">
           {channel === 'email' ? (
-            <section
-              className="overflow-hidden rounded-2xl border border-[#ded6c8] border-t-[6px] bg-[#fffdf8] shadow-sm"
-              style={{ borderTopColor: selectedTemplate.accent }}
-            >
-              <div className="flex items-center justify-between border-b border-[#e8e0d3] px-5 py-4">
-                <div className="flex items-center gap-3">
-                  <span
-                    className="flex h-10 w-10 items-center justify-center rounded-full font-serif text-xl font-bold text-[#fffdf8]"
-                    style={{ backgroundColor: selectedTemplate.accent }}
-                  >
-                    {selectedTemplate.emoji}
-                  </span>
-                  <div>
-                    <p className="text-sm font-black tracking-wide text-[#172033]">MOLY.STUDIO</p>
-                    <p className="text-[10px] font-bold tracking-[.14em] text-[#8a7760]">CSCA · DU HỌC TRUNG QUỐC</p>
-                  </div>
-                </div>
-                <span
-                  className="rounded-full border px-2.5 py-1 text-xs font-bold"
-                  style={{ borderColor: `${selectedTemplate.accent}55`, color: selectedTemplate.accent }}
-                >
-                  {selectedTemplate.name}
-                </span>
+            <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
+              <div className="flex items-center justify-between border-b border-zinc-100 px-6 py-4">
+                <span className="text-xs font-bold tracking-wider text-zinc-900">Moly CSCA</span>
+                <span className="text-xs font-medium text-zinc-500">{selectedTemplate.category}</span>
               </div>
-              {templateId === 'spring' && (
-                <div className="overflow-hidden border-b border-pink-100 bg-gradient-to-r from-pink-50 via-rose-100 to-pink-50 px-4 py-2 text-center text-lg tracking-[.55em] text-pink-500">
-                  🌸　🌸　🌸　🌸　🌸
-                </div>
-              )}
-              <div className="p-6" style={{ backgroundColor: templateId === 'spring' ? '#fffafd' : '#fffdf8' }}>
-                <p className="text-[10px] font-black uppercase tracking-[.16em]" style={{ color: selectedTemplate.accent }}>
-                  Thông báo dành cho bạn
-                </p>
-                <h3 className="mt-2 font-serif text-2xl font-bold leading-tight text-[#172033]">{subject || 'Tiêu đề thông báo'}</h3>
-                <div className="my-5 h-[3px] w-10" style={{ backgroundColor: selectedTemplate.accent }} />
-                <p className="mb-3 text-sm text-[#344054]">Chào bạn,</p>
-                <p className="whitespace-pre-wrap text-sm leading-7 text-[#475467]">{content.trim() || 'Nội dung thông báo sẽ hiển thị tại đây.'}</p>
+              <div className="p-6">
+                <h3 className="text-lg font-bold leading-snug text-zinc-900">{subject || 'Tiêu đề thông báo'}</h3>
+                <p className="mt-4 text-sm text-zinc-700">Chào bạn,</p>
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-zinc-600">{content.trim() || 'Nội dung thông báo sẽ hiển thị tại đây.'}</p>
                 {discountCode && (
-                  <div className="mt-5 rounded-lg border border-dashed border-[#c69a68] bg-[#faf4e8] px-4 py-3">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-[#8a7760]">Mã dành cho bạn</p>
-                    <p className="mt-1 font-mono text-xl font-black tracking-widest" style={{ color: selectedTemplate.accent }}>{discountCode}</p>
+                  <div className="mt-5 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Mã ưu đãi</p>
+                    <p className="mt-1 font-mono text-base font-bold tracking-wider text-zinc-900">{discountCode}</p>
                   </div>
                 )}
                 {actionUrl && (
-                  <div className="mt-5 w-fit rounded-lg px-5 py-3 text-sm font-bold text-white" style={{ backgroundColor: selectedTemplate.accent }}>
-                    {actionLabel || 'Xem thông tin'} &nbsp;→
+                  <div className="mt-5 inline-block rounded-lg bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-white">
+                    {actionLabel || 'Xem thông tin'}
                   </div>
                 )}
-                {templateId === 'spring' && (
-                  <p className="mt-6 text-center text-base tracking-[.35em] text-pink-400">🌸　·　🌸　·　🌸</p>
-                )}
-                <p className="mt-6 border-t border-[#e8e0d3] pt-5 text-sm leading-6 text-[#475467]">Thân mến,<br /><strong className="text-[#172033]">Đội ngũ MOLY.STUDIO</strong></p>
+                <p className="mt-6 border-t border-zinc-100 pt-4 text-xs leading-5 text-zinc-500">
+                  Trân trọng,<br />
+                  <strong className="font-semibold text-zinc-900">Đội ngũ Moly CSCA</strong>
+                </p>
               </div>
-              <div className="bg-[#172033] px-5 py-4 text-center">
-                <p className="text-[10px] leading-5 text-[#d6d0c5]">Đồng hành cùng bạn trên hành trình CSCA và du học Trung Quốc.</p>
+              <div className="border-t border-zinc-100 bg-zinc-50 px-6 py-3">
+                <p className="text-[11px] text-zinc-500">Đồng hành cùng bạn trên hành trình CSCA · Moly CSCA</p>
               </div>
             </section>
           ) : (

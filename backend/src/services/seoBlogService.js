@@ -220,7 +220,7 @@ async function suggestIdeas(input = {}, userId) {
   );
   const existing = rows.map((row) => row.primary_keyword).filter(Boolean);
   const focus = String(input.focus || '').trim();
-  const prompt = `Bạn là chiến lược gia SEO cho MOLI.STUDIO, nền tảng ôn thi CSCA và du học Trung Quốc.
+  const prompt = `Bạn là chiến lược gia SEO cho Moly CSCA, nền tảng ôn thi CSCA và du học Trung Quốc.
 Hãy đề xuất đúng 12 ý tưởng bài viết thật đa dạng${focus ? `, ưu tiên định hướng "${focus}"` : ''}.
 Phải trải đều nhiều nhóm: luyện thi CSCA, từng môn thi, tiếng Trung học thuật, học bổng, hồ sơ, visa, chọn trường/ngành, đời sống du học, chi phí, kinh nghiệm và công cụ học tập.
 Không lặp hoặc gần trùng các từ khóa đã có: ${JSON.stringify(existing)}.

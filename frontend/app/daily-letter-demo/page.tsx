@@ -22,7 +22,7 @@ export default function DailyLetterDemoPage() {
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-          MOLY.STUDIO
+          Moly CSCA
         </h1>
         <p className="text-xs uppercase tracking-widest text-rose-600 dark:text-rose-400 font-extrabold mt-1 flex items-center justify-center gap-1">
           <FaFire className="text-orange-500" />

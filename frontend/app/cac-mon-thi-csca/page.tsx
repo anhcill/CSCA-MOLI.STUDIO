@@ -5,7 +5,7 @@ import { getCanonicalSiteUrl } from '@/lib/seo/site';
 import { subjectSeoPages, type SubjectSeoKey } from '../_seo/subjectSeoData';
 
 export const metadata: Metadata = {
-  title: 'Các Môn Thi CSCA - Toán, Lý, Hóa, Tiếng Trung & Tổng Hợp | MOLI.STUDIO',
+  title: 'Các Môn Thi CSCA - Toán, Lý, Hóa, Tiếng Trung & Tổng Hợp | Moly CSCA',
   description:
     'CSCA thi môn gì? Xem danh sách các môn thi CSCA, nội dung cần ôn và lộ trình luyện theo Toán, Vật Lý, Hóa, Tiếng Trung, Tổng hợp.',
   keywords: [
@@ -117,7 +117,7 @@ export default function CacMonThiCscaPage() {
               Nếu mục tiêu là tăng điểm nhanh, hãy bắt đầu bằng môn có nền tảng tốt nhất, sau đó dùng đề mô phỏng để phát hiện phần yếu và quay lại học theo chủ đề.
             </p>
             <p>
-              MOLI.STUDIO đang tách nội dung theo từng môn để Google dễ hiểu cấu trúc trang, đồng thời giúp người học đi thẳng vào phần cần ôn thay vì chỉ đọc một trang tổng quan quá rộng.
+              Moly CSCA đang tách nội dung theo từng môn để Google dễ hiểu cấu trúc trang, đồng thời giúp người học đi thẳng vào phần cần ôn thay vì chỉ đọc một trang tổng quan quá rộng.
             </p>
           </div>
         </div>

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 
 export const metadata: Metadata = {
-  title: 'Lộ Trình Ôn Thi CSCA - Cách Ôn CSCA Hiệu Quả Trong 3 Tháng | MOLI.STUDIO',
+  title: 'Lộ Trình Ôn Thi CSCA - Cách Ôn CSCA Hiệu Quả Trong 3 Tháng | Moly CSCA',
   description: 'Lộ trình ôn thi CSCA chi tiết từ cơ bản đến nâng cao trong 3 tháng. Phương pháp học khoa học, tài liệu chuẩn, và cách phân bổ thời gian hiệu quả để đạt điểm CSCA cao.',
   keywords: ['lộ trình ôn thi CSCA', 'cách ôn thi CSCA', 'ôn thi CSCA hiệu quả', 'luyện thi CSCA 3 tháng', 'phương pháp ôn thi CSCA', 'thời gian ôn thi CSCA', 'học CSCA'],
   openGraph: {
@@ -327,7 +327,7 @@ export default function LoTrinhOnThiCSCA() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid sm:grid-cols-3 gap-8 text-center sm:text-left">
             <div>
-              <div className="text-xl font-black text-white mb-2">MOLI.STUDIO</div>
+              <div className="text-xl font-black text-white mb-2">Moly CSCA</div>
               <p className="text-gray-400 text-sm">Nền tảng luyện thi CSCA hàng đầu Việt Nam, lộ trình học cá nhân hóa.</p>
             </div>
             <div>
@@ -348,7 +348,7 @@ export default function LoTrinhOnThiCSCA() {
             </div>
           </div>
           <div className="mt-8 pt-8 border-t border-gray-800 text-center text-sm text-gray-500">
-            © {new Date().getFullYear()} MOLI.STUDIO. Tất cả quyền được bảo lưu.
+            © {new Date().getFullYear()} Moly CSCA. Tất cả quyền được bảo lưu.
           </div>
         </div>
       </footer>

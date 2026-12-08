@@ -3,7 +3,7 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 
 export const metadata: Metadata = {
-  title: 'Du Học Trung Quốc 2026 - Điều Kiện, Chi Phí & Hướng Dẫn Chi Tiết | MOLI.STUDIO',
+  title: 'Du Học Trung Quốc 2026 - Điều Kiện, Chi Phí & Hướng Dẫn Chi Tiết | Moly CSCA',
   description: 'Du học Trung Quốc 2026: điều kiện, chi phí, top trường, học bổng và hướng dẫn đăng ký chi tiết. Tất cả thông tin bạn cần để bắt đầu hành trình du học Trung Quốc.',
   keywords: ['du học Trung Quốc', 'du hoc Trung Quoc', 'du học Trung Quốc 2026', 'chi phí du học Trung Quốc', 'trường đại học Trung Quốc', 'du học Trung Quốc tự túc', 'du hoc Trung Quoc 2026'],
   openGraph: {
@@ -294,7 +294,7 @@ export default function DuHocTrungQuoc() {
       {/* Footer */}
       <footer className="bg-gray-900 py-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <div className="text-xl font-black text-white mb-3">MOLI.STUDIO</div>
+          <div className="text-xl font-black text-white mb-3">Moly CSCA</div>
           <p className="text-gray-400 text-sm mb-6">Nền tảng luyện thi CSCA hàng đầu Việt Nam, hỗ trợ hành trình du học Trung Quốc.</p>
           <div className="flex justify-center gap-6 text-sm text-gray-400">
             <Link href="/on-thi-csca" className="hover:text-white transition-colors">Ôn thi CSCA</Link>
@@ -302,7 +302,7 @@ export default function DuHocTrungQuoc() {
             <Link href="/blog" className="hover:text-white transition-colors">Blog</Link>
           </div>
           <div className="mt-8 pt-8 border-t border-gray-800 text-sm text-gray-500">
-            © {new Date().getFullYear()} MOLI.STUDIO. Tất cả quyền được bảo lưu.
+            © {new Date().getFullYear()} Moly CSCA. Tất cả quyền được bảo lưu.
           </div>
         </div>
       </footer>

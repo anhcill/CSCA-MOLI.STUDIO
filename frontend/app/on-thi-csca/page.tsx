@@ -4,7 +4,7 @@ import Header from '@/components/layout/Header';
 import { getCanonicalSiteUrl } from '@/lib/seo/site';
 
 export const metadata: Metadata = {
-  title: 'Ôn Thi CSCA Online - Đề Thi, Tài Liệu & AI Hỗ Trợ | MOLI.STUDIO',
+  title: 'Ôn Thi CSCA Online - Đề Thi, Tài Liệu & AI Hỗ Trợ | Moly CSCA',
   description: 'Luyện thi CSCA online với đề mô phỏng chuẩn format, tài liệu ôn tập, AI phân tích kết quả và lộ trình học thông minh. Đăng ký miễn phí ngay hôm nay.',
   keywords: ['ôn thi CSCA', 'ôn thi CSCA online', 'luyện thi CSCA', 'tài liệu ôn thi CSCA', 'đề thi CSCA', 'CSCA là gì', 'thi CSCA', 'học bổng Trung Quốc', 'du học Trung Quốc'],
   openGraph: {
@@ -43,7 +43,7 @@ export default function OnThiCSCA() {
     about: ['CSCA', 'học bổng CSC', 'du học Trung Quốc', 'luyện thi CSCA'],
     provider: {
       '@type': 'EducationalOrganization',
-      name: 'CSCA MOLI.STUDIO',
+      name: 'Moly CSCA',
       url: siteUrl,
       logo: `${siteUrl}/images/logo.svg`,
     },
@@ -358,7 +358,7 @@ export default function OnThiCSCA() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid sm:grid-cols-3 gap-8 text-center sm:text-left">
             <div>
-              <div className="text-xl font-black text-white mb-2">MOLI.STUDIO</div>
+              <div className="text-xl font-black text-white mb-2">Moly CSCA</div>
               <p className="text-gray-400 text-sm">Nền tảng luyện thi CSCA hàng đầu Việt Nam, giúp hàng nghìn sinh viên chinh phục học bổng du học Trung Quốc.</p>
             </div>
             <div>
@@ -381,7 +381,7 @@ export default function OnThiCSCA() {
             </div>
           </div>
           <div className="mt-8 pt-8 border-t border-gray-800 text-center text-sm text-gray-500">
-            © {new Date().getFullYear()} MOLI.STUDIO. Tất cả quyền được bảo lưu.
+            © {new Date().getFullYear()} Moly CSCA. Tất cả quyền được bảo lưu.
           </div>
         </div>
       </footer>

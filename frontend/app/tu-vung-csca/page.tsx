@@ -3,7 +3,7 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 
 export const metadata: Metadata = {
-  title: 'Từ Vựng CSCA - Học 2.000+ Từ Theo Chủ Đề | MOLI.STUDIO',
+  title: 'Từ Vựng CSCA - Học 2.000+ Từ Theo Chủ Đề | Moly CSCA',
   description: 'Học từ vựng CSCA theo chủ đề: toán, văn hóa, lịch sử, địa lý Trung Quốc. Flashcard thông minh, ôn tập spaced repetition giúp ghi nhớ lâu. Miễn phí hoàn toàn.',
   keywords: ['từ vựng CSCA', 'từ vựng tiếng Trung', 'từ vựng CSCA theo chủ đề', 'flashcard tiếng Trung', 'HSK 4', 'học tiếng Trung online', 'ôn thi CSCA từ vựng'],
   openGraph: {
@@ -182,7 +182,7 @@ export default function TuVungCSCA() {
           <div className="text-center mb-12">
             <span className="text-xs font-bold text-blue-600 uppercase tracking-widest">Phương pháp khoa học</span>
             <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mt-3 mb-4">
-              Tại Sao Nên Học Từ Vựng CSCA Tại MOLI.STUDIO?
+              Tại Sao Nên Học Từ Vựng CSCA Tại Moly CSCA?
             </h2>
           </div>
 
@@ -295,7 +295,7 @@ export default function TuVungCSCA() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid sm:grid-cols-3 gap-8 text-center sm:text-left">
             <div>
-              <div className="text-xl font-black text-white mb-2">MOLI.STUDIO</div>
+              <div className="text-xl font-black text-white mb-2">Moly CSCA</div>
               <p className="text-gray-400 text-sm">Nền tảng học từ vựng CSCA hàng đầu Việt Nam với phương pháp spaced repetition hiệu quả.</p>
             </div>
             <div>
@@ -315,7 +315,7 @@ export default function TuVungCSCA() {
             </div>
           </div>
           <div className="mt-8 pt-8 border-t border-gray-800 text-center text-sm text-gray-500">
-            © {new Date().getFullYear()} MOLI.STUDIO. Tất cả quyền được bảo lưu.
+            © {new Date().getFullYear()} Moly CSCA. Tất cả quyền được bảo lưu.
           </div>
         </div>
       </footer>

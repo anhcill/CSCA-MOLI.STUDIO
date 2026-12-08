@@ -28,7 +28,7 @@ export const subjectSeoPages: Record<SubjectSeoKey, SubjectSeoConfig> = {
   math: {
     route: '/on-thi-toan-csca',
     theme: 'blue',
-    title: 'Ôn Thi Toán CSCA - Đề Mô Phỏng, Công Thức & Lộ Trình | MOLI.STUDIO',
+    title: 'Ôn Thi Toán CSCA - Đề Mô Phỏng, Công Thức & Lộ Trình | Moly CSCA',
     description:
       'Ôn thi Toán CSCA với đề mô phỏng, công thức trọng tâm, từ vựng Toán tiếng Trung và lộ trình luyện điểm theo từng chủ đề.',
     keywords: [
@@ -90,7 +90,7 @@ export const subjectSeoPages: Record<SubjectSeoKey, SubjectSeoConfig> = {
   physics: {
     route: '/on-thi-vat-ly-csca',
     theme: 'amber',
-    title: 'Ôn Thi Vật Lý CSCA - Công Thức, Bài Tập & Đề Mô Phỏng | MOLI.STUDIO',
+    title: 'Ôn Thi Vật Lý CSCA - Công Thức, Bài Tập & Đề Mô Phỏng | Moly CSCA',
     description:
       'Luyện thi Vật Lý CSCA theo chủ đề cơ học, điện học, quang học, công thức trọng tâm và đề mô phỏng có phân tích kết quả.',
     keywords: ['ôn thi Vật Lý CSCA', 'luyện thi Vật Lý CSCA', 'đề thi Vật Lý CSCA', 'Vật Lý CSCA', 'công thức Vật Lý CSCA'],
@@ -145,7 +145,7 @@ export const subjectSeoPages: Record<SubjectSeoKey, SubjectSeoConfig> = {
   chemistry: {
     route: '/on-thi-hoa-csca',
     theme: 'emerald',
-    title: 'Ôn Thi Hóa CSCA - Lý Thuyết, Bài Tập & Đề Thi Hóa Học | MOLI.STUDIO',
+    title: 'Ôn Thi Hóa CSCA - Lý Thuyết, Bài Tập & Đề Thi Hóa Học | Moly CSCA',
     description:
       'Ôn thi Hóa CSCA với hệ thống lý thuyết, phương trình phản ứng, bài tập tính toán và đề mô phỏng Hóa học có phân tích lỗi sai.',
     keywords: ['ôn thi Hóa CSCA', 'luyện thi Hóa CSCA', 'đề thi Hóa CSCA', 'Hóa học CSCA', 'phương trình Hóa CSCA'],
@@ -200,7 +200,7 @@ export const subjectSeoPages: Record<SubjectSeoKey, SubjectSeoConfig> = {
   chinese: {
     route: '/on-thi-tieng-trung-csca',
     theme: 'violet',
-    title: 'Ôn Thi Tiếng Trung CSCA - Từ Vựng, Nghe Đọc & Đề Mô Phỏng | MOLI.STUDIO',
+    title: 'Ôn Thi Tiếng Trung CSCA - Từ Vựng, Nghe Đọc & Đề Mô Phỏng | Moly CSCA',
     description:
       'Ôn thi Tiếng Trung CSCA với từ vựng theo chủ đề, luyện nghe, đọc hiểu, đề mô phỏng Tiếng Trung tự nhiên và Tiếng Trung xã hội.',
     keywords: [
@@ -262,7 +262,7 @@ export const subjectSeoPages: Record<SubjectSeoKey, SubjectSeoConfig> = {
   general: {
     route: '/on-thi-tong-hop-csca',
     theme: 'rose',
-    title: 'Ôn Thi Tổng Hợp CSCA - Văn Hóa, Lịch Sử, Địa Lý & Kiến Thức Chung | MOLI.STUDIO',
+    title: 'Ôn Thi Tổng Hợp CSCA - Văn Hóa, Lịch Sử, Địa Lý & Kiến Thức Chung | Moly CSCA',
     description:
       'Ôn thi Tổng hợp CSCA với văn hóa Trung Quốc, lịch sử, địa lý, kiến thức xã hội và lộ trình luyện đề theo chủ đề.',
     keywords: [

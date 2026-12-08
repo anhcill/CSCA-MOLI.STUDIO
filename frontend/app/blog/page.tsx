@@ -42,7 +42,7 @@ export default async function BlogPage() {
     inLanguage: 'vi-VN',
     publisher: {
       '@type': 'Organization',
-      name: 'CSCA MOLI.STUDIO',
+      name: 'Moly CSCA',
       url: siteUrl,
     },
     blogPost: posts.slice(0, 12).map((post) => ({

@@ -103,7 +103,7 @@ export const RICH_MOTIVATION_QUOTES: MotivationQuote[] = [
   },
   {
     text: 'Nỗi mệt mỏi của những đêm thức khuya giải đề sẽ qua đi rất nhanh, nhưng niềm tự hào khi cầm bức thư mời nhập học sẽ theo bạn suốt cả cuộc đời.',
-    author: 'MOLY.STUDIO Scholar',
+    author: 'Moly CSCA Scholar',
     category: 'scholarship',
   },
   {

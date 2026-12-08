@@ -3,7 +3,7 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 
 export const metadata: Metadata = {
-  title: 'Thi CSCA 2026 - Đăng Ký, Lịch Thi, Địa Điểm & Kết Quả | MOLI.STUDIO',
+  title: 'Thi CSCA 2026 - Đăng Ký, Lịch Thi, Địa Điểm & Kết Quả | Moly CSCA',
   description: 'Thông tin thi CSCA 2026: lịch thi, địa điểm, cách đăng ký, kết quả thi CSCA. Hướng dẫn chi tiết từ đăng ký đến nhận kết quả. Cập nhật lịch thi CSCA mới nhất.',
   keywords: ['thi CSCA', 'thi CSCA 2026', 'đăng ký thi CSCA', 'lịch thi CSCA', 'địa điểm thi CSCA', 'kết quả thi CSCA', 'điểm thi CSCA', 'phòng thi CSCA'],
   openGraph: {
@@ -324,7 +324,7 @@ export default function ThiCSCA() {
       {/* Footer */}
       <footer className="bg-gray-900 py-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <div className="text-xl font-black text-white mb-3">MOLI.STUDIO</div>
+          <div className="text-xl font-black text-white mb-3">Moly CSCA</div>
           <p className="text-gray-400 text-sm mb-6">Nền tảng luyện thi CSCA hàng đầu Việt Nam.</p>
           <div className="flex justify-center gap-6 text-sm text-gray-400">
             <Link href="/on-thi-csca" className="hover:text-white transition-colors">Ôn thi CSCA</Link>
@@ -332,7 +332,7 @@ export default function ThiCSCA() {
             <Link href="/blog" className="hover:text-white transition-colors">Blog</Link>
           </div>
           <div className="mt-8 pt-8 border-t border-gray-800 text-sm text-gray-500">
-            © {new Date().getFullYear()} MOLI.STUDIO. Tất cả quyền được bảo lưu.
+            © {new Date().getFullYear()} Moly CSCA. Tất cả quyền được bảo lưu.
           </div>
         </div>
       </footer>

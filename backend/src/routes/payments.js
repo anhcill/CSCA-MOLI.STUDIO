@@ -224,7 +224,7 @@ async function createPayOSPaymentRequest(transaction, packageName) {
     orderCode,
     returnUrl,
     items: [{
-      name: String(packageName || transaction.package_name || 'Gói MOLI.STUDIO').slice(0, 100),
+      name: String(packageName || transaction.package_name || 'Gói Moly CSCA').slice(0, 100),
       quantity: 1,
       price: Number(transaction.amount),
     }],

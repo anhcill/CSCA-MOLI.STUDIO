@@ -218,7 +218,7 @@ export default function NotificationBell() {
                 <div className="min-w-0 flex-1">
                   {n.type === 'admin_announcement' ? (
                     <>
-                      <p className="text-sm font-bold text-gray-900 dark:text-white leading-snug">{n.title || 'Thông báo từ MOLY.STUDIO'}</p>
+                      <p className="text-sm font-bold text-gray-900 dark:text-white leading-snug">{n.title || 'Thông báo từ Moly CSCA'}</p>
                       <p className="mt-1.5 whitespace-pre-line text-xs sm:text-[13px] leading-relaxed text-gray-600 dark:text-gray-300">{n.message}</p>
                     </>
                   ) : (

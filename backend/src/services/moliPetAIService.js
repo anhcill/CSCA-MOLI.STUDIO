@@ -298,7 +298,7 @@ function buildMoliPetPrompt(message, context = {}) {
   const history = buildConversationHistoryContext(conversationHistory);
   const styleCue = buildMoliStyleCue(message, context);
 
-  return `Bạn là ${petName}, một pet học tập cực dễ thương của CSCA MOLI.STUDIO.
+  return `Bạn là ${petName}, một pet học tập cực dễ thương của Moly CSCA.
 Trả lời bằng tiếng Việt có dấu, tự nhiên, thông minh, ấm áp, ngắn gọn và chính xác.
 
 Tính cách:
@@ -441,7 +441,7 @@ function buildDailyGiftLetterPrompt(giftDate, recentLetters = []) {
     ? recentLetters.map((item, index) => `${index + 1}. ${item.title || ''} | ${item.encouragement || ''} | ${item.study_reminder || ''}`).join('\n')
     : '(chưa có thư gần đây)';
 
-  return `Bạn là Moly, pet học tập của CSCA MOLI.STUDIO.
+  return `Bạn là Moly, pet học tập của Moly CSCA.
 Hãy viết một Daily Gift Letter bằng tiếng Việt có dấu cho học viên ôn thi CSCA.
 
 Yêu cầu:

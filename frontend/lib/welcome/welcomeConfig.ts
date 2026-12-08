@@ -18,8 +18,8 @@ export interface WelcomeSettings {
 export const DEFAULT_WELCOME_SETTINGS: WelcomeSettings = {
   enabled: true,
   version: 2,
-  badge: 'CSCA MOLI.STUDIO',
-  title: 'Chào mừng bạn đến với CSCA MOLI.STUDIO',
+  badge: 'Moly CSCA',
+  title: 'Chào mừng bạn đến với Moly CSCA',
   description: 'Nền tảng luyện thi CSCA, ôn học bổng CSC và chuẩn bị du học Trung Quốc hàng đầu.',
   buttonText: 'Bắt đầu khám phá ngay',
   autoTransitionDuration: 5,

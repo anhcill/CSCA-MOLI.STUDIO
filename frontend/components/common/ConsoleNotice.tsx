@@ -15,12 +15,12 @@ const MOLY_CONSOLE_BANNER = String.raw`
 | |  | | |_| | |___   | |
 |_|  |_|\___/|_____|  |_|
 
-MOLY.STUDIO
+Moly CSCA
 `;
 
 const CONSOLE_WARNING = [
   'CẢNH BÁO BẢO MẬT',
-  'Console này chỉ dành cho lập trình viên MOLY.STUDIO.',
+  'Console này chỉ dành cho lập trình viên Moly CSCA.',
   'Cấm hành vi gian lận, can thiệp request, sửa điểm, lấy đáp án, bypass gói hoặc khai thác hệ thống.',
   'Mọi hành vi bất thường có thể bị ghi nhận và khóa tài khoản.',
 ].join('\n');

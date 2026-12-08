@@ -54,8 +54,8 @@ export default function CscaKeywordLanding({
     url,
     inLanguage: 'vi-VN',
     about: keywords,
-    author: { '@type': 'Organization', name: 'CSCA MOLI.STUDIO', url: siteUrl },
-    publisher: { '@type': 'Organization', name: 'CSCA MOLI.STUDIO', logo: { '@type': 'ImageObject', url: `${siteUrl}/images/logo.svg` } },
+    author: { '@type': 'Organization', name: 'Moly CSCA', url: siteUrl },
+    publisher: { '@type': 'Organization', name: 'Moly CSCA', logo: { '@type': 'ImageObject', url: `${siteUrl}/images/logo.svg` } },
   };
 
   return (

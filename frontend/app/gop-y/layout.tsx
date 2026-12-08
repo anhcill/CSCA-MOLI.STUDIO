@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: 'Góp Ý & Hỗ Trợ | CSCA MOLI.STUDIO',
+  title: 'Góp Ý & Hỗ Trợ | Moly CSCA',
 };
 
 export default function ChatLayout({ children }: { children: React.ReactNode }) {

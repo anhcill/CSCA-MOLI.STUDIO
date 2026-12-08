@@ -2,7 +2,7 @@ export const SOCIAL_LINKS = {
   facebook: {
     label: 'Facebook',
     url: 'https://www.facebook.com/share/18s2UCaqDd/?mibextid=wwXIfr',
-    display: 'Facebook MOLI.STUDIO',
+    display: 'Facebook Moly CSCA',
   },
   youtube: {
     label: 'YouTube',

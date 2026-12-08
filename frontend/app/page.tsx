@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     title: 'CSCA | Ôn Thi Học Bổng Du Học Trung Quốc',
     description: 'Nền tảng luyện thi CSCA, ôn học bổng CSC và chuẩn bị du học Trung Quốc với đề mô phỏng chuẩn cấu trúc và lộ trình cá nhân hóa bằng AI.',
     url: '/',
-    images: [{ url: '/images/du-hoc-trung-quoc-1200x799.jpg', width: 1200, height: 799, alt: 'CSCA MOLI.STUDIO - Luyện thi HSK/HSKK & CSCA' }],
+    images: [{ url: '/images/du-hoc-trung-quoc-1200x799.jpg', width: 1200, height: 799, alt: 'Moly CSCA - Luyện thi HSK/HSKK & CSCA' }],
   },
   twitter: {
     card: 'summary_large_image',

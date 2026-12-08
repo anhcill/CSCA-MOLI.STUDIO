@@ -277,7 +277,7 @@ export default async function BlogPostPage({ params }: PageProps) {
     datePublished: post.publishedAt,
     dateModified: post.updatedAt,
     author: { '@type': 'Organization', name: post.author },
-    publisher: { '@type': 'Organization', name: 'CSCA MOLI.STUDIO', logo: { '@type': 'ImageObject', url: `${siteUrl}/images/logo.svg` } },
+    publisher: { '@type': 'Organization', name: 'Moly CSCA', logo: { '@type': 'ImageObject', url: `${siteUrl}/images/logo.svg` } },
     mainEntityOfPage: `${siteUrl}/blog/${post.slug}`,
     inLanguage: 'vi-VN',
     keywords: post.tags.join(', '),
@@ -445,7 +445,7 @@ export default async function BlogPostPage({ params }: PageProps) {
               </div>
               <div className="border-t border-gray-100 my-4" />
               <p className="text-xs text-gray-500 font-semibold leading-relaxed">
-                MOLI.STUDIO - Nền tảng ôn thi CSCA mô phỏng hàng đầu, hỗ trợ săn học bổng Chính phủ Trung Quốc (CSC) toàn diện.
+                Moly CSCA - Nền tảng ôn thi CSCA mô phỏng hàng đầu, hỗ trợ săn học bổng Chính phủ Trung Quốc (CSC) toàn diện.
               </p>
             </div>
 

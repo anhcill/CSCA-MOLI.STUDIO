@@ -553,7 +553,7 @@ export default function DailyLetterModal({
                   {/* Sign-off */}
                   <div className="pt-2 text-right text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 border-t border-slate-100 dark:border-slate-850">
                     <p>Thương mến & đồng hành cùng bạn,</p>
-                    <p className="font-black text-rose-600 dark:text-rose-400 text-base sm:text-lg">MOLY.STUDIO 💌</p>
+                    <p className="font-black text-rose-600 dark:text-rose-400 text-base sm:text-lg">Moly CSCA 💌</p>
                   </div>
                 </div>
               </div>

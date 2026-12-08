@@ -238,7 +238,7 @@ describe('EmailService marketing campaigns', () => {
       '/smtp/email',
       expect.objectContaining({
         sender: expect.objectContaining({ email: 'security@example.com' }),
-        subject: '🔐 Mã OTP MOLY - 123456',
+        subject: 'Mã xác thực Moly CSCA',
       })
     );
   });
@@ -395,7 +395,7 @@ describe('EmailService marketing campaigns', () => {
     expect(JSON.stringify(result)).not.toContain('private@example.com');
   });
 
-  test('renders the spring campaign template with safe static blossom decoration', () => {
+  test('renders the campaign template with a unified clean layout', () => {
     jest.doMock('axios', () => ({
       create: jest.fn(() => ({ get: jest.fn(), post: jest.fn() })),
     }));
@@ -410,10 +410,10 @@ describe('EmailService marketing campaigns', () => {
       templateId: 'spring',
     });
 
-    expect(html).toContain('MÙA XUÂN');
-    expect(html).toContain('🌸 🌸 🌸 🌸 🌸');
-    expect(html).toContain('#db2777');
+    expect(html).toContain('Moly CSCA');
+    expect(html).toContain('Lời chúc');
     expect(html).toContain('Chúc xuân &lt;MOLY&gt;');
+    expect(html).not.toContain('🌸');
     expect(html).not.toContain('<script');
   });
 });

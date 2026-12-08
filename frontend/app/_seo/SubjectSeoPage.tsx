@@ -107,7 +107,7 @@ export default function SubjectSeoPage({ pageKey }: { pageKey: SubjectSeoKey }) 
     about: ['CSCA', page.h1],
     provider: {
       '@type': 'EducationalOrganization',
-      name: 'CSCA MOLI.STUDIO',
+      name: 'Moly CSCA',
       url: siteUrl,
     },
     hasCourseInstance: {
@@ -305,7 +305,7 @@ export default function SubjectSeoPage({ pageKey }: { pageKey: SubjectSeoKey }) 
       <section className={`py-14 sm:py-20 bg-gradient-to-r ${theme.gradient}`}>
         <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center">
           <h2 className="text-2xl sm:text-3xl font-black text-white">
-            Bắt Đầu Luyện Ngay Trên MOLI.STUDIO
+            Bắt Đầu Luyện Ngay Trên Moly CSCA
           </h2>
           <p className="mt-4 text-white/85 leading-relaxed">
             Làm đề mô phỏng, xem lại lỗi sai và theo dõi tiến độ để tăng điểm từng tuần.

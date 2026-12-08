@@ -127,7 +127,7 @@ export default function GiftLetterModal({
 
             <div className="pt-2 text-right text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-400">
               <p>Thương mến,</p>
-              <p className="font-black text-rose-600 dark:text-rose-400 text-base">MOLY.STUDIO 💌</p>
+              <p className="font-black text-rose-600 dark:text-rose-400 text-base">Moly CSCA 💌</p>
             </div>
           </div>
         </div>

@@ -4,7 +4,7 @@ import Header from '@/components/layout/Header';
 import { getCanonicalSiteUrl } from '@/lib/seo/site';
 
 export const metadata: Metadata = {
-  title: 'Đề Thi CSCA 2026 - Bộ Đề Mô Phỏng Có Lời Giải Chi Tiết | MOLI.STUDIO',
+  title: 'Đề Thi CSCA 2026 - Bộ Đề Mô Phỏng Có Lời Giải Chi Tiết | Moly CSCA',
   description: 'Tải ngay bộ đề thi CSCA 2026 gồm 20+ đề mô phỏng có lời giải chi tiết. Luyện thi CSCA online với đề chuẩn format, theo dõi tiến độ và phân tích kết quả bằng AI.',
   keywords: ['đề thi CSCA', 'đề thi CSCA 2026', 'mẫu đề CSCA', 'luyện thi CSCA', 'thi thử CSCA', 'đề thi có lời giải', 'CSCA mô phỏng', 'ôn thi CSCA'],
   openGraph: {
@@ -38,7 +38,7 @@ export default function DeThiCSCA() {
     about: ['đề thi CSCA', 'luyện đề CSCA', 'thi thử CSCA'],
     provider: {
       '@type': 'EducationalOrganization',
-      name: 'CSCA MOLI.STUDIO',
+      name: 'Moly CSCA',
       url: siteUrl,
     },
   };
@@ -235,7 +235,7 @@ export default function DeThiCSCA() {
               { icon: '🎯', title: 'Làm Quen Format Đề Thi', desc: 'Đề thi CSCA hoàn toàn bằng tiếng Trung. Luyện đề giúp bạn làm quen cách đọc đề, từ vựng toán và phân bổ thời gian hiệu quả.' },
               { icon: '⏰', title: 'Rèn Kỹ Năng Quản Lý Thời Gian', desc: 'Với 150 phút cho 90 câu, bạn cần chiến thuật làm bài. Luyện đề giúp tăng tốc độ và giảm áp lực khi thi thật.' },
               { icon: '📊', title: 'Đánh Giá Năng Lực Chính Xác', desc: 'Sau mỗi đề, hệ thống phân tích điểm mạnh, điểm yếu theo từng phần thi. Biết chính xác mình cần cải thiện ở đâu.' },
-              { icon: '🤖', title: 'AI Phân Tích Kết Quả', desc: 'Công nghệ AI của MOLI.STUDIO phân tích chi tiết từng câu sai, gợi ý cách cải thiện và lộ trình học tối ưu cho bạn.' },
+              { icon: '🤖', title: 'AI Phân Tích Kết Quả', desc: 'Công nghệ AI của Moly CSCA phân tích chi tiết từng câu sai, gợi ý cách cải thiện và lộ trình học tối ưu cho bạn.' },
               { icon: '📈', title: 'Theo Dõi Tiến Độ Rõ Ràng', desc: 'Lịch sử làm bài, biểu đồ điểm số, so sánh với người khác. Thấy rõ sự tiến bộ qua từng ngày.' },
               { icon: '✅', title: 'Cải Thiện Điểm Số Nhanh Chóng', desc: 'Học sinh luyện đề thường xuyên có điểm CSCA cao hơn 15-20 điểm so với không luyện. Thực hành là chìa khóa.' },
             ].map((item) => (
@@ -301,7 +301,7 @@ export default function DeThiCSCA() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid sm:grid-cols-3 gap-8 text-center sm:text-left">
             <div>
-              <div className="text-xl font-black text-white mb-2">MOLI.STUDIO</div>
+              <div className="text-xl font-black text-white mb-2">Moly CSCA</div>
               <p className="text-gray-400 text-sm">Nền tảng luyện thi CSCA hàng đầu Việt Nam với bộ đề thi mô phỏng chuẩn format.</p>
             </div>
             <div>
@@ -322,7 +322,7 @@ export default function DeThiCSCA() {
             </div>
           </div>
           <div className="mt-8 pt-8 border-t border-gray-800 text-center text-sm text-gray-500">
-            © {new Date().getFullYear()} MOLI.STUDIO. Tất cả quyền được bảo lưu.
+            © {new Date().getFullYear()} Moly CSCA. Tất cả quyền được bảo lưu.
           </div>
         </div>
       </footer>

@@ -319,7 +319,7 @@ export default function AdminWelcomeScreenPage() {
                     type="text"
                     value={config.badge}
                     onChange={(e) => handleChange('badge', e.target.value)}
-                    placeholder="VD: CSCA MOLI.STUDIO"
+                    placeholder="VD: Moly CSCA"
                     className="w-full rounded-2xl border border-gray-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 focus:border-red-500 focus:bg-white focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-slate-100"
                   />
                 </div>
@@ -332,7 +332,7 @@ export default function AdminWelcomeScreenPage() {
                     type="text"
                     value={config.title}
                     onChange={(e) => handleChange('title', e.target.value)}
-                    placeholder="VD: Chào mừng bạn đến với CSCA MOLI.STUDIO"
+                    placeholder="VD: Chào mừng bạn đến với Moly CSCA"
                     className="w-full rounded-2xl border border-gray-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 focus:border-red-500 focus:bg-white focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-slate-100"
                   />
                   <p className="mt-1 text-[11px] text-slate-400">

@@ -10,7 +10,7 @@ class EmailService {
     this.criticalApiKey = process.env.BREVO_CRITICAL_API_KEY || this.apiKey;
     this.bulkApiKey = process.env.BREVO_BULK_API_KEY || '';
     this.senderEmail = process.env.EMAIL_SENDER || 'cloudlystudio05@gmail.com';
-    this.senderName = process.env.EMAIL_SENDER_NAME || 'MOLY.STUDIO';
+    this.senderName = process.env.EMAIL_SENDER_NAME || 'Moly CSCA';
     this.criticalSenderEmail = process.env.EMAIL_CRITICAL_SENDER || this.senderEmail;
     this.criticalSenderName = process.env.EMAIL_CRITICAL_SENDER_NAME || this.senderName;
     this.bulkSenderEmail = process.env.EMAIL_BULK_SENDER || this.senderEmail;
@@ -487,142 +487,41 @@ class EmailService {
     const safeActionUrl = actionUrl ? this.escapeHtml(actionUrl) : '';
     const safeRecipientName = this.escapeHtml(recipientName || 'bạn');
     const safeActionLabel = this.escapeHtml(actionLabel || 'Xem thông tin');
-    const themes = {
-      classic: {
-        accent: '#b4232e',
-        background: '#f4f0e7',
-        paper: '#fffdf8',
-        footer: '#172033',
-        icon: '学',
-        label: '留学',
-      },
-      study: {
-        accent: '#047857',
-        background: '#ecfdf5',
-        paper: '#ffffff',
-        footer: '#064e3b',
-        icon: '📚',
-        label: 'HỌC TẬP',
-      },
-      exam: {
-        accent: '#b45309',
-        background: '#fffbeb',
-        paper: '#fffef8',
-        footer: '#78350f',
-        icon: '⏰',
-        label: 'LỊCH THI',
-      },
-      spring: {
-        accent: '#db2777',
-        background: '#fdf2f8',
-        paper: '#fffafd',
-        footer: '#831843',
-        icon: '🌸',
-        label: 'MÙA XUÂN',
-      },
-      event: {
-        accent: '#7c3aed',
-        background: '#f5f3ff',
-        paper: '#fffefe',
-        footer: '#3b0764',
-        icon: '🎉',
-        label: 'SỰ KIỆN',
-      },
-      promotion: {
-        accent: '#c2410c',
-        background: '#fff7ed',
-        paper: '#fffdf9',
-        footer: '#7c2d12',
-        icon: '🎁',
-        label: 'ƯU ĐÃI',
-      },
+    const categoryLabels = {
+      classic: 'Thông báo',
+      study: 'Học tập',
+      exam: 'Lịch thi',
+      spring: 'Lời chúc',
+      event: 'Sự kiện',
+      promotion: 'Ưu đãi',
     };
-    const theme = themes[templateId] || themes.classic;
-    const springTop = templateId === 'spring'
-      ? `<tr><td style="padding:10px 18px;background:#fce7f3;border-bottom:1px solid #fbcfe8;text-align:center;color:#db2777;font-size:18px;letter-spacing:9px">🌸 🌸 🌸 🌸 🌸</td></tr>`
-      : '';
-    const springClosing = templateId === 'spring'
-      ? `<p style="margin:26px 0 0;text-align:center;color:#ec4899;font-size:16px;letter-spacing:7px">🌸 · 🌸 · 🌸</p>`
-      : '';
+    const categoryLabel = categoryLabels[templateId] || categoryLabels.classic;
 
-    // Keep campaign emails close to a simple study-abroad letter. The layout
-    // uses table-based, inline styles so it remains stable in Gmail and mobile
-    // clients without loading external images.
-    return `<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${this.escapeHtml(subject)}</title>
-</head>
-<body style="margin:0;padding:0;background:${theme.background};font-family:Arial,'Segoe UI',sans-serif;color:#172033">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${this.escapeHtml(subject)} — Thông báo mới từ MOLY.STUDIO.</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;background:${theme.background};padding:28px 12px">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:620px;background:${theme.paper};border:1px solid #ded6c8;border-top:6px solid ${theme.accent};border-radius:14px;overflow:hidden">
-          <tr>
-            <td style="padding:24px 28px 20px;border-bottom:1px solid #e8e0d3">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td style="width:48px;vertical-align:middle">
-                    <div style="width:42px;height:42px;border-radius:50%;background:${theme.accent};color:#fffdf8;text-align:center;line-height:42px;font-family:Arial,'Segoe UI',sans-serif;font-size:21px;font-weight:bold">${theme.icon}</div>
-                  </td>
-                  <td style="vertical-align:middle">
-                    <p style="margin:0;color:#172033;font-size:16px;line-height:1.2;font-weight:900;letter-spacing:.4px">MOLY.STUDIO</p>
-                    <p style="margin:4px 0 0;color:#8a7760;font-size:11px;line-height:1.3;font-weight:bold;letter-spacing:1.2px">CSCA · DU HỌC TRUNG QUỐC</p>
-                  </td>
-                  <td align="right" style="vertical-align:middle">
-                    <span style="display:inline-block;border:1px solid ${theme.accent};border-radius:999px;padding:6px 10px;color:${theme.accent};font-family:Arial,'Segoe UI',sans-serif;font-size:11px;font-weight:bold">${theme.label}</span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          ${springTop}
-          <tr>
-            <td style="padding:34px 28px 30px">
-              <p style="margin:0 0 10px;color:${theme.accent};font-size:11px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase">Thông báo dành cho bạn</p>
-              <h1 style="margin:0 0 24px;color:#172033;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.28;font-weight:bold">${this.escapeHtml(subject)}</h1>
-              <div style="width:42px;height:3px;margin:0 0 24px;background:${theme.accent}"></div>
-              <p style="margin:0 0 18px;font-size:15px;line-height:1.75;color:#344054">Chào ${safeRecipientName},</p>
-              <div style="font-size:15px;line-height:1.8;color:#475467">${safeContent}</div>
-              ${safeCode ? `
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:26px 0 0;background:#faf4e8;border:1px dashed #c69a68;border-radius:10px">
-                  <tr>
-                    <td style="padding:16px 18px">
-                      <p style="margin:0 0 7px;color:#8a7760;font-size:11px;font-weight:900;letter-spacing:1px;text-transform:uppercase">Mã dành cho bạn</p>
-                      <p style="margin:0;color:${theme.accent};font-family:Consolas,'Courier New',monospace;font-size:21px;font-weight:900;letter-spacing:2px">${safeCode}</p>
-                    </td>
-                  </tr>
-                </table>` : ''}
-              ${safeActionUrl ? `
-                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 0">
-                  <tr>
-                    <td style="border-radius:8px;background:${theme.accent}">
-                      <a href="${safeActionUrl}" style="display:inline-block;padding:13px 22px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:900">${safeActionLabel} &nbsp;→</a>
-                    </td>
-                  </tr>
-                </table>` : ''}
-              ${springClosing}
-              <p style="margin:30px 0 0;padding-top:22px;border-top:1px solid #e8e0d3;font-size:14px;line-height:1.7;color:#475467">
-                Thân mến,<br>
-                <strong style="color:#172033">Đội ngũ MOLY.STUDIO</strong>
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:18px 28px;background:${theme.footer};text-align:center">
-              <p style="margin:0;color:#d6d0c5;font-size:11px;line-height:1.6">Đồng hành cùng bạn trên hành trình CSCA và du học Trung Quốc.</p>
-              <p style="margin:4px 0 0;color:#8e98a8;font-size:10px;line-height:1.5">Đây là email thông báo từ tài khoản MOLY.STUDIO của bạn.</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+    const bodyHtml = `
+      <h1 style="margin:0 0 20px;color:#111827;font-size:21px;line-height:1.35;font-weight:700;letter-spacing:-0.015em">${this.escapeHtml(subject)}</h1>
+      <p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#3f3f46">Chào ${safeRecipientName},</p>
+      <div style="font-size:15px;line-height:1.7;color:#3f3f46">${safeContent}</div>
+      ${safeCode ? `
+        <div style="margin:24px 0 0;background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:14px 16px">
+          <p style="margin:0 0 6px;color:#71717a;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase">Mã ưu đãi</p>
+          <p style="margin:0;color:#111827;font-family:'SFMono-Regular',Consolas,'Courier New',monospace;font-size:18px;font-weight:700;letter-spacing:0.08em">${safeCode}</p>
+        </div>` : ''}
+      ${safeActionUrl ? `
+        <div style="margin:24px 0 4px">
+          <a href="${safeActionUrl}" style="display:inline-block;padding:11px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:7px;font-size:14px;font-weight:600;line-height:1.2">${safeActionLabel}</a>
+        </div>` : ''}
+      <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #f4f4f5;font-size:14px;line-height:1.6;color:#52525b">
+        Trân trọng,<br>
+        <strong style="color:#111827;font-weight:600">Đội ngũ Moly CSCA</strong>
+      </p>`;
+
+    return this._wrapper({
+      title: subject,
+      category: categoryLabel,
+      preheader: `${subject} — Thông báo từ Moly CSCA`,
+      content: bodyHtml,
+      footerNote: 'Đồng hành cùng bạn trên hành trình CSCA · Moly CSCA',
+    });
   }
 
   escapeHtml(value) {
@@ -650,22 +549,10 @@ class EmailService {
     return date.toLocaleDateString('vi-VN', { day: '2-digit', month: 'long', year: 'numeric' });
   }
 
-  toneGradient(tone) {
-    const tones = {
-      violet: 'linear-gradient(135deg,#7c3aed 0%,#2563eb 100%)',
-      emerald: 'linear-gradient(135deg,#10b981 0%,#059669 100%)',
-      amber: 'linear-gradient(135deg,#f59e0b 0%,#f97316 100%)',
-      rose: 'linear-gradient(135deg,#fb7185 0%,#ef4444 100%)',
-      slate: 'linear-gradient(135deg,#475569 0%,#111827 100%)',
-      cyan: 'linear-gradient(135deg,#06b6d4 0%,#3b82f6 100%)',
-    };
-    return tones[tone] || tones.violet;
-  }
-
-  button(label, href, tone = 'violet') {
+  button(label, href) {
     return `
-      <div style="text-align:center;margin:28px 0 8px">
-        <a href="${this.escapeHtml(href)}" style="display:inline-block;padding:15px 28px;background:${this.toneGradient(tone)};color:#fff;font-weight:900;border-radius:999px;text-decoration:none;font-size:15px;box-shadow:0 12px 24px rgba(37,99,235,.20)">
+      <div style="margin:24px 0 4px">
+        <a href="${this.escapeHtml(href)}" style="display:inline-block;padding:11px 20px;background:#111827;color:#ffffff;font-weight:600;border-radius:7px;text-decoration:none;font-size:14px;line-height:1.2">
           ${this.escapeHtml(label)}
         </a>
       </div>`;
@@ -673,111 +560,93 @@ class EmailService {
 
   infoRows(rows) {
     return `
-      <table role="presentation" style="width:100%;border-collapse:separate;border-spacing:0;margin:0 0 24px;border:1px solid #e5e7eb;border-radius:18px;overflow:hidden;background:#fff">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:separate;border-spacing:0;margin:20px 0;border:1px solid #e4e4e7;border-radius:8px;overflow:hidden;background:#ffffff">
         ${rows.map((row, index) => `
           <tr>
-            <td style="padding:14px 16px;color:#64748b;font-size:14px;border-bottom:${index === rows.length - 1 ? '0' : '1px solid #eef2f7'}">${this.escapeHtml(row.label)}</td>
-            <td style="padding:14px 16px;text-align:right;color:#0f172a;font-size:14px;font-weight:900;border-bottom:${index === rows.length - 1 ? '0' : '1px solid #eef2f7'}">${row.valueHtml || this.escapeHtml(row.value)}</td>
+            <td style="padding:11px 16px;color:#71717a;font-size:13px;line-height:1.5;border-bottom:${index === rows.length - 1 ? '0' : '1px solid #f4f4f5'}">${this.escapeHtml(row.label)}</td>
+            <td style="padding:11px 16px;text-align:right;color:#111827;font-size:13px;line-height:1.5;font-weight:600;border-bottom:${index === rows.length - 1 ? '0' : '1px solid #f4f4f5'}">${row.valueHtml || this.escapeHtml(row.value)}</td>
           </tr>
         `).join('')}
       </table>`;
   }
 
-  checklist(items, tone = 'violet') {
-    const colors = {
-      violet: ['#ede9fe', '#6d28d9'],
-      emerald: ['#dcfce7', '#15803d'],
-      amber: ['#fef3c7', '#b45309'],
-      cyan: ['#cffafe', '#0e7490'],
-      slate: ['#f1f5f9', '#334155'],
-    }[tone] || ['#ede9fe', '#6d28d9'];
-
+  checklist(items) {
     return `
-      <div style="background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:18px 18px;margin:0 0 24px">
+      <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:16px 18px;margin:20px 0">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-          ${items.map(item => `
+          ${items.map((item, index) => `
             <tr>
-              <td valign="top" style="width:30px;padding:0 8px 12px 0">
-                <span style="display:inline-block;width:22px;height:22px;border-radius:999px;background:${colors[0]};color:${colors[1]};line-height:22px;text-align:center;font-weight:900">✓</span>
-              </td>
-              <td valign="top" style="padding:1px 0 12px;color:#334155;font-size:14px;line-height:1.55">${this.escapeHtml(item)}</td>
+              <td valign="top" style="width:18px;padding:0 8px ${index === items.length - 1 ? '0' : '10px'} 0;color:#71717a;font-size:14px;line-height:1.6">•</td>
+              <td valign="top" style="padding:0 0 ${index === items.length - 1 ? '0' : '10px'};color:#3f3f46;font-size:14px;line-height:1.6">${this.escapeHtml(item)}</td>
             </tr>
           `).join('')}
         </table>
       </div>`;
   }
 
-  callout(html, tone = 'violet') {
-    const styles = {
-      violet: ['#f5f3ff', '#7c3aed', '#4c1d95'],
-      emerald: ['#ecfdf5', '#10b981', '#065f46'],
-      amber: ['#fffbeb', '#f59e0b', '#92400e'],
-      rose: ['#fff1f2', '#fb7185', '#9f1239'],
-      slate: ['#f8fafc', '#64748b', '#334155'],
-      cyan: ['#ecfeff', '#06b6d4', '#155e75'],
-    }[tone] || ['#f5f3ff', '#7c3aed', '#4c1d95'];
-
+  callout(html) {
     return `
-      <div style="background:${styles[0]};border:1px solid ${styles[1]}33;border-left:5px solid ${styles[1]};border-radius:16px;padding:16px 18px;margin:0 0 24px;color:${styles[2]};font-size:14px;line-height:1.65">
+      <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:14px 16px;margin:20px 0;color:#52525b;font-size:13px;line-height:1.6">
         ${html}
       </div>`;
   }
 
   linkBox(url) {
     return `
-      <p style="margin:18px 0 10px;color:#64748b;font-size:13px">Nếu nút không mở được, copy link này nha:</p>
-      <div style="word-break:break-all;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;color:#475569;font-size:12px;line-height:1.5">
+      <p style="margin:20px 0 8px;color:#71717a;font-size:13px;line-height:1.5">Nếu nút không hoạt động, hãy sao chép đường dẫn sau vào trình duyệt:</p>
+      <div style="word-break:break-all;background:#fafafa;border:1px solid #e4e4e7;border-radius:6px;padding:10px 12px;color:#52525b;font-size:12px;line-height:1.5">
         ${this.escapeHtml(url)}
       </div>`;
   }
 
-  heroCard({ emoji, title, subtitle, tone = 'violet' }) {
+  heroCard({ title, subtitle }) {
     return `
-      <div style="background:${this.toneGradient(tone)};border-radius:24px;padding:26px 22px;text-align:center;margin:0 0 26px;color:#fff">
-        <div style="width:62px;height:62px;margin:0 auto 14px;border-radius:22px;background:rgba(255,255,255,.20);line-height:62px;font-size:32px">${emoji}</div>
-        <h2 style="margin:0;color:#fff;font-size:24px;line-height:1.2;font-weight:900;letter-spacing:-.4px">${this.escapeHtml(title)}</h2>
-        ${subtitle ? `<p style="margin:10px 0 0;color:rgba(255,255,255,.86);font-size:14px;line-height:1.55">${this.escapeHtml(subtitle)}</p>` : ''}
+      <div style="margin:0 0 20px">
+        <h1 style="margin:0;color:#111827;font-size:21px;line-height:1.35;font-weight:700;letter-spacing:-0.015em">${this.escapeHtml(title)}</h1>
+        ${subtitle ? `<p style="margin:6px 0 0;color:#71717a;font-size:14px;line-height:1.55">${this.escapeHtml(subtitle)}</p>` : ''}
       </div>`;
   }
 
-  _wrapper({ title, emoji = '✨', preheader = '', content, tone = 'violet' }) {
+  _wrapper({ title, category = '', preheader = '', content, footerNote = '' }) {
     const safeTitle = this.escapeHtml(title);
+    const safeCategory = category ? this.escapeHtml(category) : '';
     const safePreheader = this.escapeHtml(preheader || title);
+    const safeFooterNote = this.escapeHtml(
+      footerNote || 'Email tự động từ Moly CSCA. Không chia sẻ mã OTP hoặc mật khẩu cho bất kỳ ai.'
+    );
 
     return `<!DOCTYPE html>
-<html>
+<html lang="vi">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${safeTitle}</title>
 </head>
-<body style="margin:0;padding:0;background:#eef2ff;font-family:Inter,'Segoe UI',Arial,sans-serif;color:#0f172a">
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#111827">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${safePreheader}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:linear-gradient(180deg,#eef2ff 0%,#f8fafc 100%);padding:28px 12px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;background:#f4f4f5;padding:32px 16px">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;border-collapse:separate;border-spacing:0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:580px;background:#ffffff;border:1px solid #e4e4e7;border-radius:10px;overflow:hidden">
           <tr>
-            <td style="padding:0 8px 14px;text-align:center">
-              <div style="display:inline-block;padding:9px 14px;border-radius:999px;background:#fff;border:1px solid #dbeafe;color:#1d4ed8;font-size:12px;font-weight:900;letter-spacing:.3px">
-                ${emoji} MOLY.STUDIO
-              </div>
+            <td style="padding:20px 32px;border-bottom:1px solid #f4f4f5">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="font-size:14px;font-weight:700;letter-spacing:0.04em;color:#111827">Moly CSCA</td>
+                  ${safeCategory ? `<td align="right" style="font-size:12px;font-weight:500;color:#71717a">${safeCategory}</td>` : ''}
+                </tr>
+              </table>
             </td>
           </tr>
           <tr>
-            <td style="background:#fff;border:1px solid #e5e7eb;border-radius:28px;overflow:hidden;box-shadow:0 22px 60px rgba(15,23,42,.12)">
-              <div style="background:${this.toneGradient(tone)};padding:34px 34px 30px;text-align:center;color:#fff">
-                <div style="display:inline-block;width:58px;height:58px;border-radius:20px;background:rgba(255,255,255,.18);line-height:58px;font-size:30px;margin-bottom:14px">${emoji}</div>
-                <h1 style="margin:0;color:#fff;font-size:26px;line-height:1.18;font-weight:900;letter-spacing:-.6px">${safeTitle}</h1>
-                <p style="margin:10px auto 0;max-width:440px;color:rgba(255,255,255,.84);font-size:14px;line-height:1.55">Học CSCA chill hơn, rõ hướng hơn, bớt stress hơn.</p>
-              </div>
-              <div style="padding:34px 34px 28px;font-size:15px;line-height:1.7;color:#334155">
-                ${content}
-              </div>
-              <div style="padding:22px 34px;background:#f8fafc;border-top:1px solid #e5e7eb;text-align:center">
-                <p style="margin:0 0 8px;color:#64748b;font-size:12px;line-height:1.5">Email tự động từ MOLY.STUDIO. Nếu có gì lạ lạ, đừng reply mã OTP hay mật khẩu cho bất kỳ ai.</p>
-                <p style="margin:0;color:#94a3b8;font-size:12px">© 2026 MOLY.STUDIO. Made for CSCA learners.</p>
-              </div>
+            <td style="padding:32px 32px 28px;font-size:15px;line-height:1.65;color:#3f3f46">
+              ${content}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background:#fafafa;border-top:1px solid #f4f4f5">
+              <p style="margin:0 0 4px;color:#71717a;font-size:12px;line-height:1.5">${safeFooterNote}</p>
+              <p style="margin:0;color:#a1a1aa;font-size:12px">© 2026 Moly CSCA</p>
             </td>
           </tr>
         </table>
@@ -797,26 +666,25 @@ class EmailService {
     const safeMessage = this.escapeHtml(message).replace(/\n/g, '<br>');
 
     const html = this._wrapper({
-      title: 'Có tin nhắn mới nè',
-      emoji: '📩',
-      tone: 'cyan',
-      preheader: 'Một bạn vừa gửi liên hệ từ website MOLY.STUDIO.',
+      title: 'Tin nhắn liên hệ mới',
+      category: 'Liên hệ',
+      preheader: 'Có tin nhắn liên hệ mới từ website Moly CSCA.',
       content: `
-        ${this.heroCard({ emoji: '📩', title: 'Tin nhắn mới từ website', subtitle: 'Có người đang cần MOLY.STUDIO hỗ trợ đó.', tone: 'cyan' })}
+        ${this.heroCard({ title: 'Tin nhắn liên hệ mới', subtitle: 'Gửi từ biểu mẫu liên hệ trên website Moly CSCA.' })}
         ${this.infoRows([
           { label: 'Họ tên', value: name },
-          { label: 'Email', valueHtml: `<a href="mailto:${safeEmail}" style="color:#2563eb;text-decoration:none;font-weight:900">${safeEmail}</a>` },
+          { label: 'Email', valueHtml: `<a href="mailto:${safeEmail}" style="color:#111827;text-decoration:underline;font-weight:600">${safeEmail}</a>` },
           { label: 'Điện thoại', value: phone || 'Không cung cấp' },
           { label: 'Chủ đề', value: subject || 'Liên hệ từ website' },
         ])}
-        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:18px;color:#334155;font-size:14px;line-height:1.7">${safeMessage}</div>`,
+        <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:16px;color:#3f3f46;font-size:14px;line-height:1.65">${safeMessage}</div>`,
     });
 
     const response = await this.client.post('/smtp/email', {
       sender: { email: this.senderEmail, name: this.senderName },
       to: [{ email: to }],
       replyTo: { email, name },
-      subject: `[MOLY.STUDIO] ${subject || 'Tin nhắn liên hệ mới'}`,
+      subject: `[Moly CSCA] ${subject || 'Tin nhắn liên hệ mới'}`,
       htmlContent: html,
       textContent: [
         `Họ tên: ${name}`,
@@ -834,25 +702,24 @@ class EmailService {
   async sendWelcomeEmail(email, name) {
     const safeName = this.escapeHtml(name || 'bạn');
     const content = `
-      <h2 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#0f172a">Chào ${safeName}, welcome lên thuyền MOLY nha 👋</h2>
-      <p style="margin:0 0 22px;color:#475569">Tài khoản đã sẵn sàng. Từ giờ bạn có thể luyện đề, lưu lịch sử, gom xu và bật mode học nghiêm túc mà vẫn dễ thở.</p>
+      ${this.heroCard({ title: 'Chào mừng đến với Moly CSCA', subtitle: `Xin chào ${safeName}, tài khoản của bạn đã sẵn sàng.` })}
+      <p style="margin:0 0 16px;color:#3f3f46">Từ bây giờ bạn có thể truy cập đầy đủ các công cụ ôn thi CSCA trên nền tảng:</p>
       ${this.checklist([
         'Làm đề mô phỏng CSCA và xem lại lỗi sai sau mỗi bài.',
-        'Học từ vựng, lý thuyết, công thức theo từng môn.',
+        'Học từ vựng, lý thuyết và công thức theo từng môn.',
         'Theo dõi tiến độ, lịch sử làm bài và bảng xếp hạng.',
-        'Dùng xu để giảm một phần đơn hàng hoặc mở lượt AI nếu gói chưa nâng.',
-      ], 'violet')}
-      ${this.callout('<strong>Tip nhỏ:</strong> làm một đề ngắn trước để MOLY hiểu trình độ của bạn. Có dữ liệu rồi học mới đúng trọng tâm.', 'cyan')}
-      ${this.button('Vào học ngay', this.frontendUrl(), 'violet')}`;
+        'Sử dụng xu tích lũy để giảm giá đơn hàng hoặc mở lượt phân tích AI.',
+      ])}
+      ${this.callout('<strong>Gợi ý:</strong> Bạn có thể làm một đề ngắn trước để hệ thống ghi nhận năng lực và gợi ý lộ trình phù hợp.')}
+      ${this.button('Bắt đầu học', this.frontendUrl())}`;
 
     await this._send({
       to: email,
-      subject: '🎉 Welcome to MOLY.STUDIO, bắt đầu học thôi!',
+      subject: 'Chào mừng đến với Moly CSCA',
       html: this._wrapper({
-        title: 'Tài khoản MOLY đã mở khóa',
-        emoji: '🎓',
-        tone: 'violet',
-        preheader: 'Chào mừng bạn đến với MOLY.STUDIO.',
+        title: 'Chào mừng đến với Moly CSCA',
+        category: 'Tài khoản',
+        preheader: 'Tài khoản Moly CSCA của bạn đã sẵn sàng.',
         content,
       }),
     });
@@ -861,36 +728,78 @@ class EmailService {
   async sendVerificationEmail(email, name, verifyUrl) {
     const safeName = this.escapeHtml(name || 'bạn');
     const content = `
-      <h2 style="margin:0 0 12px;font-size:22px;color:#0f172a">Xác nhận email nha ${safeName}</h2>
-      <p style="margin:0 0 22px;color:#475569">Một bước nhỏ thôi là tài khoản của bạn sạch đẹp, bảo mật và sẵn sàng lưu toàn bộ tiến độ học.</p>
-      ${this.button('Xác nhận email', verifyUrl, 'cyan')}
+      ${this.heroCard({ title: 'Xác nhận địa chỉ email', subtitle: `Xin chào ${safeName}, vui lòng xác nhận email để hoàn tất đăng ký.` })}
+      <p style="margin:0 0 4px;color:#3f3f46">Nhấn nút bên dưới để xác nhận địa chỉ email cho tài khoản Moly CSCA của bạn.</p>
+      ${this.button('Xác nhận email', verifyUrl)}
       ${this.linkBox(verifyUrl)}
-      ${this.callout('Link có hiệu lực trong <strong>24 giờ</strong>. Nếu bạn không đăng ký tài khoản, cứ bỏ qua email này nha.', 'amber')}`;
+      ${this.callout('Liên kết có hiệu lực trong <strong>24 giờ</strong>. Nếu bạn không thực hiện đăng ký này, bạn có thể bỏ qua email.')}`;
 
     await this._send({
       to: email,
-      subject: '📧 Xác nhận email MOLY.STUDIO',
+      subject: 'Xác nhận email tài khoản - Moly CSCA',
       account: 'critical',
       throwOnError: true,
       html: this._wrapper({
         title: 'Xác nhận email',
-        emoji: '📧',
-        tone: 'cyan',
-        preheader: 'Xác nhận email để hoàn tất tài khoản MOLY.STUDIO.',
+        category: 'Xác thực',
+        preheader: 'Xác nhận địa chỉ email để hoàn tất tài khoản Moly CSCA.',
         content,
       }),
     });
   }
 
   async sendVideoRightsEmail({ email, name, action, packageName, videoExpiresAt, vipExpiresAt, combo }) {
-    const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+    const safeName = this.escapeHtml(name || 'bạn');
+    const safePackageName = this.escapeHtml(packageName || 'Gói video');
     const end = value => value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Không giới hạn';
-    const lines = [`Xin chào ${name || 'bạn'},`, `${action === 'granted' ? 'Bạn được cấp' : 'Đã thu hồi nguồn quyền'}: ${packageName}.`,
-      ...(action === 'granted' ? [`Hạn video: ${end(videoExpiresAt)}.`, ...(combo ? [`Hạn quyền VIP: ${end(vipExpiresAt)}.`] : [])]
+    const isGranted = action === 'granted';
+    const lines = [
+      `Xin chào ${name || 'bạn'},`,
+      `${isGranted ? 'Bạn được cấp' : 'Đã thu hồi nguồn quyền'}: ${packageName}.`,
+      ...(isGranted
+        ? [`Hạn video: ${end(videoExpiresAt)}.`, ...(combo ? [`Hạn quyền VIP: ${end(vipExpiresAt)}.`] : [])]
         : ['Các nguồn quyền khác còn hiệu lực và tiến độ học của bạn được giữ lại.']),
-      'Bạn có thể kiểm tra chi tiết tại mục Gói video của tôi.'];
-    return this._send({ to: email, subject: 'Cập nhật quyền học video - MOLY.STUDIO', html: lines.map(line => `<p>${escape(line)}</p>`).join(''),
-      text: lines.join('\n'), account: 'critical', throwOnError: true });
+      'Bạn có thể kiểm tra chi tiết tại mục Gói video của tôi.',
+    ];
+
+    const rows = isGranted
+      ? [
+          { label: 'Trạng thái', value: 'Đã cấp quyền truy cập' },
+          { label: 'Gói khóa học', value: packageName || 'Gói video' },
+          { label: 'Hạn video', value: end(videoExpiresAt) },
+          ...(combo ? [{ label: 'Hạn quyền VIP', value: end(vipExpiresAt) }] : []),
+        ]
+      : [
+          { label: 'Trạng thái', value: 'Đã thu hồi nguồn quyền' },
+          { label: 'Gói khóa học', value: packageName || 'Gói video' },
+        ];
+
+    const content = `
+      ${this.heroCard({
+        title: 'Cập nhật quyền học video',
+        subtitle: `Xin chào ${safeName}, quyền truy cập khóa học của bạn vừa được cập nhật.`,
+      })}
+      ${this.infoRows(rows)}
+      <p style="margin:0 0 4px;color:#3f3f46">
+        ${isGranted
+          ? `Bạn đã được cấp quyền truy cập <strong>${safePackageName}</strong>. Bạn có thể kiểm tra chi tiết tại mục Gói video của tôi.`
+          : 'Các nguồn quyền khác còn hiệu lực và toàn bộ tiến độ học của bạn vẫn được giữ nguyên.'}
+      </p>
+      ${this.button('Xem khóa học của tôi', this.frontendUrl('/khoa-hoc'))}`;
+
+    return this._send({
+      to: email,
+      subject: 'Cập nhật quyền học video - Moly CSCA',
+      html: this._wrapper({
+        title: 'Cập nhật quyền học video',
+        category: 'Khóa học',
+        preheader: `Cập nhật quyền truy cập ${packageName || 'khóa học video'}.`,
+        content,
+      }),
+      text: lines.join('\n'),
+      account: 'critical',
+      throwOnError: true,
+    });
   }
 
   async sendVideoPurchaseEmail({ email, name, order }) {
@@ -911,19 +820,17 @@ class EmailService {
       { label: 'Mã đơn hàng', value: order?.orderId || '—' },
       { label: 'Quyền video', value: `${videoName} · Hạn: ${videoEnd}` },
       ...(order?.snapshot?.vip ? [{ label: 'Quyền gói VIP', value: `${order.snapshot.vip.name} · Hạn: ${vipEnd}` }] : []),
-      { label: 'Số tiền thanh toán', valueHtml: `<span style="font-size:18px;font-weight:900;color:#059669">${this.escapeHtml(amountDisplay)}</span>` },
+      { label: 'Số tiền thanh toán', valueHtml: `<span style="font-size:15px;font-weight:700;color:#111827">${this.escapeHtml(amountDisplay)}</span>` },
     ];
 
     const content = `
       ${this.heroCard({
-        emoji: '🎓',
-        title: `Xác nhận ${label}`,
-        subtitle: `Xin chào ${safeName}, đơn hàng của bạn đã được kích hoạt thành công.`,
-        tone: 'emerald',
+        title: `Xác nhận thanh toán ${label}`,
+        subtitle: `Xin chào ${safeName}, đơn hàng của bạn đã được kích hoạt.`,
       })}
       ${this.infoRows(rows)}
-      ${this.callout('<strong>Đã mở khóa quyền học!</strong> Bạn có thể vào mục <strong>Khóa học của tôi</strong> trên MOLY.STUDIO để bắt đầu học ngay bây giờ.', 'emerald')}
-      ${this.button('Vào học ngay', ctaUrl, 'emerald')}`;
+      ${this.callout('Quyền học đã được mở khóa. Bạn có thể truy cập mục <strong>Khóa học của tôi</strong> trên Moly CSCA để bắt đầu học.')}
+      ${this.button('Vào học ngay', ctaUrl)}`;
 
     const textLines = [
       `Xin chào ${name || 'bạn'},`,
@@ -937,11 +844,10 @@ class EmailService {
 
     return this._send({
       to: email,
-      subject: `🎓 Xác nhận thanh toán ${label} - MOLY.STUDIO`,
+      subject: `Xác nhận thanh toán ${label} - Moly CSCA`,
       html: this._wrapper({
         title: `Xác nhận ${label}`,
-        emoji: '🎓',
-        tone: 'emerald',
+        category: 'Thanh toán',
         preheader: `Thanh toán ${packageName} thành công (${amountDisplay}).`,
         content,
       }),
@@ -961,24 +867,23 @@ class EmailService {
     }[method] || method || 'Không xác định';
 
     const content = `
-      ${this.heroCard({ emoji: '💳', title: 'Thanh toán thành công', subtitle: `${name || 'Bạn'} ơi, đơn của bạn đã được ghi nhận.`, tone: 'emerald' })}
+      ${this.heroCard({ title: 'Thanh toán thành công', subtitle: `Xin chào ${name || 'bạn'}, giao dịch của bạn đã được xác nhận.` })}
       ${this.infoRows([
         { label: 'Gói dịch vụ', value: packageName },
         { label: 'Thời hạn', value: `${durationDays} ngày` },
         { label: 'Phương thức', value: methodLabel },
         { label: 'Mã giao dịch', value: transactionCode },
-        { label: 'Số tiền', valueHtml: `<span style="font-size:20px;color:#059669">${this.formatMoney(amount)}</span>` },
+        { label: 'Số tiền', valueHtml: `<span style="font-size:15px;font-weight:700;color:#111827">${this.formatMoney(amount)}</span>` },
       ])}
-      ${this.callout('<strong>Done!</strong> Gói đã được kích hoạt. Vào học liền cho nóng, đừng để mood học rơi mất.', 'emerald')}
-      ${this.button('Mở MOLY và học ngay', this.frontendUrl(), 'emerald')}`;
+      ${this.callout('Gói dịch vụ đã được kích hoạt trên tài khoản của bạn.')}
+      ${this.button('Truy cập Moly CSCA', this.frontendUrl())}`;
 
     await this._send({
       to: email,
-      subject: `💳 Thanh toán thành công - ${packageName}`,
+      subject: `Xác nhận thanh toán - ${packageName}`,
       html: this._wrapper({
-        title: 'Thanh toán xong rồi nè',
-        emoji: '💳',
-        tone: 'emerald',
+        title: 'Xác nhận thanh toán',
+        category: 'Thanh toán',
         preheader: `Thanh toán gói ${packageName} đã thành công.`,
         content,
       }),
@@ -990,25 +895,23 @@ class EmailService {
     const safeOtp = this.escapeHtml(otp);
     const reasonLabel = reason === 'login' ? 'đăng nhập' : reason === 'password_change' ? 'đổi mật khẩu' : 'xác thực';
     const content = `
-      <h2 style="margin:0 0 12px;font-size:22px;color:#0f172a">Mã OTP của ${safeName}</h2>
-      <p style="margin:0 0 22px;color:#475569">MOLY nhận được yêu cầu ${reasonLabel}. Nhập mã bên dưới để tiếp tục nha.</p>
-      <div style="background:${this.toneGradient('slate')};border-radius:24px;padding:30px;text-align:center;margin:0 0 24px;color:#fff">
-        <p style="margin:0 0 10px;color:rgba(255,255,255,.72);font-size:12px;font-weight:900;letter-spacing:1.8px;text-transform:uppercase">Mã xác thực</p>
-        <p style="margin:0;font-size:44px;line-height:1;font-weight:900;letter-spacing:10px;font-family:Consolas,Monaco,monospace">${safeOtp}</p>
-        <p style="margin:16px 0 0;color:rgba(255,255,255,.72);font-size:13px">Hiệu lực 5 phút.</p>
+      ${this.heroCard({ title: 'Mã xác thực tài khoản', subtitle: `Xin chào ${safeName}, chúng tôi vừa nhận được yêu cầu ${reasonLabel}.` })}
+      <p style="margin:0 0 4px;color:#3f3f46">Nhập mã xác thực dưới đây để tiếp tục:</p>
+      <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:22px 20px;text-align:center;margin:20px 0">
+        <p style="margin:0;font-size:32px;line-height:1;font-weight:700;letter-spacing:8px;color:#111827;font-family:'SFMono-Regular',Consolas,Monaco,monospace">${safeOtp}</p>
+        <p style="margin:10px 0 0;color:#71717a;font-size:12px">Mã có hiệu lực trong 5 phút.</p>
       </div>
-      ${this.callout('<strong>Đừng share mã này nha.</strong> MOLY không bao giờ hỏi OTP qua chat, inbox hay điện thoại.', 'rose')}`;
+      ${this.callout('Không chia sẻ mã xác thực này cho bất kỳ ai. Đội ngũ Moly CSCA không bao giờ yêu cầu bạn cung cấp OTP qua tin nhắn hay điện thoại.')}`;
 
     await this._send({
       to: email,
-      subject: '🔐 Mã xác thực MOLY',
+      subject: 'Mã xác thực Moly CSCA',
       account: 'critical',
       throwOnError: true,
       html: this._wrapper({
-        title: 'Mã xác thực MOLY',
-        emoji: '🔐',
-        tone: 'slate',
-        preheader: `Mã OTP của bạn là ${otp}.`,
+        title: 'Mã xác thực Moly CSCA',
+        category: 'Bảo mật',
+        preheader: 'Mã xác thực tài khoản Moly CSCA có hiệu lực trong 5 phút.',
         content,
       }),
     });
@@ -1016,22 +919,21 @@ class EmailService {
 
   async sendPasswordResetEmail(email, resetUrl) {
     const content = `
-      <h2 style="margin:0 0 12px;font-size:22px;color:#0f172a">Reset mật khẩu nè</h2>
-      <p style="margin:0 0 22px;color:#475569">Bạn vừa yêu cầu tạo mật khẩu mới cho tài khoản MOLY.STUDIO. Bấm nút dưới đây để đặt lại.</p>
-      ${this.button('Đặt lại mật khẩu', resetUrl, 'slate')}
+      ${this.heroCard({ title: 'Đặt lại mật khẩu', subtitle: 'Bạn vừa yêu cầu tạo mật khẩu mới cho tài khoản Moly CSCA.' })}
+      <p style="margin:0 0 4px;color:#3f3f46">Nhấn nút bên dưới để đặt lại mật khẩu của bạn.</p>
+      ${this.button('Đặt lại mật khẩu', resetUrl)}
       ${this.linkBox(resetUrl)}
-      ${this.callout('Link chỉ sống trong <strong>15 phút</strong>. Nếu không phải bạn yêu cầu, bỏ qua email này và đổi mật khẩu nếu thấy tài khoản có dấu hiệu lạ.', 'amber')}`;
+      ${this.callout('Liên kết chỉ có hiệu lực trong <strong>15 phút</strong>. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email và kiểm tra lại bảo mật tài khoản.')}`;
 
     await this._send({
       to: email,
-      subject: '🔐 Đặt lại mật khẩu MOLY.STUDIO',
+      subject: 'Đặt lại mật khẩu - Moly CSCA',
       account: 'critical',
       throwOnError: true,
       html: this._wrapper({
         title: 'Đặt lại mật khẩu',
-        emoji: '🔐',
-        tone: 'slate',
-        preheader: 'Link đặt lại mật khẩu có hiệu lực trong 15 phút.',
+        category: 'Bảo mật',
+        preheader: 'Liên kết đặt lại mật khẩu có hiệu lực trong 15 phút.',
         content,
       }),
     });
@@ -1041,25 +943,24 @@ class EmailService {
     const safeName = this.escapeHtml(name || 'bạn');
     const formattedDate = this.formatDate(expiresAt);
     const content = `
-      ${this.heroCard({ emoji: '⏰', title: `Gói sắp hết hạn sau ${daysLeft} ngày`, subtitle: 'Đừng để chuỗi học bị đứt đoạn nha.', tone: 'amber' })}
-      <p style="margin:0 0 18px;color:#475569">Chào ${safeName}, gói của bạn sẽ hết hạn vào <strong>${formattedDate}</strong>.</p>
+      ${this.heroCard({ title: `Gói của bạn sắp hết hạn sau ${daysLeft} ngày`, subtitle: `Ngày hết hạn dự kiến: ${formattedDate}.` })}
+      <p style="margin:0 0 16px;color:#3f3f46">Chào ${safeName}, bạn có thể gia hạn sớm để duy trì liền mạch quá trình ôn tập:</p>
       ${this.checklist([
-        'Giữ quyền truy cập đề và tài liệu theo gói.',
-        'Tiếp tục xem lịch sử làm bài, lời giải và phần phân tích.',
-        'Không bị ngắt nhịp ôn thi khi đang vào guồng.',
-      ], 'amber')}
-      ${this.callout('Gia hạn sớm không làm mất ngày còn lại. Học đều mới thắng lớn.', 'amber')}
-      ${this.button('Gia hạn ngay', this.frontendUrl('/vip'), 'amber')}`;
+        'Giữ nguyên quyền truy cập đề thi và tài liệu theo gói.',
+        'Tiếp tục xem lịch sử làm bài, lời giải và phân tích chi tiết.',
+        'Không bị gián đoạn lộ trình luyện thi hiện tại.',
+      ])}
+      ${this.callout('Thời hạn gia hạn mới sẽ được cộng nối tiếp, không làm mất số ngày còn lại.')}
+      ${this.button('Gia hạn ngay', this.frontendUrl('/vip'))}`;
 
     await this._send({
       to: email,
-      subject: `⏰ Gói MOLY sắp hết hạn - còn ${daysLeft} ngày`,
+      subject: `Gói Moly CSCA sắp hết hạn (còn ${daysLeft} ngày)`,
       account: 'critical',
       html: this._wrapper({
-        title: 'Gói sắp hết hạn',
-        emoji: '⏰',
-        tone: 'amber',
-        preheader: `Gói của bạn còn ${daysLeft} ngày.`,
+        title: 'Thông báo gia hạn gói',
+        category: 'Gói học',
+        preheader: `Gói của bạn còn ${daysLeft} ngày trước khi hết hạn.`,
         content,
       }),
     });
@@ -1068,29 +969,27 @@ class EmailService {
   async sendVipActivatedEmail({ email, name, packageName, durationDays, expiresAt }) {
     const formattedDate = this.formatDate(expiresAt);
     const content = `
-      ${this.heroCard({ emoji: '✨', title: 'Nâng cấp thành công', subtitle: `${name || 'Bạn'} đã mở khóa ${packageName}`, tone: 'violet' })}
+      ${this.heroCard({ title: 'Nâng cấp gói thành công', subtitle: `Xin chào ${name || 'bạn'}, bạn đã kích hoạt ${packageName}.` })}
       ${this.infoRows([
         { label: 'Gói', value: packageName },
         { label: 'Thời hạn', value: `${durationDays} ngày` },
         { label: 'Hết hạn', value: formattedDate },
       ])}
       ${this.checklist([
-        'Truy cập nội dung, đề, tài liệu theo phạm vi gói đã mua.',
-        'AI phân tích kết quả và gợi ý ôn tập khi đủ dữ liệu.',
-        'Xem lại lịch sử làm bài, lời giải và tiến độ học.',
-        'Dùng MOLY theo cách chill hơn nhưng vẫn rất có mục tiêu.',
-      ], 'violet')}
-      ${this.button('Vào khu học của mình', this.frontendUrl(), 'violet')}`;
+        'Truy cập đầy đủ đề thi và tài liệu theo phạm vi gói.',
+        'Phân tích kết quả và gợi ý ôn tập từ AI.',
+        'Xem lại toàn bộ lịch sử làm bài, lời giải và thống kê tiến độ.',
+      ])}
+      ${this.button('Bắt đầu học', this.frontendUrl())}`;
 
     await this._send({
       to: email,
-      subject: `✨ ${packageName} đã kích hoạt, học thôi ${name || ''}!`,
+      subject: `Đã kích hoạt ${packageName} - Moly CSCA`,
       account: 'critical',
       html: this._wrapper({
         title: 'Gói đã kích hoạt',
-        emoji: '✨',
-        tone: 'violet',
-        preheader: `Gói ${packageName} đã được kích hoạt.`,
+        category: 'Gói học',
+        preheader: `Gói ${packageName} đã được kích hoạt trên tài khoản của bạn.`,
         content,
       }),
     });
@@ -1100,25 +999,24 @@ class EmailService {
     const safeName = this.escapeHtml(name || 'bạn');
     const formattedDate = this.formatDate(expiredAt);
     const content = `
-      ${this.heroCard({ emoji: '📅', title: 'Gói đã hết hạn', subtitle: `Hết hạn từ ${formattedDate}`, tone: 'slate' })}
-      <p style="margin:0 0 18px;color:#475569">Chào ${safeName}, quyền lợi gói trả phí của bạn đã tạm dừng. Nhưng dữ liệu học vẫn còn nguyên, không mất gì cả.</p>
+      ${this.heroCard({ title: 'Gói dịch vụ đã hết hạn', subtitle: `Thời điểm hết hạn: ${formattedDate}.` })}
+      <p style="margin:0 0 16px;color:#3f3f46">Chào ${safeName}, quyền lợi gói trả phí của bạn đã tạm dừng. Toàn bộ dữ liệu học tập của bạn vẫn được bảo toàn:</p>
       ${this.checklist([
-        'Tài khoản và hồ sơ học tập vẫn được giữ.',
-        'Lịch sử làm bài, điểm số và thống kê vẫn nằm trong profile.',
-        'Bạn vẫn có thể dùng các phần miễn phí trên web.',
-      ], 'slate')}
-      ${this.callout('Khi cần quay lại nhịp ôn nghiêm túc, bạn có thể gia hạn bất kỳ lúc nào.', 'cyan')}
-      ${this.button('Xem gói hiện có', this.frontendUrl('/vip'), 'slate')}`;
+        'Tài khoản và hồ sơ học tập vẫn được lưu giữ nguyên vẹn.',
+        'Lịch sử làm bài, điểm số và thống kê vẫn có thể xem lại.',
+        'Bạn vẫn tiếp tục sử dụng được các nội dung miễn phí trên hệ thống.',
+      ])}
+      ${this.callout('Bạn có thể gia hạn bất cứ lúc nào khi cần mở lại toàn bộ quyền lợi ôn thi.')}
+      ${this.button('Xem các gói hiện có', this.frontendUrl('/vip'))}`;
 
     await this._send({
       to: email,
-      subject: '📅 Gói MOLY đã hết hạn',
+      subject: 'Thông báo gói Moly CSCA đã hết hạn',
       account: 'critical',
       html: this._wrapper({
-        title: 'Gói đã hết hạn',
-        emoji: '📅',
-        tone: 'slate',
-        preheader: 'Gói trả phí đã hết hạn, dữ liệu học vẫn được giữ.',
+        title: 'Gói dịch vụ đã hết hạn',
+        category: 'Gói học',
+        preheader: 'Gói trả phí đã hết hạn, dữ liệu học tập vẫn được giữ nguyên.',
         content,
       }),
     });
@@ -1132,29 +1030,26 @@ class EmailService {
       password_change: 'Mật khẩu vừa được thay đổi',
       suspicious: 'Hoạt động đáng ngờ',
     }[event] || 'Thông báo bảo mật';
-    const tone = event === 'suspicious' ? 'rose' : event === 'password_change' ? 'amber' : 'cyan';
 
     const content = `
-      ${this.heroCard({ emoji: event === 'suspicious' ? '🚨' : '🔐', title: eventLabel, subtitle: 'Bảo mật tài khoản là ưu tiên số 1.', tone })}
-      <p style="margin:0 0 18px;color:#475569">Chào ${safeName}, MOLY ghi nhận hoạt động sau trên tài khoản của bạn:</p>
+      ${this.heroCard({ title: eventLabel, subtitle: `Xin chào ${safeName}, hệ thống ghi nhận hoạt động mới trên tài khoản của bạn.` })}
       ${this.infoRows([
         { label: 'Thời gian', value: time || 'Không xác định' },
-        { label: 'IP', value: ip || 'Không xác định' },
+        { label: 'Địa chỉ IP', value: ip || 'Không xác định' },
         { label: 'Vị trí', value: location || 'Không xác định' },
         { label: 'Thiết bị', value: device || 'Không xác định' },
       ])}
       ${this.callout(event === 'login'
-        ? 'Nếu đúng là bạn thì yên tâm bỏ qua. Nếu không phải bạn, đổi mật khẩu ngay nha.'
-        : '<strong>Nếu không phải bạn thực hiện, hãy đổi mật khẩu ngay</strong> và kiểm tra thiết bị đăng nhập.', event === 'suspicious' ? 'rose' : 'amber')}
-      ${this.button('Kiểm tra tài khoản', this.frontendUrl('/profile'), tone)}`;
+        ? 'Nếu đây là thao tác của bạn, bạn có thể bỏ qua email này. Nếu không phải bạn, vui lòng đổi mật khẩu ngay.'
+        : '<strong>Nếu không phải bạn thực hiện</strong>, hãy đổi mật khẩu ngay và kiểm tra lại các thiết bị đăng nhập.')}
+      ${this.button('Kiểm tra tài khoản', this.frontendUrl('/profile'))}`;
 
     await this._send({
       to: email,
-      subject: `🔐 [MOLY] ${eventLabel}`,
+      subject: `[Moly CSCA] ${eventLabel}`,
       html: this._wrapper({
         title: 'Thông báo bảo mật',
-        emoji: '🔐',
-        tone,
+        category: 'Bảo mật',
         preheader: eventLabel,
         content,
       }),
@@ -1162,28 +1057,27 @@ class EmailService {
   }
 
   async sendQaReplyEmail({ email, name, ticketId, preview, advisorName, ticketUrl: customTicketUrl }) {
-    const safeAdvisor = this.escapeHtml(advisorName || 'cố vấn MOLY');
+    const safeAdvisor = this.escapeHtml(advisorName || 'cố vấn Moly CSCA');
     const ticketUrl = customTicketUrl || this.frontendUrl(`/hoi-dap/${ticketId}`);
     const previewText = preview
       ? this.escapeHtml(`${preview.substring(0, 150)}${preview.length > 150 ? '...' : ''}`)
       : 'Cố vấn đã gửi phản hồi mới cho bạn.';
 
     const content = `
-      ${this.heroCard({ emoji: '💬', title: 'Cố vấn phản hồi rồi', subtitle: `${name || 'Bạn'}, câu hỏi của bạn có update mới.`, tone: 'cyan' })}
-      <p style="margin:0 0 18px;color:#475569"><strong>${safeAdvisor}</strong> vừa phản hồi trong mục Hỏi Đáp 1-1.</p>
-      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:18px;margin:0 0 24px;color:#334155;font-size:14px;line-height:1.7;font-style:italic">
-        "${previewText}"
+      ${this.heroCard({ title: 'Phản hồi mới từ cố vấn', subtitle: `Xin chào ${name || 'bạn'}, câu hỏi của bạn trong mục Hỏi Đáp 1-1 đã có cập nhật.` })}
+      <p style="margin:0 0 16px;color:#3f3f46"><strong>${safeAdvisor}</strong> vừa gửi phản hồi:</p>
+      <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:16px;margin:0 0 20px;color:#3f3f46;font-size:14px;line-height:1.65">
+        “${previewText}”
       </div>
-      ${this.callout('Nếu vẫn chưa rõ, cứ hỏi tiếp trong ticket. Cố vấn sẽ bám mạch để hỗ trợ bạn tốt hơn.', 'cyan')}
-      ${this.button('Mở câu trả lời', ticketUrl, 'cyan')}`;
+      ${this.callout('Bạn có thể mở chi tiết câu trả lời hoặc đặt thêm câu hỏi tiếp theo ngay trong ticket.')}
+      ${this.button('Xem câu trả lời', ticketUrl)}`;
 
     await this._send({
       to: email,
-      subject: '💬 Cố vấn MOLY đã phản hồi câu hỏi của bạn',
+      subject: 'Phản hồi mới từ cố vấn - Moly CSCA',
       html: this._wrapper({
-        title: 'Cố vấn đã phản hồi',
-        emoji: '💬',
-        tone: 'cyan',
+        title: 'Phản hồi mới từ cố vấn',
+        category: 'Hỗ trợ',
         preheader: 'Câu hỏi Hỏi Đáp 1-1 của bạn có phản hồi mới.',
         content,
       }),

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 
 export const metadata: Metadata = {
-  title: 'Học Bổng Du Học Trung Quốc 2026 - Điều Kiện, Quy Trình & Hướng Dẫn | MOLI.STUDIO',
+  title: 'Học Bổng Du Học Trung Quốc 2026 - Điều Kiện, Quy Trình & Hướng Dẫn | Moly CSCA',
   description: 'Tổng hợp thông tin học bổng du học Trung Quốc 2026: học bổng CSC, điều kiện, quy trình đăng ký, kinh nghiệm nhận học bổng cao. Hướng dẫn chi tiết từ A đến Z.',
   keywords: ['học bổng du học Trung Quốc', 'học bổng CSC', 'học bổng Trung Quốc 2026', 'du học Trung Quốc', 'học bổng Chính phủ Trung Quốc', 'học bổng đại học Trung Quốc', 'du học Trung Quốc bằng tiếng Anh'],
   openGraph: {
@@ -311,7 +311,7 @@ export default function HocBongDuHocTrungQuoc() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid sm:grid-cols-3 gap-8 text-center sm:text-left">
             <div>
-              <div className="text-xl font-black text-white mb-2">MOLI.STUDIO</div>
+              <div className="text-xl font-black text-white mb-2">Moly CSCA</div>
               <p className="text-gray-400 text-sm">Nền tảng luyện thi CSCA hàng đầu Việt Nam, giúp sinh viên chinh phục học bổng du học Trung Quốc.</p>
             </div>
             <div>
@@ -331,7 +331,7 @@ export default function HocBongDuHocTrungQuoc() {
             </div>
           </div>
           <div className="mt-8 pt-8 border-t border-gray-800 text-center text-sm text-gray-500">
-            © {new Date().getFullYear()} MOLI.STUDIO. Tất cả quyền được bảo lưu.
+            © {new Date().getFullYear()} Moly CSCA. Tất cả quyền được bảo lưu.
           </div>
         </div>
       </footer>

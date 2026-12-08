@@ -3,10 +3,10 @@ import FAQContent from './FAQContent';
 import { FAQ_DATA } from './faqData';
 
 export const metadata: Metadata = {
-  title: 'Câu Hỏi Thường Gặp | MOLI.STUDIO',
-  description: 'Giải đáp các câu hỏi thường gặp về MOLI.STUDIO: đăng ký tài khoản, khóa học, thanh toán, tài liệu và hỗ trợ kỹ thuật.',
+  title: 'Câu Hỏi Thường Gặp | Moly CSCA',
+  description: 'Giải đáp các câu hỏi thường gặp về Moly CSCA: đăng ký tài khoản, khóa học, thanh toán, tài liệu và hỗ trợ kỹ thuật.',
   openGraph: {
-    title: 'Câu Hỏi Thường Gặp | MOLI.STUDIO',
+    title: 'Câu Hỏi Thường Gặp | Moly CSCA',
     description: 'Giải đáp nhanh các thắc mắc về luyện thi HSK/HSKK, CSCA, đăng ký tài khoản và thanh toán.',
     type: 'article',
   },

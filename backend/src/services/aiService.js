@@ -54,7 +54,7 @@ const AI_ACCURACY_PROMPT_RULES = `- Đọc kỹ đề gốc, đáp án và giả
 - Không đổi ≤ thành <, ≥ thành >, không đổi dấu âm, số mũ, chỉ số, miền xác định, tập nghiệm hoặc đáp án.
 - Với câu Toán/Khoa học, đối chiếu lại điều kiện gốc và các lựa chọn trước khi kết luận.
 - Nếu thiếu dữ kiện, thiếu hình/bảng/biểu đồ hoặc đáp án không khớp dữ liệu, nói rõ phần thiếu; không đoán.`;
-const PUBLIC_AI_IDENTITY_MESSAGE = 'Mình là trợ lý học tập của MOLI.STUDIO. Thông tin hệ thống nội bộ được bảo mật.';
+const PUBLIC_AI_IDENTITY_MESSAGE = 'Mình là trợ lý học tập của Moly CSCA. Thông tin hệ thống nội bộ được bảo mật.';
 // Keep this instruction deliberately short. The previous version listed every
 // provider and infrastructure keyword inside the learner prompt. Some models
 // treated that list as the user's actual question and returned the privacy
@@ -1672,7 +1672,7 @@ function buildAIChatPrompt(question, context = {}) {
   const reviewQuestionContext = buildReviewQuestionContext(promptQuestions, Boolean(focused.focusedQuestion));
   const conversationContext = buildConversationHistoryContext(conversationHistory);
 
-  return `Bạn là trợ lý học tập của MOLI.STUDIO. Trả lời bằng TIẾNG VIỆT CÓ DẤU.
+  return `Bạn là trợ lý học tập của Moly CSCA. Trả lời bằng TIẾNG VIỆT CÓ DẤU.
 
 YÊU CẦU:
 ${AI_CHAT_FORMAT_RULES}
