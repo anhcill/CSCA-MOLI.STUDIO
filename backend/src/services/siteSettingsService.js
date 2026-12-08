@@ -1,7 +1,7 @@
 const db = require("../config/database");
 const { MODELS } = require("../config/aiModelPolicy");
 
-const AI_MODEL_POLICY_VERSION = "2";
+const AI_MODEL_POLICY_VERSION = "3";
 
 const DEFAULT_SETTINGS = {
   exam_date: "2026-06-10T08:00:00",
@@ -11,8 +11,8 @@ const DEFAULT_SETTINGS = {
   public_ai_9router_model: process.env.PUBLIC_AI_9ROUTER_MODEL || MODELS.PREMIUM,
   public_ai_free_9router_model: process.env.PUBLIC_AI_FREE_9ROUTER_MODEL || MODELS.FREE,
   public_ai_fallback_provider: "deepseek",
-  admin_question_review_model: MODELS.PREMIUM,
-  admin_question_review_fallback_model: MODELS.FREE,
+  admin_question_review_model: process.env.ADMIN_EXAM_AI_REVIEW_MODEL || MODELS.ADMIN_REVIEW,
+  admin_question_review_fallback_model: MODELS.ADMIN_REVIEW_FALLBACK,
   welcome_settings: JSON.stringify({
     enabled: true,
     version: 2,

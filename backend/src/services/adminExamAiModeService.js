@@ -1,6 +1,6 @@
-const FAST_MODEL = process.env.ADMIN_EXAM_AI_FAST_MODEL || 'ag/gemini-4-argon-low';
-const FLASH_MODEL = 'ag/gemini-3.8-flash-low';
-const DEEP_REVIEW_MODEL = process.env.ADMIN_EXAM_AI_DEEP_REVIEW_MODEL || 'ag/gemini-4-argon-low';
+const FAST_MODEL = process.env.ADMIN_EXAM_AI_FAST_MODEL || 'ag/gemini-4-hydrogen-medium';
+const FLASH_MODEL = 'ag/gemini-4-carbon-low';
+const DEEP_REVIEW_MODEL = process.env.ADMIN_EXAM_AI_DEEP_REVIEW_MODEL || 'ag/gemini-4-hydrogen-high';
 const DEEP_TIMEOUT_MS = Number.parseInt(process.env.ADMIN_EXAM_AI_DEEP_TIMEOUT_MS || '300000', 10);
 const FAST_MODEL_OPTIONS = [...new Set([FAST_MODEL, FLASH_MODEL, DEEP_REVIEW_MODEL])];
 

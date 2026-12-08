@@ -22,14 +22,14 @@ describe('admin AI model probe', () => {
     axios.post.mockResolvedValue({ data: { choices: [{ message: { content: 'OK' } }] } });
     const result = await testAIModel({
       provider: '9router',
-      model: 'ag/gemini-4-argon-low',
+      model: 'ag/gemini-4-hydrogen-medium',
       userId: 1,
     });
 
     expect(result.preview).toBe('OK');
     expect(axios.post).toHaveBeenCalledTimes(1);
     expect(axios.post.mock.calls[0][1]).toMatchObject({
-      model: 'ag/gemini-4-argon-low',
+      model: 'ag/gemini-4-hydrogen-medium',
       max_tokens: 64,
       temperature: 0,
     });
@@ -37,7 +37,7 @@ describe('admin AI model probe', () => {
   });
 
   test('rejects a model that belongs to another provider before making a request', async () => {
-    await expect(testAIModel({ provider: 'deepseek', model: 'ag/gemini-4-argon-low' }))
+    await expect(testAIModel({ provider: 'deepseek', model: 'ag/gemini-4-hydrogen-medium' }))
       .rejects.toMatchObject({ providerCode: 'AI_MODEL_NOT_ALLOWED', statusCode: 400 });
     expect(axios.post).not.toHaveBeenCalled();
   });

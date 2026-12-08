@@ -16,11 +16,11 @@ const currentSettings = {
   public_ai_provider: '9router',
   premium_ai_provider: '9router',
   premium_ai_deepseek_model: 'deepseek-v4-pro',
-  public_ai_9router_model: 'ag/gemini-4-argon-low',
-  public_ai_free_9router_model: 'ag/gemini-3.8-flash-low',
+  public_ai_9router_model: 'ag/gemini-4-hydrogen-medium',
+  public_ai_free_9router_model: 'ag/gemini-4-hydrogen-medium',
   public_ai_fallback_provider: 'deepseek',
-  admin_question_review_model: 'ag/gemini-4-argon-low',
-  admin_question_review_fallback_model: 'ag/gemini-3.8-flash-low',
+  admin_question_review_model: 'ag/gemini-4-hydrogen-high',
+  admin_question_review_fallback_model: 'ag/gemini-4-carbon-medium',
   welcome_settings: '{}',
 };
 
@@ -47,7 +47,7 @@ describe('settings controller AI safety', () => {
   test('rejects a cross-provider model test', async () => {
     const res = responseMock();
     await controller.testAIModel(
-      { user: { id: 7 }, body: { provider: 'deepseek', model: 'ag/gemini-4-argon-low' } },
+      { user: { id: 7 }, body: { provider: 'deepseek', model: 'ag/gemini-4-hydrogen-medium' } },
       res,
     );
     expect(res.statusCode).toBe(400);

@@ -9,9 +9,11 @@ const {
 describe('AI model policy', () => {
   test('keeps the required tier and MoliPet defaults', () => {
     expect(MODELS).toEqual({
-      PREMIUM: 'ag/gemini-4-argon-low',
-      FREE: 'ag/gemini-3.8-flash-low',
+      PREMIUM: 'ag/gemini-4-hydrogen-medium',
+      FREE: 'ag/gemini-4-hydrogen-medium',
       MOLI_PET: 'ag/gemini-3-flash',
+      ADMIN_REVIEW: 'ag/gemini-4-hydrogen-high',
+      ADMIN_REVIEW_FALLBACK: 'ag/gemini-4-carbon-medium',
     });
     expect(getDefaultModel(PROVIDERS.NINE_ROUTER, 'premium')).toBe(MODELS.PREMIUM);
     expect(getDefaultModel(PROVIDERS.NINE_ROUTER, 'free')).toBe(MODELS.FREE);
