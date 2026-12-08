@@ -71,77 +71,137 @@ export function getQuestionDisplayText(question: QuestionResult, preferredText?:
   return [selected.primary, selected.secondary].filter(Boolean).join('\n').trim();
 }
 
-function formatTrilingualBlock(label: string, values: { vi?: string | null; zh?: string | null; en?: string | null }) {
+const MAX_REVIEW_FIELD_LENGTH = 1200;
+const MAX_REVIEW_OPTION_LENGTH = 300;
+const MAX_REVIEW_PROMPT_LENGTH = 4500;
+
+function trimReviewText(value?: string | null, maxLength = MAX_REVIEW_FIELD_LENGTH) {
+  const clean = String(value || '').replace(/\s+\n/g, '\n').trim();
+  if (!clean) return '';
+  return clean.length > maxLength ? `${clean.slice(0, maxLength - 1).trimEnd()}…` : clean;
+}
+
+function uniqueTrilingualEntries(
+  values: { vi?: string | null; zh?: string | null; en?: string | null },
+  maxLength = MAX_REVIEW_FIELD_LENGTH,
+) {
+  const seen = new Set<string>();
+  const entries: Array<{ lang: 'ZH' | 'VI' | 'EN'; text: string }> = [];
+  for (const [lang, raw] of [
+    ['ZH', values.zh],
+    ['VI', values.vi],
+    ['EN', values.en],
+  ] as const) {
+    const text = trimReviewText(raw, maxLength);
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    entries.push({ lang, text });
+  }
+  return entries;
+}
+
+function formatTrilingualBlock(
+  label: string,
+  values: { vi?: string | null; zh?: string | null; en?: string | null },
+  maxLength = MAX_REVIEW_FIELD_LENGTH,
+) {
+  const entries = uniqueTrilingualEntries(values, maxLength);
+  if (!entries.length) return '';
+  if (entries.length === 1) return `${label}: ${entries[0].text}`;
+  return entries.map((entry) => `${label} (${entry.lang}): ${entry.text}`).join('\n');
+}
+
+function buildQuestionLanguageContext(
+  question: QuestionResult,
+  preferredText?: string,
+  languageMode?: string | null,
+) {
+  const optionLines = (question.options || [])
+    .map((option) => {
+      const entries = uniqueTrilingualEntries(
+        { zh: option.text_cn, vi: option.text, en: option.text_en },
+        MAX_REVIEW_OPTION_LENGTH,
+      );
+      if (!entries.length) return '';
+      if (entries.length === 1) return `${option.key}. ${entries[0].text}`;
+      return `${option.key}. ${entries.map((entry) => `${entry.lang}: ${entry.text}`).join(' | ')}`;
+    })
+    .filter(Boolean);
+
+  const questionBlock =
+    formatTrilingualBlock('Nội dung câu hỏi', {
+      zh: question.question_text_cn,
+      vi: question.question_text,
+      en: question.question_text_en,
+    }) ||
+    (() => {
+      const fallback = trimReviewText(getQuestionDisplayText(question, preferredText, languageMode));
+      return fallback ? `Nội dung câu hỏi: ${fallback}` : '';
+    })();
+
+  const selectedBlock = formatTrilingualBlock(
+    'Đáp án học sinh chọn',
+    {
+      vi: formatReviewAnswer(question.selected_answer_key, question.selected_answer_text, 'Bỏ qua'),
+      zh: question.selected_answer_key && question.selected_answer_text_cn
+        ? formatReviewAnswer(question.selected_answer_key, question.selected_answer_text_cn, '')
+        : '',
+      en: question.selected_answer_key && question.selected_answer_text_en
+        ? formatReviewAnswer(question.selected_answer_key, question.selected_answer_text_en, '')
+        : '',
+    },
+    MAX_REVIEW_OPTION_LENGTH,
+  );
+
+  const correctBlock = formatTrilingualBlock(
+    'Đáp án đúng',
+    {
+      vi: formatReviewAnswer(question.correct_answer_key, question.correct_answer_text, 'Chưa có đáp án đúng'),
+      zh: question.correct_answer_key && question.correct_answer_text_cn
+        ? formatReviewAnswer(question.correct_answer_key, question.correct_answer_text_cn, '')
+        : '',
+      en: question.correct_answer_key && question.correct_answer_text_en
+        ? formatReviewAnswer(question.correct_answer_key, question.correct_answer_text_en, '')
+        : '',
+    },
+    MAX_REVIEW_OPTION_LENGTH,
+  );
+
   return [
-    values.zh ? `${label} (ZH): ${values.zh}` : '',
-    values.vi ? `${label} (VI): ${values.vi}` : '',
-    values.en ? `${label} (EN): ${values.en}` : '',
+    questionBlock,
+    optionLines.length ? `Các lựa chọn:\n${optionLines.join('\n')}` : '',
+    selectedBlock,
+    correctBlock,
   ].filter(Boolean).join('\n');
 }
 
-function buildQuestionLanguageContext(question: QuestionResult) {
-  const optionLines = (question.options || []).map((option) => [
-    `${option.key}.`,
-    option.text_cn ? `ZH: ${option.text_cn}` : '',
-    option.text ? `VI: ${option.text}` : '',
-    option.text_en ? `EN: ${option.text_en}` : '',
-  ].filter(Boolean).join(' '));
-
-  return [
-    formatTrilingualBlock('Nội dung câu hỏi', {
-      vi: question.question_text,
-      zh: question.question_text_cn,
-      en: question.question_text_en,
-    }),
-    optionLines.length ? `Các lựa chọn:\n${optionLines.join('\n')}` : '',
-    formatTrilingualBlock('Đáp án học sinh chọn', {
-      vi: formatReviewAnswer(question.selected_answer_key, question.selected_answer_text, 'Bỏ qua'),
-      zh: question.selected_answer_text_cn,
-      en: question.selected_answer_text_en,
-    }),
-    formatTrilingualBlock('Đáp án đúng', {
-      vi: formatReviewAnswer(question.correct_answer_key, question.correct_answer_text, 'Chưa có đáp án đúng'),
-      zh: question.correct_answer_text_cn,
-      en: question.correct_answer_text_en,
-    }),
-    formatTrilingualBlock('Giải thích có sẵn', {
-      vi: question.explanation,
-      zh: question.explanation_cn,
-      en: question.explanation_en,
-    }),
-  ].filter(Boolean).join('\n');
+function finalizeReviewPrompt(parts: Array<string | null | undefined>) {
+  return trimReviewText(parts.filter(Boolean).join('\n'), MAX_REVIEW_PROMPT_LENGTH);
 }
 
 export function buildQuestionExplanationPrompt(question: QuestionResult, preferredText?: string, languageMode?: string | null) {
   const questionNo = question.sub_question_number || question.question_number;
-  const questionText = getQuestionDisplayText(question, preferredText, languageMode);
   const selectedAnswer = formatReviewAnswer(question.selected_answer_key, question.selected_answer_text, 'Bỏ qua');
-  const correctAnswer = formatReviewAnswer(question.correct_answer_key, question.correct_answer_text, 'Chưa có đáp án đúng');
-  const base = [
-    `Câu ${questionNo}`,
-    questionText ? `Nội dung câu hỏi: ${questionText}` : '',
-    buildQuestionLanguageContext(question),
-    `Đáp án đúng: ${correctAnswer}`,
-    REVIEW_AI_ACCURACY_RULE,
-    REVIEW_AI_FORMAT_RULE,
-    'Dữ liệu có thể có 3 ngôn ngữ: ZH/VI/EN. Khi giải thích, đọc đủ cả 3 field nếu có; không bỏ qua tiếng Anh.',
-  ].filter(Boolean).join('\n');
-
+  const context = buildQuestionLanguageContext(question, preferredText, languageMode);
   const status = getQuestionReviewStatus(question);
-  if (status === 'correct') {
-    return `${base}\nHọc sinh đã chọn đúng: ${selectedAnswer}.\nHãy giải thích vì sao đáp án này đúng, chỉ ra kiến thức cần nhớ, dấu hiệu nhận biết và bẫy dễ nhầm. Trả lời bằng tiếng Việt có dấu, ngắn gọn nhưng đủ ý.`;
-  }
-  if (status === 'unanswered') {
-    return `${base}\nHọc sinh đã bỏ qua câu này.\nHãy hướng dẫn cách suy luận từ đầu, vì sao đáp án đúng là phù hợp, mẹo nhận biết lần sau và kiến thức cần ôn lại. Trả lời bằng tiếng Việt có dấu, dễ hiểu.`;
-  }
-  return `${base}\nHọc sinh đã chọn sai: ${selectedAnswer}.\nHãy giải thích vì sao lựa chọn này sai, vì sao đáp án đúng là phù hợp, kiến thức liên quan và mẹo ghi nhớ. Trả lời bằng tiếng Việt có dấu, dễ hiểu.`;
+
+  const taskInstruction =
+    status === 'correct'
+      ? `Học sinh đã chọn đúng (${selectedAnswer}). Hãy giải thích vì sao đáp án này đúng, kiến thức cần nhớ, dấu hiệu nhận biết và bẫy dễ nhầm. Trả lời bằng tiếng Việt có dấu, ngắn gọn, đủ ý.`
+      : status === 'unanswered'
+        ? 'Học sinh đã bỏ qua câu này. Hãy hướng dẫn cách suy luận từ đầu, vì sao đáp án đúng là phù hợp, mẹo nhận biết lần sau và kiến thức cần ôn lại. Trả lời bằng tiếng Việt có dấu, ngắn gọn, dễ hiểu.'
+        : `Học sinh đã chọn sai (${selectedAnswer}). Hãy giải thích vì sao lựa chọn này sai, vì sao đáp án đúng là phù hợp, kiến thức liên quan và mẹo ghi nhớ. Trả lời bằng tiếng Việt có dấu, ngắn gọn, dễ hiểu.`;
+
+  return finalizeReviewPrompt([
+    `Câu ${questionNo}`,
+    context,
+    taskInstruction,
+  ]);
 }
 
 export function buildQuestionTheoryPrompt(question: QuestionResult, preferredText?: string, languageMode?: string | null) {
   const questionNo = question.sub_question_number || question.question_number;
-  const questionText = getQuestionDisplayText(question, preferredText, languageMode);
   const selectedAnswer = formatReviewAnswer(question.selected_answer_key, question.selected_answer_text, 'Bỏ qua');
-  const correctAnswer = formatReviewAnswer(question.correct_answer_key, question.correct_answer_text, 'Chưa có đáp án đúng');
   const status = getQuestionReviewStatus(question);
   const learnerState = status === 'correct'
     ? `Học sinh đã chọn đúng: ${selectedAnswer}`
@@ -149,16 +209,10 @@ export function buildQuestionTheoryPrompt(question: QuestionResult, preferredTex
       ? 'Học sinh đã bỏ qua câu này'
       : `Học sinh đã chọn sai: ${selectedAnswer}`;
 
-  return [
+  return finalizeReviewPrompt([
     `Câu ${questionNo}`,
-    questionText ? `Nội dung câu hỏi: ${questionText}` : '',
-    buildQuestionLanguageContext(question),
+    buildQuestionLanguageContext(question, preferredText, languageMode),
     learnerState,
-    `Đáp án đúng: ${correctAnswer}`,
-    REVIEW_AI_ACCURACY_RULE,
-    REVIEW_AI_FORMAT_RULE,
-    'Dữ liệu có thể có 3 ngôn ngữ: ZH/VI/EN. Khi giảng lại, đọc đủ cả 3 field nếu có; không bỏ qua tiếng Anh.',
-    'Hãy giảng lại lý thuyết liên quan trực tiếp tới câu này.',
-    'Trả lời bằng tiếng Việt có dấu, gồm: kiến thức trọng tâm, cách nhận biết, ví dụ ngắn, lỗi dễ nhầm, mẹo nhớ.',
-  ].filter(Boolean).join('\n');
+    'Hãy giảng lại lý thuyết liên quan trực tiếp tới câu này bằng tiếng Việt có dấu: kiến thức trọng tâm, cách nhận biết, ví dụ ngắn, lỗi dễ nhầm và mẹo nhớ.',
+  ]);
 }
