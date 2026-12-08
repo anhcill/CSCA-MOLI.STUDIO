@@ -780,12 +780,7 @@ const ExamAttempt = {
         ) AS score_percentage,
         COALESCE(ea.total_pending_grading, 0) AS total_pending_grading,
         s.name as subject_name,
-        s.code as subject_code,
-        (
-          SELECT COUNT(*)::INTEGER
-          FROM questions q WHERE q.exam_id = e.id AND q.deleted_at IS NULL
-            AND q.question_type <> ALL(ARRAY['reading_passage','fill_blank_pool']::varchar[])
-        ) as question_count
+        s.code as subject_code
       FROM exam_attempts ea
       INNER JOIN exams e ON ea.exam_id = e.id
       INNER JOIN subjects s ON e.subject_id = s.id
@@ -810,15 +805,40 @@ const ExamAttempt = {
     query += ` ORDER BY ea.submit_time DESC LIMIT $${params.length}`;
 
     const result = await pool.query(query, params);
-    return result.rows.map((row) => row.review_locked
-      ? {
-          ...row,
-          total_correct: null,
-          total_incorrect: null,
-          total_unanswered: null,
-          total_pending_grading: null,
-        }
-      : row);
+    if (result.rows.length === 0) return [];
+
+    const examIds = Array.from(new Set(result.rows.map((r) => r.exam_id).filter(Boolean)));
+    const countMap = {};
+    if (examIds.length > 0) {
+      const countRes = await pool.query(
+        `SELECT exam_id, COUNT(*)::INTEGER AS question_count
+         FROM questions
+         WHERE exam_id = ANY($1::int[])
+           AND deleted_at IS NULL
+           AND question_type <> ALL(ARRAY['reading_passage','fill_blank_pool']::varchar[])
+         GROUP BY exam_id`,
+        [examIds],
+      );
+      for (const c of countRes.rows) {
+        countMap[c.exam_id] = c.question_count;
+      }
+    }
+
+    return result.rows.map((row) => {
+      const enriched = {
+        ...row,
+        question_count: countMap[row.exam_id] ?? row.total_questions ?? 0,
+      };
+      return enriched.review_locked
+        ? {
+            ...enriched,
+            total_correct: null,
+            total_incorrect: null,
+            total_unanswered: null,
+            total_pending_grading: null,
+          }
+        : enriched;
+    });
   },
 
   // Lấy thống kê theo topic
@@ -919,10 +939,11 @@ const ExamAttempt = {
       };
     }
 
-    // Get all questions with answers
+    // Get all questions for this attempt without per-row correlated SubPlans
     const questionsQuery = `
       SELECT 
         q.id,
+        q.question_number AS raw_question_number,
         COALESCE(q.deleted_question_number, q.question_number) AS question_number,
         q.question_text,
         q.question_text_cn,
@@ -935,13 +956,6 @@ const ExamAttempt = {
         q.explanation_cn,
         q.explanation_en,
         q.explanation_image_url,
-        (
-          SELECT qt.name
-          FROM question_topic_mapping qtm
-          INNER JOIN question_topics qt ON qt.id = qtm.topic_id
-          WHERE qtm.question_id = q.id
-          LIMIT 1
-        ) as topic_name,
         ua.selected_answer_key as user_answer,
         ua.is_correct,
         ua.essay_answer,
@@ -949,14 +963,7 @@ const ExamAttempt = {
         ua.max_score,
         ua.grading_status,
         ua.grading_feedback,
-        ua.grading_result,
-        COALESCE(
-          (SELECT ak.answer_key FROM exam_pdf_answer_keys ak
-           WHERE ak.exam_id = q.exam_id
-             AND ak.language_mode = $3
-             AND ak.question_number = q.question_number),
-          (SELECT answer_key FROM answers WHERE question_id = q.id AND is_correct = true LIMIT 1)
-        ) as correct_answer
+        ua.grading_result
       FROM questions q
       LEFT JOIN user_answers ua ON q.id = ua.question_id AND ua.attempt_id = $1
       WHERE q.exam_id = $2
@@ -968,26 +975,53 @@ const ExamAttempt = {
     const questionsResult = await pool.query(questionsQuery, [
       attemptId,
       attempt.exam_id,
-      attempt.paper_language_mode,
     ]);
 
-    // FIX N+1: Fetch ALL answers for all questions in a single query
-    const allAnswersResult = await pool.query(
-      `SELECT a.id, a.question_id, a.answer_key, a.answer_text, a.answer_text_cn, a.answer_text_en, a.is_correct
-       FROM answers a
-       INNER JOIN questions q ON a.question_id = q.id
-       WHERE q.exam_id = $1
-       ORDER BY a.question_id, a.answer_key`,
-      [attempt.exam_id]
-    );
-
-    // Group answers by question_id in memory
+    const questionIds = questionsResult.rows.map((q) => q.id);
     const answersByQuestion = {};
-    for (const a of allAnswersResult.rows) {
-      if (!answersByQuestion[a.question_id]) {
-        answersByQuestion[a.question_id] = [];
+    const topicByQuestion = {};
+    const pdfKeyByNumber = {};
+
+    if (questionIds.length > 0) {
+      const [allAnswersResult, topicsResult, pdfKeysResult] = await Promise.all([
+        // Index Scan via idx_answers_question_id instead of full Seq Scan on answers
+        pool.query(
+          `SELECT a.id, a.question_id, a.answer_key, a.answer_text, a.answer_text_cn, a.answer_text_en, a.is_correct
+           FROM answers a
+           WHERE a.question_id = ANY($1::int[])
+           ORDER BY a.question_id, a.answer_key`,
+          [questionIds],
+        ),
+        pool.query(
+          `SELECT DISTINCT ON (qtm.question_id) qtm.question_id, qt.name
+           FROM question_topic_mapping qtm
+           INNER JOIN question_topics qt ON qt.id = qtm.topic_id
+           WHERE qtm.question_id = ANY($1::int[])
+           ORDER BY qtm.question_id, qt.id`,
+          [questionIds],
+        ),
+        attempt.paper_language_mode
+          ? pool.query(
+              `SELECT question_number, answer_key
+               FROM exam_pdf_answer_keys
+               WHERE exam_id = $1 AND language_mode = $2`,
+              [attempt.exam_id, attempt.paper_language_mode],
+            )
+          : Promise.resolve({ rows: [] }),
+      ]);
+
+      for (const a of allAnswersResult.rows) {
+        if (!answersByQuestion[a.question_id]) {
+          answersByQuestion[a.question_id] = [];
+        }
+        answersByQuestion[a.question_id].push(a);
       }
-      answersByQuestion[a.question_id].push(a);
+      for (const t of topicsResult.rows) {
+        topicByQuestion[t.question_id] = t.name;
+      }
+      for (const k of pdfKeysResult.rows) {
+        pdfKeyByNumber[k.question_number] = k.answer_key;
+      }
     }
 
     // Build formatted answers array
@@ -995,6 +1029,11 @@ const ExamAttempt = {
 
     for (const question of questionsResult.rows) {
       const questionAnswers = answersByQuestion[question.id] || [];
+      question.topic_name = topicByQuestion[question.id] || null;
+      question.correct_answer =
+        pdfKeyByNumber[question.raw_question_number] ||
+        questionAnswers.find((a) => a.is_correct)?.answer_key ||
+        null;
 
       // Build a map: { 'A': 'text...', 'B': 'text...' }
       const optionMap = {};

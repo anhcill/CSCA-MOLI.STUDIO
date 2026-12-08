@@ -4,7 +4,8 @@
 
 @font-face {
   font-family: 'ScarecrowInk';
-  src: url('/fonts/scarecrow-regular-20260705.ttf') format('truetype');
+  src: url('/fonts/scarecrow-regular-20260705.woff') format('woff'),
+       url('/fonts/scarecrow-regular-20260705.ttf') format('truetype');
   font-display: swap;
 }
 

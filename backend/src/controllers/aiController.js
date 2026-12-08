@@ -703,24 +703,32 @@ async function explainWrongAnswers(req, res) {
       [attemptId],
     );
 
-    // Lấy answers cho mỗi câu
-    const questions = await Promise.all(questionsResult.rows.map(async (q) => {
+    // Lấy toàn bộ options trong 1 query duy nhất (tránh N+1 cạn pool)
+    const questionIds = questionsResult.rows.map(q => q.id);
+    const answersByQ = {};
+    if (questionIds.length > 0) {
       const answersResult = await db.query(
-        `SELECT answer_key, answer_text, answer_text_cn, is_correct
-         FROM answers WHERE question_id = $1
-         ORDER BY answer_key`,
-        [q.id],
+        `SELECT question_id, answer_key, answer_text, answer_text_cn, is_correct
+         FROM answers
+         WHERE question_id = ANY($1::int[])
+         ORDER BY question_id, answer_key`,
+        [questionIds],
       ).catch(() => ({ rows: [] }));
 
-      return {
-        ...q,
-        options: answersResult.rows.map(a => ({
+      for (const a of answersResult.rows) {
+        if (!answersByQ[a.question_id]) answersByQ[a.question_id] = [];
+        answersByQ[a.question_id].push({
           key: a.answer_key,
           text: a.answer_text,
           text_cn: a.answer_text_cn,
           is_correct: a.is_correct,
-        })),
-      };
+        });
+      }
+    }
+
+    const questions = questionsResult.rows.map(q => ({
+      ...q,
+      options: answersByQ[q.id] || [],
     }));
 
     const wrongCount = questions.filter(q => !q.is_correct && q.selected_answer_key).length;

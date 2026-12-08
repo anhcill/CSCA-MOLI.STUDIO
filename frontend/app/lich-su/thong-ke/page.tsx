@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Header from '@/components/layout/Header';
 import Link from 'next/link';
@@ -97,28 +97,35 @@ function StatCard({ icon: Icon, label, value, sub, color, iconBg }: {
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
+const HISTORY_STATS_CACHE_TTL_MS = 60_000;
+const historyStatsCache = new Map<string, { data: HistoryStatsData; fetchedAt: number }>();
+
 export default function ThongKePage() {
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
   const searchParams = useSearchParams();
   const [stats, setStats] = useState<HistoryStatsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const subjectParam = searchParams.get('subject');
 
-  useEffect(() => {
-    if (isAuthenticated) loadStats();
-    else setLoading(false);
-  }, [isAuthenticated, subjectParam]);
-
-  const loadStats = async () => {
-    setLoading(true);
+  const loadStats = useCallback(async (forceRefresh = false) => {
     setError(null);
     try {
       // Convert slug → code (e.g. "toan" → "MATH")
       const subjectCode = subjectParam
         ? (SUBJECT_SLUG_TO_CODE[subjectParam] || subjectParam.toUpperCase())
         : undefined;
+      const cacheKey = `${user?.id || 0}:${subjectCode || 'ALL'}`;
+      const cached = !forceRefresh ? historyStatsCache.get(cacheKey) : null;
+      if (cached && Date.now() - cached.fetchedAt < HISTORY_STATS_CACHE_TTL_MS) {
+        setStats(cached.data);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
       const data = await getHistoryStats(subjectCode);
+      historyStatsCache.set(cacheKey, { data, fetchedAt: Date.now() });
       setStats(data);
     } catch (e: any) {
       console.error(e);
@@ -126,100 +133,15 @@ export default function ThongKePage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [subjectParam, user?.id]);
 
-  // Compute per-subject stats when subject param is set
-  const displayStats: HistoryStatsData | null = useMemo(() => {
-    if (!stats || !subjectParam) return stats;
+  useEffect(() => {
+    if (isAuthenticated) loadStats();
+    else setLoading(false);
+  }, [isAuthenticated, loadStats]);
 
-    // Map slug to code for comparison
-    const mappedCode = SUBJECT_SLUG_TO_CODE[subjectParam] || subjectParam.toUpperCase();
-    const subjectAttempts = stats.recentAttempts.filter(a => a.subjectCode === mappedCode);
-    const subjectSubject = stats.subjects.find(s => s.subjectCode === mappedCode);
-    const subjectScoreDist = stats.scoreDistribution;
-
-    // Recompute overview for this subject only
-    const totalAttempts = subjectAttempts.length;
-    if (totalAttempts === 0) return stats;
-
-    const scores = subjectAttempts.map(a => a.score);
-    const totalCorrect = subjectAttempts.reduce((s, a) => s + a.totalCorrect, 0);
-    const totalIncorrect = subjectAttempts.reduce((s, a) => s + a.totalIncorrect, 0);
-    const totalUnanswered = subjectAttempts.reduce((s, a) => s + a.totalUnanswered, 0);
-    const durations = subjectAttempts.map(a => a.durationSeconds);
-    const totalDuration = durations.reduce((s, d) => s + d, 0);
-    const uniqueDates = [...new Set(subjectAttempts.map(a => a.submitTime.split('T')[0]))];
-    const uniqueExams = [...new Set(subjectAttempts.map(a => a.examId))];
-
-    const passCount = subjectAttempts.filter(a => a.percentage >= 60).length;
-    const failCount = totalAttempts - passCount;
-
-    // Rebuild distribution from subject attempts
-    const distBuckets = [
-      { label: '0-2', min: 0, max: 2, count: 0 },
-      { label: '2-4', min: 2, max: 4, count: 0 },
-      { label: '4-6', min: 4, max: 6, count: 0 },
-      { label: '6-8', min: 6, max: 8, count: 0 },
-      { label: '8-10', min: 8, max: 10.01, count: 0 },
-    ];
-    subjectAttempts.forEach(a => {
-      const bucket = distBuckets.find(b => a.score >= b.min && a.score < b.max);
-      if (bucket) bucket.count++;
-    });
-
-    const scoreDistribution = distBuckets.map(b => ({
-      range: b.label,
-      count: b.count,
-      percentage: totalAttempts > 0 ? (b.count / totalAttempts) * 100 : 0,
-    }));
-
-    // First half vs second half for improvement
-    const mid = Math.floor(totalAttempts / 2);
-    const firstHalf = subjectAttempts.slice(0, mid);
-    const secondHalf = subjectAttempts.slice(mid);
-    const firstHalfAvg = firstHalf.length > 0
-      ? firstHalf.reduce((s, a) => s + a.score, 0) / firstHalf.length
-      : 0;
-    const secondHalfAvg = secondHalf.length > 0
-      ? secondHalf.reduce((s, a) => s + a.score, 0) / secondHalf.length
-      : 0;
-
-    return {
-      ...stats,
-      overview: {
-        totalAttempts,
-        uniqueExams: uniqueExams.length,
-        activeDays: uniqueDates.length,
-        avgScore: scores.reduce((s, v) => s + v, 0) / totalAttempts,
-        maxScore: Math.max(...scores),
-        minScore: Math.min(...scores),
-        avgPercentage: subjectAttempts.reduce((s, a) => s + a.percentage, 0) / totalAttempts,
-        totalCorrect,
-        totalIncorrect,
-        totalUnanswered,
-        avgDurationSeconds: totalDuration / totalAttempts,
-        totalDurationSeconds: totalDuration,
-      },
-      subjects: subjectSubject ? [subjectSubject] : [],
-      scoreDistribution,
-      passFail: {
-        passCount,
-        failCount,
-        totalCount: totalAttempts,
-        passRate: (passCount / totalAttempts) * 100,
-        excellentRate: (subjectAttempts.filter(a => a.percentage >= 80).length / totalAttempts) * 100,
-      },
-      recentAttempts: subjectAttempts,
-      improvement: {
-        firstHalfAvg,
-        secondHalfAvg,
-        improvement: secondHalfAvg - firstHalfAvg,
-        trend: secondHalfAvg > firstHalfAvg + 0.3 ? 'improving'
-          : secondHalfAvg < firstHalfAvg - 0.3 ? 'declining'
-          : 'stable',
-      },
-    };
-  }, [stats, subjectParam]);
+  // Backend getHistoryStats(subjectCode) already aggregates the full filtered dataset accurately.
+  const displayStats: HistoryStatsData | null = stats;
 
   if (!isAuthenticated && !loading) {
     return (
@@ -276,7 +198,7 @@ export default function ThongKePage() {
                     </div>
                   </div>
                   <button
-                    onClick={loadStats}
+                    onClick={() => loadStats(true)}
                     disabled={loading}
                     className="flex items-center gap-2 px-4 py-2 bg-white/20 hover:bg-white/30 rounded-xl text-sm font-medium transition-colors disabled:opacity-50"
                   >
@@ -295,7 +217,7 @@ export default function ThongKePage() {
                   <h3 className="font-semibold text-red-800">Lỗi khi tải dữ liệu</h3>
                   <p className="text-sm text-red-700 mt-1">{error}</p>
                 </div>
-                <button onClick={loadStats} className="ml-auto px-4 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg text-sm font-medium transition-colors shrink-0">
+                <button onClick={() => loadStats(true)} className="ml-auto px-4 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg text-sm font-medium transition-colors shrink-0">
                   Thử lại
                 </button>
               </div>

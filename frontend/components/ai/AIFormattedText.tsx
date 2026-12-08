@@ -1,5 +1,6 @@
 'use client';
 
+import { memo, useMemo } from 'react';
 import RichMathText from '@/components/common/RichMathText';
 
 interface AIFormattedTextProps {
@@ -200,7 +201,10 @@ export function normalizeAIFormattedText(value: string) {
     .trim();
 }
 
-export default function AIFormattedText({ value, className = '' }: AIFormattedTextProps) {
-  if (!value) return null;
-  return <RichMathText value={normalizeAIFormattedText(value)} className={className} />;
+function AIFormattedText({ value, className = '' }: AIFormattedTextProps) {
+  const formatted = useMemo(() => (value ? normalizeAIFormattedText(value) : ''), [value]);
+  if (!formatted) return null;
+  return <RichMathText value={formatted} className={className} />;
 }
+
+export default memo(AIFormattedText);

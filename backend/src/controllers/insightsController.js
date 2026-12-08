@@ -267,7 +267,7 @@ async function getFullAnalysis(req, res) {
       });
     }
 
-    const data = await insightService.getFullAnalysis(userId);
+    const data = await insightService.getFullAnalysis(userId, overview);
 
     return res.json({
       success: true,

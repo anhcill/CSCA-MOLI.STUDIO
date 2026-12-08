@@ -139,8 +139,19 @@ export default function AIRoadmapWorkspace({
   onToggleTask,
 }: AIRoadmapWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<'roadmap' | 'actions' | 'analytics'>('roadmap');
+  const [visitedTabs, setVisitedTabs] = useState<Set<'roadmap' | 'actions' | 'analytics'>>(() => new Set(['roadmap']));
   const [selectedDayNum, setSelectedDayNum] = useState<number>(1);
   const [builderOpen, setBuilderOpen] = useState(false);
+
+  const handleSelectTab = (tabId: 'roadmap' | 'actions' | 'analytics') => {
+    setActiveTab(tabId);
+    setVisitedTabs((prev) => {
+      if (prev.has(tabId)) return prev;
+      const next = new Set(prev);
+      next.add(tabId);
+      return next;
+    });
+  };
 
   const days = studyPlan?.days || [];
   const completedSet = useMemo(
@@ -361,7 +372,7 @@ export default function AIRoadmapWorkspace({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id as typeof activeTab)}
+                onClick={() => handleSelectTab(tab.id as typeof activeTab)}
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-black transition ${
                   active
                     ? 'bg-slate-900 text-white shadow-sm dark:bg-blue-600 dark:text-white'
@@ -376,12 +387,19 @@ export default function AIRoadmapWorkspace({
         </div>
       </section>
 
-      {activeTab === 'actions' ? (
-        <LearningActionsPanel subjectCode={subjectCode} />
-      ) : activeTab === 'analytics' ? (
-        <AIInsights subjectCode={subjectCode} />
-      ) : (
-        <div className="space-y-6">
+      {visitedTabs.has('actions') && (
+        <div className={activeTab === 'actions' ? '' : 'hidden'}>
+          <LearningActionsPanel subjectCode={subjectCode} />
+        </div>
+      )}
+
+      {visitedTabs.has('analytics') && (
+        <div className={activeTab === 'analytics' ? '' : 'hidden'}>
+          <AIInsights subjectCode={subjectCode} />
+        </div>
+      )}
+
+      <div className={activeTab === 'roadmap' ? 'space-y-6' : 'hidden'}>
           {/* ── 2. AI Diagnostic & Weekly Time Allocation ── */}
           {(diagnostic || allocation.length > 0) && (
             <section className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -956,7 +974,6 @@ export default function AIRoadmapWorkspace({
             </section>
           )}
         </div>
-      )}
 
       <RoadmapBuilderModal
         open={builderOpen}

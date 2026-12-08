@@ -17,49 +17,33 @@ function round2(num) {
  * @returns {Promise<Object>}
  */
 async function getHistoryStats(userId, subjectCode = null) {
-  const client = await pool.connect();
-  try {
-    // 1. Thống kê tổng quan
-    const overviewStats = await getOverviewStats(client, userId, subjectCode);
+  const [
+    bundle,
+    subjectStats,
+    difficultyStats,
+    monthlyTrend,
+    timeStats,
+    recentAttempts,
+  ] = await Promise.all([
+    getAttemptStatsBundle(pool, userId, subjectCode),
+    getSubjectStats(pool, userId, subjectCode),
+    getDifficultyStats(pool, userId, subjectCode),
+    getMonthlyTrend(pool, userId, subjectCode),
+    getTimeStats(pool, userId, subjectCode),
+    getRecentAttempts(pool, userId, 20, subjectCode),
+  ]);
 
-    // 2. Phân bố điểm số (histogram)
-    const scoreDistribution = await getScoreDistribution(client, userId, subjectCode);
-
-    // 3. Thống kê theo môn học
-    const subjectStats = await getSubjectStats(client, userId, subjectCode);
-
-    // 4. Thống kê theo độ khó
-    const difficultyStats = await getDifficultyStats(client, userId, subjectCode);
-
-    // 5. Xu hướng điểm số theo tháng
-    const monthlyTrend = await getMonthlyTrend(client, userId, subjectCode);
-
-    // 6. Thống kê thời gian
-    const timeStats = await getTimeStats(client, userId, subjectCode);
-
-    // 7. Tỷ lệ pass/fail
-    const passFailStats = await getPassFailStats(client, userId, subjectCode);
-
-    // 8. Điểm số gần đây nhất
-    const recentAttempts = await getRecentAttempts(client, userId, 20, subjectCode);
-
-    // 9. So sánh giữa các lần thi
-    const improvementStats = await getImprovementStats(client, userId, subjectCode);
-
-    return {
-      overview: overviewStats,
-      scoreDistribution,
-      subjects: subjectStats,
-      difficulties: difficultyStats,
-      monthlyTrend,
-      timeStats,
-      passFail: passFailStats,
-      recentAttempts,
-      improvement: improvementStats,
-    };
-  } finally {
-    client.release();
-  }
+  return {
+    overview: bundle.overview,
+    scoreDistribution: bundle.scoreDistribution,
+    subjects: subjectStats,
+    difficulties: difficultyStats,
+    monthlyTrend,
+    timeStats,
+    passFail: bundle.passFail,
+    recentAttempts,
+    improvement: bundle.improvement,
+  };
 }
 
 // ─── Shared WHERE clause builder ─────────────────────────────────────────────
@@ -81,111 +65,110 @@ function buildSubjectFilter(paramIndex, subjectCode) {
   };
 }
 
-// ─── Overview Stats ─────────────────────────────────────────────────────────
+// ─── Overview + Score Distribution + Pass/Fail + Improvement (Single Scan) ───
 
-async function getOverviewStats(client, userId, subjectCode = null) {
-  const { joins, where, params } = buildSubjectFilter(2, subjectCode);
-  const query = `
-    SELECT
-      COUNT(*)::INTEGER as total_attempts,
-      COUNT(DISTINCT ea.exam_id)::INTEGER as unique_exams,
-      COUNT(DISTINCT DATE(ea.submit_time))::INTEGER as active_days,
-      COALESCE(AVG(ea.total_score), 0)::DECIMAL as avg_score,
-      COALESCE(MAX(ea.total_score), 0)::DECIMAL as max_score,
-      COALESCE(MIN(ea.total_score), 0)::DECIMAL as min_score,
-      COALESCE(
-        AVG(COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100)), 0
-      )::DECIMAL as avg_percentage,
-      COALESCE(SUM(ea.total_correct), 0)::INTEGER as total_correct,
-      COALESCE(SUM(ea.total_incorrect), 0)::INTEGER as total_incorrect,
-      COALESCE(SUM(ea.total_unanswered), 0)::INTEGER as total_unanswered,
-      COALESCE(AVG(ea.duration_seconds), 0)::INTEGER as avg_duration_seconds,
-      COALESCE(SUM(ea.duration_seconds), 0)::INTEGER as total_duration_seconds
-    FROM exam_attempts ea
-    JOIN exams e ON ea.exam_id = e.id
-    WHERE ea.user_id = $1 AND ea.status = 'completed'${subjectCode ? ` AND e.id IN (SELECT e2.id FROM exams e2 JOIN subjects s2 ON e2.subject_id = s2.id WHERE s2.code = $2)` : ''}
-  `;
+async function getAttemptStatsBundle(dbClient, userId, subjectCode = null) {
   const queryParams = subjectCode ? [userId, subjectCode] : [userId];
-  const result = await client.query(query, queryParams);
-  const r = result.rows[0];
+  const subjectJoin = subjectCode ? `JOIN subjects s ON e.subject_id = s.id` : '';
+  const subjectWhere = subjectCode ? ` AND s.code = $2` : '';
+
+  const query = `
+    WITH base AS (
+      SELECT
+        ea.exam_id,
+        ea.total_score,
+        ea.total_correct,
+        ea.total_incorrect,
+        ea.total_unanswered,
+        ea.duration_seconds,
+        ea.submit_time,
+        COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100) AS pct_score,
+        ROW_NUMBER() OVER (ORDER BY ea.submit_time ASC) AS rn_asc,
+        ROW_NUMBER() OVER (ORDER BY ea.submit_time DESC) AS rn_desc,
+        COUNT(*) OVER () AS total_count
+      FROM exam_attempts ea
+      JOIN exams e ON ea.exam_id = e.id
+      ${subjectJoin}
+      WHERE ea.user_id = $1 AND ea.status = 'completed'${subjectWhere}
+    )
+    SELECT
+      COUNT(*)::INTEGER AS total_attempts,
+      COUNT(DISTINCT exam_id)::INTEGER AS unique_exams,
+      COUNT(DISTINCT DATE(submit_time))::INTEGER AS active_days,
+      COALESCE(AVG(total_score), 0)::DECIMAL AS avg_score,
+      COALESCE(MAX(total_score), 0)::DECIMAL AS max_score,
+      COALESCE(MIN(total_score), 0)::DECIMAL AS min_score,
+      COALESCE(AVG(pct_score), 0)::DECIMAL AS avg_percentage,
+      COALESCE(SUM(total_correct), 0)::INTEGER AS total_correct,
+      COALESCE(SUM(total_incorrect), 0)::INTEGER AS total_incorrect,
+      COALESCE(SUM(total_unanswered), 0)::INTEGER AS total_unanswered,
+      COALESCE(AVG(duration_seconds), 0)::INTEGER AS avg_duration_seconds,
+      COALESCE(SUM(duration_seconds), 0)::INTEGER AS total_duration_seconds,
+      COUNT(*) FILTER (WHERE total_score < 2)::INTEGER AS bucket_0_2,
+      COUNT(*) FILTER (WHERE total_score >= 2 AND total_score < 4)::INTEGER AS bucket_2_4,
+      COUNT(*) FILTER (WHERE total_score >= 4 AND total_score < 6)::INTEGER AS bucket_4_6,
+      COUNT(*) FILTER (WHERE total_score >= 6 AND total_score < 8)::INTEGER AS bucket_6_8,
+      COUNT(*) FILTER (WHERE total_score >= 8 AND total_score <= 10)::INTEGER AS bucket_8_10,
+      COUNT(*) FILTER (WHERE pct_score >= 60)::INTEGER AS pass_count,
+      COUNT(*) FILTER (WHERE pct_score < 60)::INTEGER AS fail_count,
+      COUNT(*) FILTER (WHERE pct_score >= 80)::INTEGER AS excellent_count,
+      AVG(total_score) FILTER (WHERE rn_asc <= CEIL(total_count::DECIMAL / 2)) AS first_half_avg,
+      AVG(total_score) FILTER (WHERE rn_desc <= CEIL(total_count::DECIMAL / 2)) AS second_half_avg
+    FROM base
+  `;
+
+  const result = await dbClient.query(query, queryParams);
+  const r = result.rows[0] || {};
+  const totalAttempts = parseInt(r.total_attempts) || 0;
+  const passCount = parseInt(r.pass_count) || 0;
+  const failCount = parseInt(r.fail_count) || 0;
+  const excellentCount = parseInt(r.excellent_count) || 0;
+  const firstHalf = parseFloat(r.first_half_avg) || 0;
+  const secondHalf = parseFloat(r.second_half_avg) || 0;
+  const improvement = round2(secondHalf - firstHalf);
+
+  const buckets = [
+    { range: '0-2', count: parseInt(r.bucket_0_2) || 0 },
+    { range: '2-4', count: parseInt(r.bucket_2_4) || 0 },
+    { range: '4-6', count: parseInt(r.bucket_4_6) || 0 },
+    { range: '6-8', count: parseInt(r.bucket_6_8) || 0 },
+    { range: '8-10', count: parseInt(r.bucket_8_10) || 0 },
+  ];
 
   return {
-    totalAttempts: parseInt(r.total_attempts) || 0,
-    uniqueExams: parseInt(r.unique_exams) || 0,
-    activeDays: parseInt(r.active_days) || 0,
-    avgScore: parseFloat(r.avg_score) || 0,
-    maxScore: parseFloat(r.max_score) || 0,
-    minScore: parseFloat(r.min_score) || 0,
-    avgPercentage: parseFloat(r.avg_percentage) || 0,
-    totalCorrect: parseInt(r.total_correct) || 0,
-    totalIncorrect: parseInt(r.total_incorrect) || 0,
-    totalUnanswered: parseInt(r.total_unanswered) || 0,
-    avgDurationSeconds: parseInt(r.avg_duration_seconds) || 0,
-    totalDurationSeconds: parseInt(r.total_duration_seconds) || 0,
+    overview: {
+      totalAttempts,
+      uniqueExams: parseInt(r.unique_exams) || 0,
+      activeDays: parseInt(r.active_days) || 0,
+      avgScore: parseFloat(r.avg_score) || 0,
+      maxScore: parseFloat(r.max_score) || 0,
+      minScore: parseFloat(r.min_score) || 0,
+      avgPercentage: parseFloat(r.avg_percentage) || 0,
+      totalCorrect: parseInt(r.total_correct) || 0,
+      totalIncorrect: parseInt(r.total_incorrect) || 0,
+      totalUnanswered: parseInt(r.total_unanswered) || 0,
+      avgDurationSeconds: parseInt(r.avg_duration_seconds) || 0,
+      totalDurationSeconds: parseInt(r.total_duration_seconds) || 0,
+    },
+    scoreDistribution: buckets.map((b) => ({
+      range: b.range,
+      count: b.count,
+      percentage: totalAttempts > 0 ? Math.round((b.count / totalAttempts) * 1000) / 10 : 0,
+    })),
+    passFail: {
+      passCount,
+      failCount,
+      totalCount: totalAttempts,
+      passRate: totalAttempts > 0 ? Math.round((passCount / totalAttempts) * 1000) / 10 : 0,
+      excellentRate: totalAttempts > 0 ? Math.round((excellentCount / totalAttempts) * 1000) / 10 : 0,
+    },
+    improvement: {
+      firstHalfAvg: firstHalf,
+      secondHalfAvg: secondHalf,
+      improvement,
+      trend: improvement > 0.5 ? 'improving' : improvement < -0.5 ? 'declining' : 'stable',
+    },
   };
-}
-
-// ─── Score Distribution ────────────────────────────────────────────────────
-
-async function getScoreDistribution(client, userId, subjectCode = null) {
-  const queryParams = subjectCode ? [userId, subjectCode] : [userId];
-  const subjectJoin = subjectCode
-    ? `JOIN exams e ON ea.exam_id = e.id JOIN subjects s ON e.subject_id = s.id`
-    : '';
-  const subjectWhere = subjectCode
-    ? ` AND s.code = $2`
-    : '';
-  const totalWhere = subjectCode
-    ? ` AND s2.code = $2`
-    : '';
-
-  const query = `
-    SELECT
-      CASE
-        WHEN ea.total_score < 2 THEN '0-2'
-        WHEN ea.total_score < 4 THEN '2-4'
-        WHEN ea.total_score < 6 THEN '4-6'
-        WHEN ea.total_score < 8 THEN '6-8'
-        WHEN ea.total_score <= 10 THEN '8-10'
-        ELSE 'unknown'
-      END as range_label,
-      COUNT(*)::INTEGER as count,
-      ROUND(
-        COUNT(*)::DECIMAL / NULLIF(
-          (SELECT COUNT(*) FROM exam_attempts ea2 ${subjectCode ? `JOIN exams e2 ON ea2.exam_id = e2.id JOIN subjects s2 ON e2.subject_id = s2.id` : ''}
-           WHERE ea2.user_id = $1 AND ea2.status = 'completed'${totalWhere}), 0
-        ) * 100, 1
-      )::DECIMAL as percentage
-    FROM exam_attempts ea
-    ${subjectJoin}
-    WHERE ea.user_id = $1 AND ea.status = 'completed'${subjectWhere}
-    GROUP BY 1
-    ORDER BY
-      CASE
-        WHEN (CASE WHEN ea.total_score < 2 THEN '0-2' WHEN ea.total_score < 4 THEN '2-4' WHEN ea.total_score < 6 THEN '4-6' WHEN ea.total_score < 8 THEN '6-8' WHEN ea.total_score <= 10 THEN '8-10' ELSE 'unknown' END) = '0-2' THEN 1
-        WHEN (CASE WHEN ea.total_score < 2 THEN '0-2' WHEN ea.total_score < 4 THEN '2-4' WHEN ea.total_score < 6 THEN '4-6' WHEN ea.total_score < 8 THEN '6-8' WHEN ea.total_score <= 10 THEN '8-10' ELSE 'unknown' END) = '2-4' THEN 2
-        WHEN (CASE WHEN ea.total_score < 2 THEN '0-2' WHEN ea.total_score < 4 THEN '2-4' WHEN ea.total_score < 6 THEN '4-6' WHEN ea.total_score < 8 THEN '6-8' WHEN ea.total_score <= 10 THEN '8-10' ELSE 'unknown' END) = '4-6' THEN 3
-        WHEN (CASE WHEN ea.total_score < 2 THEN '0-2' WHEN ea.total_score < 4 THEN '2-4' WHEN ea.total_score < 6 THEN '4-6' WHEN ea.total_score < 8 THEN '6-8' WHEN ea.total_score <= 10 THEN '8-10' ELSE 'unknown' END) = '6-8' THEN 4
-        WHEN (CASE WHEN ea.total_score < 2 THEN '0-2' WHEN ea.total_score < 4 THEN '2-4' WHEN ea.total_score < 6 THEN '4-6' WHEN ea.total_score < 8 THEN '6-8' WHEN ea.total_score <= 10 THEN '8-10' ELSE 'unknown' END) = '8-10' THEN 5
-      END
-  `;
-
-  const result = await client.query(query, queryParams);
-
-  const allRanges = ['0-2', '2-4', '4-6', '6-8', '8-10'];
-  const rangeMap = {};
-  for (const row of result.rows) {
-    rangeMap[row.range_label] = {
-      count: parseInt(row.count) || 0,
-      percentage: parseFloat(row.percentage) || 0,
-    };
-  }
-
-  return allRanges.map(range => ({
-    range,
-    count: rangeMap[range]?.count || 0,
-    percentage: rangeMap[range]?.percentage || 0,
-  }));
 }
 
 // ─── Subject Stats ─────────────────────────────────────────────────────────
@@ -421,54 +404,9 @@ async function getTimeStats(client, userId, subjectCode = null) {
   };
 }
 
-// ─── Pass/Fail Stats ──────────────────────────────────────────────────────
-
-async function getPassFailStats(client, userId, subjectCode = null) {
-  const queryParams = subjectCode ? [userId, subjectCode] : [userId];
-  const subjectJoin = subjectCode
-    ? `JOIN subjects s ON e.subject_id = s.id`
-    : '';
-  const subjectWhere = subjectCode ? ` AND s.code = $2` : '';
-
-  const query = `
-    SELECT
-      COUNT(CASE WHEN
-        COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100) >= 60
-      THEN 1 END)::INTEGER as pass_count,
-      COUNT(CASE WHEN
-        COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100) < 60
-      THEN 1 END)::INTEGER as fail_count,
-      COUNT(*)::INTEGER as total_count,
-      ROUND(
-        COUNT(CASE WHEN
-          COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100) >= 60
-        THEN 1 END)::DECIMAL / NULLIF(COUNT(*), 0) * 100, 1
-      )::DECIMAL as pass_rate,
-      ROUND(
-        COUNT(CASE WHEN
-          COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100) >= 80
-        THEN 1 END)::DECIMAL / NULLIF(COUNT(*), 0) * 100, 1
-      )::DECIMAL as excellent_rate
-    FROM exam_attempts ea
-    JOIN exams e ON ea.exam_id = e.id
-    ${subjectJoin}
-    WHERE ea.user_id = $1 AND ea.status = 'completed'${subjectWhere}
-  `;
-  const result = await client.query(query, queryParams);
-  const r = result.rows[0];
-
-  return {
-    passCount: parseInt(r.pass_count) || 0,
-    failCount: parseInt(r.fail_count) || 0,
-    totalCount: parseInt(r.total_count) || 0,
-    passRate: parseFloat(r.pass_rate) || 0,
-    excellentRate: parseFloat(r.excellent_rate) || 0,
-  };
-}
-
 // ─── Recent Attempts ──────────────────────────────────────────────────────
 
-async function getRecentAttempts(client, userId, limit, subjectCode = null) {
+async function getRecentAttempts(dbClient, userId, limit, subjectCode = null) {
   const queryParams = subjectCode ? [userId, subjectCode, limit] : [userId, limit];
   const subjectWhere = subjectCode ? ` AND s.code = $2` : '';
 
@@ -497,7 +435,7 @@ async function getRecentAttempts(client, userId, limit, subjectCode = null) {
     ORDER BY ea.submit_time DESC
     LIMIT ${subjectCode ? '$3' : '$2'}
   `;
-  const result = await client.query(query, queryParams);
+  const result = await dbClient.query(query, queryParams);
 
   return result.rows.map(r => ({
     id: r.id,
@@ -515,58 +453,6 @@ async function getRecentAttempts(client, userId, limit, subjectCode = null) {
     subjectCode: r.subject_code,
     submitTime: r.submit_time,
   }));
-}
-
-// ─── Improvement Stats ────────────────────────────────────────────────────
-
-async function getImprovementStats(client, userId, subjectCode = null) {
-  const queryParams = subjectCode ? [userId, subjectCode] : [userId];
-  const subjectJoin = subjectCode
-    ? `JOIN subjects s ON e.subject_id = s.id`
-    : '';
-  const subjectWhere = subjectCode ? ` AND s.code = $2` : '';
-
-  const query = `
-    WITH ranked AS (
-      SELECT
-        ea.total_score as score,
-        ea.submit_time,
-        e.difficulty_level,
-        ROW_NUMBER() OVER (ORDER BY ea.submit_time ASC) as rn_asc,
-        ROW_NUMBER() OVER (ORDER BY ea.submit_time DESC) as rn_desc,
-        COUNT(*) OVER () as total_count
-      FROM exam_attempts ea
-      JOIN exams e ON ea.exam_id = e.id
-      ${subjectJoin}
-      WHERE ea.user_id = $1 AND ea.status = 'completed'${subjectWhere}
-    ),
-    first_half AS (
-      SELECT AVG(score) as avg_score
-      FROM ranked
-      WHERE rn_asc <= CEIL(total_count::DECIMAL / 2)
-    ),
-    second_half AS (
-      SELECT AVG(score) as avg_score
-      FROM ranked
-      WHERE rn_desc <= CEIL(total_count::DECIMAL / 2)
-    )
-    SELECT
-      (SELECT avg_score FROM first_half) as first_half_avg,
-      (SELECT avg_score FROM second_half) as second_half_avg
-  `;
-  const result = await client.query(query, queryParams);
-  const r = result.rows[0];
-
-  const firstHalf = parseFloat(r.first_half_avg) || 0;
-  const secondHalf = parseFloat(r.second_half_avg) || 0;
-  const improvement = round2(secondHalf - firstHalf);
-
-  return {
-    firstHalfAvg: firstHalf,
-    secondHalfAvg: secondHalf,
-    improvement,
-    trend: improvement > 0.5 ? 'improving' : improvement < -0.5 ? 'declining' : 'stable',
-  };
 }
 
 module.exports = { getHistoryStats };

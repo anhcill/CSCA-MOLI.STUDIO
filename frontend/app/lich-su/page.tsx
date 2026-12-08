@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Header from '@/components/layout/Header';
 import SubjectStudyShell from '@/components/layout/SubjectStudyShell';
@@ -124,64 +124,87 @@ function StatCard({ icon: Icon, label, value, sub, color }: {
   );
 }
 
+const HISTORY_CACHE_TTL_MS = 60_000;
+const historyCache = new Map<string, { data: HistoryItem[]; fetchedAt: number }>();
+
 export default function LichSuPage() {
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
   const { t, format } = useLanguage();
   const searchParams = useSearchParams();
   const subjectParam = searchParams.get('subject');
   const rawTypeParam = searchParams.get('type');
   const historyType = rawTypeParam === 'room' || rawTypeParam === 'practice' ? rawTypeParam : 'all';
   const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [filtered, setFiltered] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [deletingAttemptId, setDeletingAttemptId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<HistoryItem | null>(null);
   const [page, setPage] = useState(1);
   const PER_PAGE = 10;
 
-  useEffect(() => {
-    if (isAuthenticated) loadHistory();
-    else setLoading(false);
-  }, [isAuthenticated, subjectParam, historyType]);
+  const subjectCode = useMemo(
+    () => (subjectParam ? (SUBJECT_SLUG_TO_CODE[subjectParam] || subjectParam.toUpperCase()) : undefined),
+    [subjectParam]
+  );
 
-  useEffect(() => {
-    setFiltered(history);
-    setPage(1);
-  }, [history, subjectParam]);
+  const cacheKey = `${user?.id || 0}:${subjectCode || 'ALL'}:${historyType}`;
 
-  const loadHistory = async () => {
+  const loadHistory = useCallback(async (forceRefresh = false) => {
     try {
+      const cached = !forceRefresh ? historyCache.get(cacheKey) : null;
+      if (cached && Date.now() - cached.fetchedAt < HISTORY_CACHE_TTL_MS) {
+        setHistory(cached.data);
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
-      // Convert slug → code if present (e.g. "toan" → "MATH")
-      const subjectCode = subjectParam
-        ? (SUBJECT_SLUG_TO_CODE[subjectParam] || subjectParam.toUpperCase())
-        : undefined;
       const data = await examApi.getHistory(
         subjectCode,
         100,
         historyType === 'all' ? undefined : historyType,
       );
-      setHistory(data || []);
+      const list = data || [];
+      historyCache.set(cacheKey, { data: list, fetchedAt: Date.now() });
+      setHistory(list);
     } catch (e) {
       console.error(e);
     } finally {
       setLoading(false);
     }
-  };
+  }, [cacheKey, subjectCode, historyType]);
 
-  const displayFiltered = subjectParam
-    ? filtered.filter(h => {
-        const mappedCode = SUBJECT_SLUG_TO_CODE[subjectParam] || subjectParam.toUpperCase();
-        return h.subject_code === mappedCode;
-      })
-    : filtered;
+  useEffect(() => {
+    setPage(1);
+    if (isAuthenticated) loadHistory();
+    else setLoading(false);
+  }, [isAuthenticated, loadHistory]);
 
-  const passCount = history.filter(attemptPassed).length;
+  const displayFiltered = useMemo(() => {
+    if (!subjectCode) return history;
+    return history.filter((h) => h.subject_code === subjectCode);
+  }, [history, subjectCode]);
+
+  const passCount = useMemo(() => history.filter(attemptPassed).length, [history]);
+  const filteredPassCount = useMemo(() => displayFiltered.filter(attemptPassed).length, [displayFiltered]);
+  const avgScore = useMemo(
+    () => (displayFiltered.length ? formatScore100(displayFiltered.reduce((s, h) => s + attemptScore(h), 0) / displayFiltered.length) : '0'),
+    [displayFiltered]
+  );
+  const bestScore = useMemo(
+    () => (displayFiltered.length ? formatScore100(Math.max(...displayFiltered.map(attemptScore))) : '0'),
+    [displayFiltered]
+  );
 
   const totalPages = Math.ceil(displayFiltered.length / PER_PAGE);
-  const paged = displayFiltered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
-  const subjects = ['ALL', ...Array.from(new Set(history.map(h => h.subject_code).filter(Boolean)))];
+  const paged = useMemo(
+    () => displayFiltered.slice((page - 1) * PER_PAGE, page * PER_PAGE),
+    [displayFiltered, page]
+  );
+  const subjects = useMemo(
+    () => ['ALL', ...Array.from(new Set(history.map(h => h.subject_code).filter(Boolean)))],
+    [history]
+  );
 
   const updateFilter = (key: 'type' | 'subject', value?: string) => {
     const url = new URL(window.location.href);
@@ -197,6 +220,7 @@ export default function LichSuPage() {
     try {
       setDeletingAttemptId(item.id);
       await examApi.deleteHistoryAttempt(item.id);
+      historyCache.clear();
       setHistory((current) => current.filter((attempt) => attempt.id !== item.id));
       setDeleteTarget(null);
     } catch (error) {
@@ -262,7 +286,7 @@ export default function LichSuPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={loadHistory}
+              onClick={() => loadHistory(true)}
               disabled={loading}
               className="flex items-center gap-2 rounded-xl bg-white/20 px-4 py-2 text-sm font-medium transition-colors hover:bg-white/30 disabled:opacity-50"
             >
@@ -283,9 +307,9 @@ export default function LichSuPage() {
       {/* Stats Grid */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <StatCard icon={FiBarChart2} label={t('history.totalAttempts')} value={displayFiltered.length} color="bg-indigo-500" />
-        <StatCard icon={FiTrendingUp} label={t('history.avgScore')} value={`${displayFiltered.length ? formatScore100(displayFiltered.reduce((s, h) => s + attemptScore(h), 0) / displayFiltered.length) : '0'}/100`} color="bg-blue-500" />
-        <StatCard icon={FiAward} label={t('history.bestScore')} value={`${displayFiltered.length ? formatScore100(Math.max(...displayFiltered.map(attemptScore))) : '0'}/100`} color="bg-green-500" />
-        <StatCard icon={FiCheckCircle} label={t('history.passedAttempts')} value={displayFiltered.filter(attemptPassed).length} color="bg-emerald-500" />
+        <StatCard icon={FiTrendingUp} label={t('history.avgScore')} value={`${avgScore}/100`} color="bg-blue-500" />
+        <StatCard icon={FiAward} label={t('history.bestScore')} value={`${bestScore}/100`} color="bg-green-500" />
+        <StatCard icon={FiCheckCircle} label={t('history.passedAttempts')} value={filteredPassCount} color="bg-emerald-500" />
       </div>
 
       {/* Primary history type: subject remains a secondary filter below. */}
@@ -471,7 +495,7 @@ export default function LichSuPage() {
             {totalPages > 1 && (
               <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50 px-5 py-4">
                 <p className="text-xs text-gray-500">
-                  {format('history.pageCount', { from: (page - 1) * PER_PAGE + 1, to: Math.min(page * PER_PAGE, filtered.length), total: filtered.length })}
+                  {format('history.pageCount', { from: (page - 1) * PER_PAGE + 1, to: Math.min(page * PER_PAGE, displayFiltered.length), total: displayFiltered.length })}
                 </p>
                 <div className="flex gap-1">
                   <button

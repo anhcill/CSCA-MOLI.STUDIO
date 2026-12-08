@@ -178,7 +178,19 @@ async function runOptimizations() {
       `CREATE INDEX IF NOT EXISTS idx_exam_attempts_exam_user ON exam_attempts(exam_id, user_id, status)`,
     );
     await pool.query(
+      `CREATE INDEX IF NOT EXISTS idx_exam_attempts_user_completed_submit ON exam_attempts(user_id, submit_time DESC) WHERE status = 'completed'`,
+    );
+    await pool.query(
+      `CREATE INDEX IF NOT EXISTS idx_exam_attempts_exam_status ON exam_attempts(exam_id, status)`,
+    );
+    await pool.query(
       `CREATE INDEX IF NOT EXISTS idx_exam_attempts_score ON exam_attempts(exam_id, user_id, total_score) WHERE status = 'completed'`,
+    );
+    await pool.query(
+      `CREATE INDEX IF NOT EXISTS idx_ai_insights_user_type_attempt ON ai_insights(user_id, insight_type, attempt_id, created_at DESC)`,
+    );
+    await pool.query(
+      `CREATE INDEX IF NOT EXISTS idx_user_answers_attempt_correct ON user_answers(attempt_id, is_correct)`,
     );
     await pool.query(
       `CREATE INDEX IF NOT EXISTS idx_questions_exam_id ON questions(exam_id)`,
@@ -1178,6 +1190,7 @@ async function runOptimizations() {
       "073_topic_practice_exam_classification.sql",
       "074_admin_report_center.sql",
       "075_report_admin_rbac.sql",
+      "084_performance_indexes.sql",
       "20260714_create_seo_blog_posts.sql",
       "20260714_create_seo_blog_ideas.sql",
       "20260714_remove_seo_blog_bold_markers.sql",

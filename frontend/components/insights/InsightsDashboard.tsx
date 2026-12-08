@@ -14,7 +14,6 @@ import {
   getTrendAnalysis,
   getDifficultyAnalysis,
   getTimeAnalysis,
-  getFullAnalysis,
   getStudyPlan,
   getRecommendations,
   getExamHistory,
@@ -99,10 +98,13 @@ export default function InsightsDashboard() {
       { key: 'hardest', fn: getHardestExams, setter: setHardest as any },
     ];
 
+    const results: Record<string, any> = {};
+
     await Promise.allSettled(
       loaders.map(async ({ key, fn, setter }) => {
         try {
           const data = await fn();
+          results[key] = data;
           setter(data as any);
         } catch (err: any) {
           console.error(`Error loading ${key}:`, err);
@@ -115,15 +117,43 @@ export default function InsightsDashboard() {
       }),
     );
 
-    // Load full analysis for suggestions
-    try {
-      const full = await getFullAnalysis();
-      if (!full.hasEnoughData) {
-        setHasEnoughData(false);
-      } else if (full.data) {
-        setSuggestions(full.data.suggestions || []);
-      }
-    } catch { /* non-critical */ }
+    // Derive suggestions & sufficiency locally instead of triggering a duplicate /insights/full waterfall
+    const ov = results.overview as OverviewData | undefined;
+    const tp = results.topics as TopicAnalysisData | undefined;
+    const df = results.difficulty as DifficultyData | undefined;
+    const tm = results.time as TimeData | undefined;
+    const tr = results.trend as TrendData | undefined;
+
+    if (ov && ov.completedExams < 1) {
+      setHasEnoughData(false);
+      setSuggestions([]);
+      return;
+    }
+
+    setHasEnoughData(true);
+    const derivedSuggestions: Suggestion[] = [
+      ...(tp?.weaknesses || []).slice(0, 2).map((w) => ({
+        type: 'topic' as const,
+        priority: (w.errorRate > 50 ? 'high' : 'medium') as Suggestion['priority'],
+        text: `Cải thiện "${w.topicName}" (${w.accuracy}% đúng) - ${w.advice}`,
+      })),
+      ...(df?.suggestion
+        ? [{ type: 'difficulty' as const, priority: 'medium' as const, text: df.suggestion }]
+        : []),
+      ...(tm?.suggestion
+        ? [{
+            type: 'time' as const,
+            priority: (tm.timeManagementRating === 'poor' ? 'high' : 'low') as Suggestion['priority'],
+            text: tm.suggestion,
+          }]
+        : []),
+      ...(tr?.hasEnoughData && tr?.suggestion
+        ? [{ type: 'trend' as const, priority: 'medium' as const, text: tr.suggestion }]
+        : []),
+    ];
+    const priorityOrder: Record<Suggestion['priority'], number> = { high: 1, medium: 2, low: 3 };
+    derivedSuggestions.sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
+    setSuggestions(derivedSuggestions);
   };
 
   const handleRefreshPlan = async () => {

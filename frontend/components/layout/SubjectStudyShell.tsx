@@ -140,7 +140,7 @@ export default function SubjectStudyShell({
     <div className="relative min-h-screen overflow-x-clip bg-[#fdfaf7] text-slate-800 dark:bg-[#0b1120] dark:text-slate-100">
       <div
         className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-90 dark:hidden"
-        style={{ backgroundImage: "url('/images/study-bg-20260705b.png')" }}
+        style={{ backgroundImage: "url('/images/study-bg-20260705b.webp')" }}
       />
       <div className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-br from-rose-50/45 via-white/35 to-sky-50/45 dark:hidden" />
       <div className="pointer-events-none fixed inset-0 z-0 hidden dark:block dark:bg-[radial-gradient(ellipse_at_top_right,_rgba(244,63,94,0.09),_transparent_55%),radial-gradient(ellipse_at_bottom_left,_rgba(56,189,248,0.07),_transparent_55%)]" />

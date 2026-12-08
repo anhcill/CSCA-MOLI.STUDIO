@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export const INK_RESULT_BACKGROUND_SRC = '/images/exam-result-ink-bg-20260705c.png';
+export const INK_RESULT_BACKGROUND_SRC = '/images/exam-result-ink-bg-20260705c.webp';
 
 export const inkResultPanel =
   'border border-[#e8d5b8]/85 bg-[#fffaf2]/88 shadow-[0_22px_70px_rgba(129,77,33,0.16)] backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/94 dark:shadow-[0_22px_70px_rgba(0,0,0,0.32)]';

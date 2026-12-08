@@ -49,21 +49,35 @@ function restoreReadableBreaks(value: string) {
 
 function shouldRenderNaturalLanguagePlainText(value: string) {
   const text = value.trim();
-  if (!text || /[\u4e00-\u9fff]/.test(text)) return false;
+  if (!text) return false;
 
-  // Do not let the loose-math repair pass consume an entire English sentence
-  // just because it contains an assignment such as `B=0.4 T`. Explicit
-  // delimiters/commands still go through the normal Markdown + KaTeX path.
+  // Ignore fill-in-the-blank underscores (e.g. "______") and plain bracketed numbers ("[11]")
+  // while keeping LaTeX subscripts, markdown emphasis/links, code, tables, and formulas on Markdown+KaTeX.
+  const withoutBlanks = text.replace(/_{2,}/g, '');
   if (
-    /(?:\\\(|\\\[|\$\$?|\\(?:frac|dfrac|tfrac|sqrt|sin|cos|tan|cot|log|ln|lg|vec|binom|mathbb|mathrm)\b)/.test(
-      text,
-    )
+    /[\\$^_{}*`~<>|=]/.test(withoutBlanks) ||
+    /!\[|\[[^\]]*\]\([^)]*\)|\[[^\]]*\]:/.test(text) ||
+    /[\u2200-\u22ff\u2190-\u21ff\u00b0-\u00b9\u00d7\u00f7\u0391-\u03c9\u2070-\u209f\u2100-\u214f\u20d0-\u20ff]/.test(text) ||
+    /[\u{1D400}-\u{1D7FF}]/u.test(text)
   ) {
     return false;
   }
 
+  // Markdown block structures (headings, bullet/numbered lists, blockquotes) or URLs
+  if (/(^|\n)\s{0,3}(?:#{1,6}\s|[-+*]\s|\d+\.\s|>+\s)/.test(text) || /https?:\/\//i.test(text)) {
+    return false;
+  }
+
+  // Pure CJK natural language (no LaTeX/markdown/math operators) can render directly
+  // without running unified/remark/rehype-sanitize/katex per item.
+  if (/[\u4e00-\u9fff]/.test(text)) {
+    return !text.split('\n').some((line) => isLikelyLooseMathLine(line));
+  }
+
+  // Do not let the loose-math repair pass consume an entire natural-language sentence
+  // unless a line actually looks like loose math.
   const words = text.match(/\b[A-Za-z]{2,}\b/g) || [];
-  return words.length >= 4 && /[.!?:;]/.test(text);
+  return words.length >= 4 && /[.!?:;]/.test(text) && !text.split('\n').some((line) => isLikelyLooseMathLine(line));
 }
 
 function canRenderLatex(formula: string, displayMode = false) {

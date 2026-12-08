@@ -59,137 +59,140 @@ function normalizeSubjectCode(subjectCode) {
  * @returns {Promise<Object>}
  */
 async function getOverview(userId) {
-  const client = await pool.connect();
-  try {
-    // Lấy stats tổng quan
-    const overviewQuery = `
-      SELECT
-        COUNT(*)::INTEGER as total_exams,
-        COUNT(CASE WHEN status = 'completed' THEN 1 END)::INTEGER as completed_exams,
-        COALESCE(SUM(CASE WHEN status = 'completed' THEN total_correct ELSE 0 END), 0)::INTEGER as total_correct,
-        COALESCE(SUM(CASE WHEN status = 'completed' THEN total_incorrect ELSE 0 END), 0)::INTEGER as total_incorrect,
-        COALESCE(SUM(CASE WHEN status = 'completed' THEN duration_seconds ELSE 0 END), 0)::INTEGER as total_time_seconds,
-        COALESCE(AVG(CASE WHEN status = 'completed' THEN total_score ELSE NULL END), 0)::DECIMAL as avg_score,
-        COALESCE(MAX(total_score), 0)::DECIMAL as highest_score,
-        COALESCE(MIN(CASE WHEN status = 'completed' THEN total_score ELSE NULL END), 0)::DECIMAL as lowest_score,
-        COALESCE(
-          AVG(CASE WHEN status = 'completed' THEN (total_correct::DECIMAL /
-            NULLIF((SELECT total_questions FROM exams WHERE id = exam_id), 0) * 100
-          END), 0
-        )::DECIMAL as avg_percentage
-      FROM exam_attempts
-      WHERE user_id = $1
-    `;
-    const overviewResult = await client.query(overviewQuery, [userId]);
-    const overview = overviewResult.rows[0];
+  // Lấy stats tổng quan
+  const overviewQuery = `
+    SELECT
+      COUNT(*)::INTEGER as total_exams,
+      COUNT(CASE WHEN ea.status = 'completed' THEN 1 END)::INTEGER as completed_exams,
+      COALESCE(SUM(CASE WHEN ea.status = 'completed' THEN ea.total_correct ELSE 0 END), 0)::INTEGER as total_correct,
+      COALESCE(SUM(CASE WHEN ea.status = 'completed' THEN ea.total_incorrect ELSE 0 END), 0)::INTEGER as total_incorrect,
+      COALESCE(SUM(CASE WHEN ea.status = 'completed' THEN ea.duration_seconds ELSE 0 END), 0)::INTEGER as total_time_seconds,
+      COALESCE(AVG(CASE WHEN ea.status = 'completed' THEN ea.total_score END), 0)::DECIMAL as avg_score,
+      COALESCE(MAX(ea.total_score), 0)::DECIMAL as highest_score,
+      COALESCE(MIN(CASE WHEN ea.status = 'completed' THEN ea.total_score END), 0)::DECIMAL as lowest_score,
+      COALESCE(
+        AVG(CASE WHEN ea.status = 'completed' THEN
+          COALESCE(
+            ea.score_percentage,
+            ea.total_correct::DECIMAL / NULLIF(e.total_questions, 0) * 100
+          )
+        END), 0
+      )::DECIMAL as avg_percentage
+    FROM exam_attempts ea
+    LEFT JOIN exams e ON ea.exam_id = e.id
+    WHERE ea.user_id = $1
+  `;
 
-    // Lấy điểm theo môn
-    const subjectQuery = `
-      SELECT
-        s.id as subject_id,
-        s.code as subject_code,
-        s.name as subject_name,
-        COUNT(ea.id)::INTEGER as exam_count,
-        COALESCE(AVG(ea.total_score), 0)::DECIMAL as avg_score,
-        COALESCE(MAX(ea.total_score), 0)::DECIMAL as highest_score,
-        COALESCE(
-          AVG(COALESCE(ea.score_percentage, ea.total_score / NULLIF(e.total_points, 0) * 100)), 0
-        )::DECIMAL as avg_percentage,
-        COALESCE(
-          AVG(CASE WHEN ea.total_score IS NOT NULL THEN ea.total_score END), 0
-        )::DECIMAL as latest_score
-      FROM exam_attempts ea
-      JOIN exams e ON ea.exam_id = e.id
-      JOIN subjects s ON e.subject_id = s.id
-      WHERE ea.user_id = $1 AND ea.status = 'completed'
-      GROUP BY s.id, s.code, s.name
-      ORDER BY avg_score DESC
-    `;
-    const subjectResult = await client.query(subjectQuery, [userId]);
-    const subjects = subjectResult.rows;
+  // Lấy điểm theo môn
+  const subjectQuery = `
+    SELECT
+      s.id as subject_id,
+      s.code as subject_code,
+      s.name as subject_name,
+      COUNT(ea.id)::INTEGER as exam_count,
+      COALESCE(AVG(ea.total_score), 0)::DECIMAL as avg_score,
+      COALESCE(MAX(ea.total_score), 0)::DECIMAL as highest_score,
+      COALESCE(
+        AVG(COALESCE(ea.score_percentage, ea.total_score / NULLIF(e.total_points, 0) * 100)), 0
+      )::DECIMAL as avg_percentage,
+      COALESCE(
+        AVG(CASE WHEN ea.total_score IS NOT NULL THEN ea.total_score END), 0
+      )::DECIMAL as latest_score
+    FROM exam_attempts ea
+    JOIN exams e ON ea.exam_id = e.id
+    JOIN subjects s ON e.subject_id = s.id
+    WHERE ea.user_id = $1 AND ea.status = 'completed'
+    GROUP BY s.id, s.code, s.name
+    ORDER BY avg_score DESC
+  `;
 
-    // Lấy rank gần đúng (percentile)
-    const percentileQuery = `
-      WITH user_avg AS (
-        SELECT AVG(total_score) as user_avg
-        FROM exam_attempts
-        WHERE user_id = $1 AND status = 'completed'
-        GROUP BY user_id
-      ),
-      all_avgs AS (
-        SELECT AVG(total_score) as avg_score
-        FROM exam_attempts
-        WHERE status = 'completed'
-        GROUP BY user_id
-      )
-      SELECT
-        COUNT(CASE WHEN avg_score < (SELECT user_avg FROM user_avg LIMIT 1) THEN 1 END)::INTEGER as below_count,
-        COUNT(*)::INTEGER as total_users
-      FROM all_avgs
-    `;
-    const percentileResult = await client.query(percentileQuery, [userId]);
-    const percentile = percentileResult.rows[0];
-
-    let rankPercentile = 50;
-    if (percentile.total_users > 0 && percentile.below_count !== null) {
-      rankPercentile = round2(
-        ((parseInt(percentile.total_users) - parseInt(percentile.below_count)) /
-          parseInt(percentile.total_users)) * 100,
-      );
-    }
-
-    // Tính streak (ngày học liên tiếp)
-    const streakQuery = `
-      SELECT date::DATE
+  // Lấy rank gần đúng (percentile)
+  const percentileQuery = `
+    WITH user_avg AS (
+      SELECT AVG(total_score) as user_avg
       FROM exam_attempts
       WHERE user_id = $1 AND status = 'completed'
-      GROUP BY date::DATE
-      ORDER BY date::DATE DESC
-      LIMIT 30
-    `;
-    const streakResult = await client.query(streakQuery, [userId]);
-    const dates = streakResult.rows.map((r) => r.date);
-    let currentStreak = 0;
-    if (dates.length > 0) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      let checkDate = today;
-      for (const d of dates) {
-        const examDate = new Date(d);
-        examDate.setHours(0, 0, 0, 0);
-        const diff = Math.round((checkDate - examDate) / (1000 * 60 * 60 * 24));
-        if (diff <= 1) {
-          currentStreak++;
-          checkDate = examDate;
-        } else {
-          break;
-        }
+    ),
+    all_avgs AS (
+      SELECT AVG(total_score) as avg_score
+      FROM exam_attempts
+      WHERE status = 'completed'
+      GROUP BY user_id
+    )
+    SELECT
+      COUNT(CASE WHEN avg_score < (SELECT user_avg FROM user_avg) THEN 1 END)::INTEGER as below_count,
+      COUNT(*)::INTEGER as total_users
+    FROM all_avgs
+  `;
+
+  // Tính streak (ngày học liên tiếp)
+  const streakQuery = `
+    SELECT DATE(submit_time) AS activity_date
+    FROM exam_attempts
+    WHERE user_id = $1 AND status = 'completed' AND submit_time IS NOT NULL
+    GROUP BY DATE(submit_time)
+    ORDER BY activity_date DESC
+    LIMIT 30
+  `;
+
+  const [overviewResult, subjectResult, percentileResult, streakResult] = await Promise.all([
+    pool.query(overviewQuery, [userId]),
+    pool.query(subjectQuery, [userId]),
+    pool.query(percentileQuery, [userId]),
+    pool.query(streakQuery, [userId]),
+  ]);
+
+  const overview = overviewResult.rows[0];
+  const subjects = subjectResult.rows;
+  const percentile = percentileResult.rows[0];
+
+  let rankPercentile = 50;
+  if (percentile.total_users > 0 && percentile.below_count !== null) {
+    rankPercentile = round2(
+      ((parseInt(percentile.total_users) - parseInt(percentile.below_count)) /
+        parseInt(percentile.total_users)) * 100,
+    );
+  }
+
+  const dates = streakResult.rows.map((r) => r.activity_date);
+  let currentStreak = 0;
+  if (dates.length > 0) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let checkDate = today;
+    for (const d of dates) {
+      const examDate = new Date(d);
+      examDate.setHours(0, 0, 0, 0);
+      const diff = Math.round((checkDate - examDate) / (1000 * 60 * 60 * 24));
+      if (diff <= 1) {
+        currentStreak++;
+        checkDate = examDate;
+      } else {
+        break;
       }
     }
-
-    return {
-      totalExams: parseInt(overview.total_exams) || 0,
-      completedExams: parseInt(overview.completed_exams) || 0,
-      totalCorrect: parseInt(overview.total_correct) || 0,
-      totalIncorrect: parseInt(overview.total_incorrect) || 0,
-      totalTimeMinutes: Math.round((parseInt(overview.total_time_seconds) || 0) / 60),
-      avgScore: parseFloat(overview.avg_score) || 0,
-      highestScore: parseFloat(overview.highest_score) || 0,
-      lowestScore: parseFloat(overview.lowest_score) || 0,
-      avgPercentage: parseFloat(overview.avg_percentage) || 0,
-      rankPercentile,
-      currentStreak,
-      subjects: subjects.map((s) => ({
-        ...s,
-        avg_score: parseFloat(s.avg_score),
-        avg_percentage: parseFloat(s.avg_percentage),
-        highest_score: parseFloat(s.highest_score),
-        latest_score: parseFloat(s.latest_score),
-      })),
-    };
-  } finally {
-    client.release();
   }
+
+  return {
+    totalExams: parseInt(overview.total_exams) || 0,
+    completedExams: parseInt(overview.completed_exams) || 0,
+    totalCorrect: parseInt(overview.total_correct) || 0,
+    totalIncorrect: parseInt(overview.total_incorrect) || 0,
+    totalTimeMinutes: Math.round((parseInt(overview.total_time_seconds) || 0) / 60),
+    avgScore: parseFloat(overview.avg_score) || 0,
+    highestScore: parseFloat(overview.highest_score) || 0,
+    lowestScore: parseFloat(overview.lowest_score) || 0,
+    avgPercentage: parseFloat(overview.avg_percentage) || 0,
+    rankPercentile,
+    currentStreak,
+    subjects: subjects.map((s) => ({
+      ...s,
+      avg_score: parseFloat(s.avg_score),
+      avg_percentage: parseFloat(s.avg_percentage),
+      highest_score: parseFloat(s.highest_score),
+      latest_score: parseFloat(s.latest_score),
+    })),
+  };
 }
 
 // ─── 2. TOPIC ANALYSIS ───────────────────────────────────────────────────────
@@ -322,37 +325,35 @@ function generateTopicAdvice(topic) {
  * @returns {Promise<Object>}
  */
 async function analyzeDifficulty(userId) {
-  const client = await pool.connect();
-  try {
-    const query = `
-      SELECT
-        q.difficulty,
-        COUNT(DISTINCT ea.id)::INTEGER as exam_count,
-        COUNT(ua.id)::INTEGER as questions_answered,
-        SUM(CASE WHEN ua.is_correct THEN 1 ELSE 0 END)::INTEGER as correct_count,
-        SUM(CASE WHEN NOT ua.is_correct THEN 1 ELSE 0 END)::INTEGER as incorrect_count,
-        ROUND(
-          SUM(CASE WHEN ua.is_correct THEN 1 ELSE 0 END)::DECIMAL /
-          NULLIF(COUNT(ua.id), 0) * 100, 2
-        )::DECIMAL as accuracy,
-        COALESCE(
-          AVG(ua.time_spent_seconds FILTER (WHERE ua.time_spent_seconds > 0)), 0
-        )::DECIMAL as avg_time_seconds
-      FROM exam_attempts ea
-      JOIN user_answers ua ON ea.id = ua.attempt_id
-      JOIN questions q ON ua.question_id = q.id
-      WHERE ea.user_id = $1 AND ea.status = 'completed' AND q.difficulty IS NOT NULL
-      GROUP BY q.difficulty
-      ORDER BY
-        CASE q.difficulty
-          WHEN 'easy' THEN 1
-          WHEN 'medium' THEN 2
-          WHEN 'hard' THEN 3
-          ELSE 4
-        END
-    `;
+  const query = `
+    SELECT
+      q.difficulty,
+      COUNT(DISTINCT ea.id)::INTEGER as exam_count,
+      COUNT(ua.id)::INTEGER as questions_answered,
+      SUM(CASE WHEN ua.is_correct THEN 1 ELSE 0 END)::INTEGER as correct_count,
+      SUM(CASE WHEN NOT ua.is_correct THEN 1 ELSE 0 END)::INTEGER as incorrect_count,
+      ROUND(
+        SUM(CASE WHEN ua.is_correct THEN 1 ELSE 0 END)::DECIMAL /
+        NULLIF(COUNT(ua.id), 0) * 100, 2
+      )::DECIMAL as accuracy,
+      COALESCE(
+        AVG(ua.time_spent_seconds) FILTER (WHERE ua.time_spent_seconds > 0), 0
+      )::DECIMAL as avg_time_seconds
+    FROM exam_attempts ea
+    JOIN user_answers ua ON ea.id = ua.attempt_id
+    JOIN questions q ON ua.question_id = q.id
+    WHERE ea.user_id = $1 AND ea.status = 'completed' AND q.difficulty IS NOT NULL
+    GROUP BY q.difficulty
+    ORDER BY
+      CASE q.difficulty
+        WHEN 'easy' THEN 1
+        WHEN 'medium' THEN 2
+        WHEN 'hard' THEN 3
+        ELSE 4
+      END
+  `;
 
-    const result = await client.query(query, [userId]);
+  const result = await pool.query(query, [userId]);
 
     const breakdown = result.rows.map((r) => ({
       difficulty: r.difficulty,
@@ -384,15 +385,12 @@ async function analyzeDifficulty(userId) {
       suggestion = `Hãy tập trung vào câu hỏi "${weakest.difficulty === 'easy' ? 'dễ' : weakest.difficulty === 'medium' ? 'trung bình' : 'khó'}" (${weakest?.accuracy ?? 0}% đúng) - đây là phần bạn đang mất nhiều điểm nhất.`;
     }
 
-    return {
-      breakdown,
-      weakestDifficulty: weakest?.difficulty || null,
-      weakestAccuracy: weakest?.accuracy || 0,
-      suggestion,
-    };
-  } finally {
-    client.release();
-  }
+  return {
+    breakdown,
+    weakestDifficulty: weakest?.difficulty || null,
+    weakestAccuracy: weakest?.accuracy || 0,
+    suggestion,
+  };
 }
 
 // ─── 4. TREND ANALYSIS ───────────────────────────────────────────────────────
@@ -530,143 +528,135 @@ async function analyzeTrend(userId, limit = 10) {
  * @returns {Promise<Object>}
  */
 async function analyzeTimeManagement(userId) {
-  const client = await pool.connect();
-  try {
-    // Thời gian trung bình / câu hỏi
-    const avgTimeQuery = `
+  // Thời gian trung bình / câu hỏi (scan 1 lần với window function)
+  const avgTimeQuery = `
+    WITH ua_timed AS (
       SELECT
-        COALESCE(AVG(ua.time_spent_seconds), 0)::DECIMAL as overall_avg_seconds,
-        COALESCE(
-          AVG(ua.time_spent_seconds) FILTER (WHERE ua.is_correct = true), 0
-        )::DECIMAL as correct_avg_seconds,
-        COALESCE(
-          AVG(ua.time_spent_seconds) FILTER (WHERE ua.is_correct = false), 0
-        )::DECIMAL as incorrect_avg_seconds,
-        COALESCE(
-          AVG(ua.time_spent_seconds) FILTER (
-            WHERE ua.time_spent_seconds > (
-              SELECT AVG(time_spent_seconds) * 2 FROM user_answers ua2
-              JOIN exam_attempts ea2 ON ua2.attempt_id = ea2.id
-              WHERE ea2.user_id = $1 AND ea2.status = 'completed'
-            )
-          ), 0
-        )::DECIMAL as slow_avg_seconds
+        ua.time_spent_seconds,
+        ua.is_correct,
+        AVG(ua.time_spent_seconds) OVER () * 2 AS slow_threshold
       FROM exam_attempts ea
       JOIN user_answers ua ON ea.id = ua.attempt_id
       WHERE ea.user_id = $1 AND ea.status = 'completed'
         AND ua.time_spent_seconds > 0
-    `;
-    const avgResult = await client.query(avgTimeQuery, [userId]);
-    const avg = avgResult.rows[0];
+    )
+    SELECT
+      COALESCE(AVG(time_spent_seconds), 0)::DECIMAL as overall_avg_seconds,
+      COALESCE(AVG(time_spent_seconds) FILTER (WHERE is_correct = true), 0)::DECIMAL as correct_avg_seconds,
+      COALESCE(AVG(time_spent_seconds) FILTER (WHERE is_correct = false), 0)::DECIMAL as incorrect_avg_seconds,
+      COALESCE(AVG(time_spent_seconds) FILTER (WHERE time_spent_seconds > slow_threshold), 0)::DECIMAL as slow_avg_seconds
+    FROM ua_timed
+  `;
 
-    // Câu hỏi làm quá chậm (mất >2x TB)
-    const slowQuestionsQuery = `
-      WITH avg_time AS (
-        SELECT AVG(time_spent_seconds)::INTEGER as threshold
-        FROM user_answers ua
-        JOIN exam_attempts ea ON ua.attempt_id = ea.id
-        WHERE ea.user_id = $1 AND ea.status = 'completed'
-          AND ua.time_spent_seconds > 0
-      )
-      SELECT
-        q.id as question_id,
-        q.question_text,
-        q.question_category,
-        q.difficulty,
-        COUNT(ua.id)::INTEGER as attempt_count,
-        AVG(ua.time_spent_seconds)::DECIMAL as avg_time,
-        SUM(CASE WHEN ua.is_correct THEN 1 ELSE 0 END)::INTEGER as correct_count,
-        ROUND(
-          SUM(CASE WHEN ua.is_correct THEN 1 ELSE 0 END)::DECIMAL /
-          COUNT(ua.id) * 100, 2
-        )::DECIMAL as accuracy
+  // Câu hỏi làm quá chậm (mất >TB)
+  const slowQuestionsQuery = `
+    WITH avg_time AS (
+      SELECT AVG(ua.time_spent_seconds)::INTEGER as threshold
       FROM user_answers ua
       JOIN exam_attempts ea ON ua.attempt_id = ea.id
-      JOIN questions q ON ua.question_id = q.id
       WHERE ea.user_id = $1 AND ea.status = 'completed'
-        AND ua.time_spent_seconds > (SELECT threshold FROM avg_time)
-      GROUP BY q.id, q.question_text, q.question_category, q.difficulty
-      HAVING COUNT(ua.id) >= 2
-      ORDER BY AVG(ua.time_spent_seconds) DESC
-      LIMIT 10
-    `;
-    const slowResult = await client.query(slowQuestionsQuery, [userId]);
+        AND ua.time_spent_seconds > 0
+    )
+    SELECT
+      q.id as question_id,
+      q.question_text,
+      q.question_category,
+      q.difficulty,
+      COUNT(ua.id)::INTEGER as attempt_count,
+      AVG(ua.time_spent_seconds)::DECIMAL as avg_time,
+      SUM(CASE WHEN ua.is_correct THEN 1 ELSE 0 END)::INTEGER as correct_count,
+      ROUND(
+        SUM(CASE WHEN ua.is_correct THEN 1 ELSE 0 END)::DECIMAL /
+        COUNT(ua.id) * 100, 2
+      )::DECIMAL as accuracy
+    FROM user_answers ua
+    JOIN exam_attempts ea ON ua.attempt_id = ea.id
+    JOIN questions q ON ua.question_id = q.id
+    WHERE ea.user_id = $1 AND ea.status = 'completed'
+      AND ua.time_spent_seconds > (SELECT threshold FROM avg_time)
+    GROUP BY q.id, q.question_text, q.question_category, q.difficulty
+    HAVING COUNT(ua.id) >= 2
+    ORDER BY AVG(ua.time_spent_seconds) DESC
+    LIMIT 10
+  `;
 
-    // Thời gian trung bình / đề
-    const examTimeQuery = `
-      SELECT
-        ea.id,
-        e.title as exam_title,
-        s.name as subject_name,
-        e.total_questions,
-        e.duration as exam_duration,
-        ea.duration_seconds,
-        ROUND(
-          ea.duration_seconds::DECIMAL / NULLIF(e.total_questions, 0), 1
-        )::DECIMAL as seconds_per_question,
-        ROUND(
-          ea.duration_seconds::DECIMAL / NULLIF(e.duration * 60, 0) * 100, 1
-        )::DECIMAL as time_used_percent
-      FROM exam_attempts ea
-      JOIN exams e ON ea.exam_id = e.id
-      JOIN subjects s ON e.subject_id = s.id
-      WHERE ea.user_id = $1 AND ea.status = 'completed' AND ea.duration_seconds > 0
-      ORDER BY ea.submit_time DESC
-      LIMIT 10
-    `;
-    const examTimeResult = await client.query(examTimeQuery, [userId]);
+  // Thời gian trung bình / đề
+  const examTimeQuery = `
+    SELECT
+      ea.id,
+      e.title as exam_title,
+      s.name as subject_name,
+      e.total_questions,
+      e.duration as exam_duration,
+      ea.duration_seconds,
+      ROUND(
+        ea.duration_seconds::DECIMAL / NULLIF(e.total_questions, 0), 1
+      )::DECIMAL as seconds_per_question,
+      ROUND(
+        ea.duration_seconds::DECIMAL / NULLIF(e.duration * 60, 0) * 100, 1
+      )::DECIMAL as time_used_percent
+    FROM exam_attempts ea
+    JOIN exams e ON ea.exam_id = e.id
+    JOIN subjects s ON e.subject_id = s.id
+    WHERE ea.user_id = $1 AND ea.status = 'completed' AND ea.duration_seconds > 0
+    ORDER BY ea.submit_time DESC
+    LIMIT 10
+  `;
 
-    const overallAvgSeconds = parseFloat(avg.overall_avg_seconds) || 0;
-    const correctAvgSeconds = parseFloat(avg.correct_avg_seconds) || 0;
-    const incorrectAvgSeconds = parseFloat(avg.incorrect_avg_seconds) || 0;
+  const [avgResult, slowResult, examTimeResult] = await Promise.all([
+    pool.query(avgTimeQuery, [userId]),
+    pool.query(slowQuestionsQuery, [userId]),
+    pool.query(examTimeQuery, [userId]),
+  ]);
 
-    // Phân tích
-    let timeManagementRating;
-    let suggestion;
+  const avg = avgResult.rows[0];
+  const overallAvgSeconds = parseFloat(avg.overall_avg_seconds) || 0;
+  const correctAvgSeconds = parseFloat(avg.correct_avg_seconds) || 0;
+  const incorrectAvgSeconds = parseFloat(avg.incorrect_avg_seconds) || 0;
 
-    if (incorrectAvgSeconds > correctAvgSeconds * 1.5 && incorrectAvgSeconds > 90) {
-      timeManagementRating = "poor";
-      suggestion = "Bạn đang dành quá nhiều thời gian cho những câu sai. Hãy đặt giới hạn thời gian cho mỗi câu: khoảng 60-90 giây. Nếu chưa chắc, hãy đánh dấu và quay lại sau.";
-    } else if (overallAvgSeconds > 120) {
-      timeManagementRating = "fair";
-      suggestion = "Tốc độ làm bài của bạn khá chậm. Hãy luyện tập với giới hạn thời gian ngắn hơn thực tế để tăng tốc độ, đặc biệt với những câu easy và medium.";
-    } else if (overallAvgSeconds <= 60) {
-      timeManagementRating = "excellent";
-      suggestion = "Tốc độ làm bài của bạn rất tốt! Hãy đảm bảo bạn không làm cẩu thả ở những câu dễ - đôi khi làm nhanh lại dễ sai hơn.";
-    } else {
-      timeManagementRating = "good";
-      suggestion = "Quản lý thời gian của bạn khá tốt. Hãy tiếp tục duy trì và tập trung vào những dạng bài mất nhiều thời gian.";
-    }
+  let timeManagementRating;
+  let suggestion;
 
-    return {
-      overallAvgSeconds,
-      correctAvgSeconds: round2(correctAvgSeconds),
-      incorrectAvgSeconds: round2(incorrectAvgSeconds),
-      timeManagementRating,
-      suggestion,
-      slowQuestions: slowResult.rows.map((q) => ({
-        questionId: q.question_id,
-        questionText: q.question_text?.substring(0, 100) + (q.question_text?.length > 100 ? "..." : ""),
-        category: q.question_category,
-        difficulty: q.difficulty,
-        attemptCount: parseInt(q.attempt_count),
-        avgTimeSeconds: parseFloat(q.avg_time) || 0,
-        accuracy: parseFloat(q.accuracy) || 0,
-      })),
-      recentExamTimes: examTimeResult.rows.map((e) => ({
-        examId: e.id,
-        examTitle: e.exam_title,
-        subjectName: e.subject_name,
-        totalQuestions: e.total_questions,
-        examDurationMinutes: e.exam_duration,
-        actualDurationSeconds: parseInt(e.duration_seconds),
-        secondsPerQuestion: parseFloat(e.seconds_per_question) || 0,
-        timeUsedPercent: parseFloat(e.time_used_percent) || 0,
-      })),
-    };
-  } finally {
-    client.release();
+  if (incorrectAvgSeconds > correctAvgSeconds * 1.5 && incorrectAvgSeconds > 90) {
+    timeManagementRating = "poor";
+    suggestion = "Bạn đang dành quá nhiều thời gian cho những câu sai. Hãy đặt giới hạn thời gian cho mỗi câu: khoảng 60-90 giây. Nếu chưa chắc, hãy đánh dấu và quay lại sau.";
+  } else if (overallAvgSeconds > 120) {
+    timeManagementRating = "fair";
+    suggestion = "Tốc độ làm bài của bạn khá chậm. Hãy luyện tập với giới hạn thời gian ngắn hơn thực tế để tăng tốc độ, đặc biệt với những câu easy và medium.";
+  } else if (overallAvgSeconds <= 60) {
+    timeManagementRating = "excellent";
+    suggestion = "Tốc độ làm bài của bạn rất tốt! Hãy đảm bảo bạn không làm cẩu thả ở những câu dễ - đôi khi làm nhanh lại dễ sai hơn.";
+  } else {
+    timeManagementRating = "good";
+    suggestion = "Quản lý thời gian của bạn khá tốt. Hãy tiếp tục duy trì và tập trung vào những dạng bài mất nhiều thời gian.";
   }
+
+  return {
+    overallAvgSeconds,
+    correctAvgSeconds: round2(correctAvgSeconds),
+    incorrectAvgSeconds: round2(incorrectAvgSeconds),
+    timeManagementRating,
+    suggestion,
+    slowQuestions: slowResult.rows.map((q) => ({
+      questionId: q.question_id,
+      questionText: q.question_text?.substring(0, 100) + (q.question_text?.length > 100 ? "..." : ""),
+      category: q.question_category,
+      difficulty: q.difficulty,
+      attemptCount: parseInt(q.attempt_count),
+      avgTimeSeconds: parseFloat(q.avg_time) || 0,
+      accuracy: parseFloat(q.accuracy) || 0,
+    })),
+    recentExamTimes: examTimeResult.rows.map((e) => ({
+      examId: e.id,
+      examTitle: e.exam_title,
+      subjectName: e.subject_name,
+      totalQuestions: e.total_questions,
+      examDurationMinutes: e.exam_duration,
+      actualDurationSeconds: parseInt(e.duration_seconds),
+      secondsPerQuestion: parseFloat(e.seconds_per_question) || 0,
+      timeUsedPercent: parseFloat(e.time_used_percent) || 0,
+    })),
+  };
 }
 
 // ─── 6. RECOMMEND NEXT EXAMS ──────────────────────────────────────────────────
@@ -677,102 +667,98 @@ async function analyzeTimeManagement(userId) {
  * @returns {Promise<Object>}
  */
 async function recommendNextExams(userId, subjectCode = null) {
-  const client = await pool.connect();
-  try {
-    const normalizedSubjectCode = normalizeSubjectCode(subjectCode);
-    // Lấy user info để kiểm tra VIP
-    const userQuery = `SELECT is_vip FROM users WHERE id = $1`;
-    const userResult = await client.query(userQuery, [userId]);
-    const isVip = userResult.rows[0]?.is_vip ?? false;
+  const normalizedSubjectCode = normalizeSubjectCode(subjectCode);
+  const userQuery = `SELECT is_vip FROM users WHERE id = $1`;
+  const weakTopicsQuery = `
+    SELECT
+      qt.id as topic_id,
+      qt.name as topic_name,
+      s.id as subject_id,
+      s.code as subject_code,
+      s.name as subject_name,
+      uts.error_percentage,
+      uts.total_questions
+    FROM user_topic_stats uts
+    JOIN question_topics qt ON uts.topic_id = qt.id
+    JOIN subjects s ON uts.subject_id = s.id
+    WHERE uts.user_id = $1
+      AND ($2::text IS NULL OR s.code = $2)
+    ORDER BY uts.error_percentage DESC
+    LIMIT 3
+  `;
 
-    // Lấy các chủ đề yếu nhất
-    const weakTopicsQuery = `
-      SELECT
-        qt.id as topic_id,
-        qt.name as topic_name,
-        s.id as subject_id,
-        s.code as subject_code,
-        s.name as subject_name,
-        uts.error_percentage,
-        uts.total_questions
-      FROM user_topic_stats uts
-      JOIN question_topics qt ON uts.topic_id = qt.id
-      JOIN subjects s ON uts.subject_id = s.id
-      WHERE uts.user_id = $1
-        AND ($2::text IS NULL OR s.code = $2)
-      ORDER BY uts.error_percentage DESC
-      LIMIT 3
-    `;
-    const weakResult = await client.query(weakTopicsQuery, [userId, normalizedSubjectCode]);
-    const weakTopics = weakResult.rows;
+  const availableExamsQuery = `
+    SELECT
+      e.id,
+      e.title,
+      e.code as exam_code,
+      e.total_questions,
+      e.duration,
+      e.difficulty_level,
+      e.is_premium,
+      s.id as subject_id,
+      s.code as subject_code,
+      s.name as subject_name
+    FROM exams e
+    JOIN subjects s ON e.subject_id = s.id
+    WHERE e.status = 'published'
+      AND e.deleted_at IS NULL
+      AND ($2 = true OR e.is_premium = false)
+      AND ($3::text IS NULL OR s.code = $3)
+      AND NOT EXISTS (
+        SELECT 1 FROM exam_attempts ea
+        WHERE ea.user_id = $1 AND ea.status = 'completed' AND ea.exam_id = e.id
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM user_recommended_exams er
+        WHERE er.user_id = $1 AND er.exam_id = e.id
+          AND er.is_completed = false
+          AND er.created_at > NOW() - INTERVAL '7 days'
+      )
+    ORDER BY e.difficulty_level ASC
+    LIMIT 5
+  `;
 
-    // Lấy đề thi chưa làm hoặc chưa làm gần đây
-    const availableExamsQuery = `
-      SELECT
-        e.id,
-        e.title,
-        e.code as exam_code,
-        e.total_questions,
-        e.duration,
-        e.difficulty_level,
-        e.is_premium,
-        s.id as subject_id,
-        s.code as subject_code,
-        s.name as subject_name
-      FROM exams e
-      JOIN subjects s ON e.subject_id = s.id
-      WHERE e.status = 'published'
-        AND e.deleted_at IS NULL
-        AND ($2 = true OR e.is_premium = false)
-        AND ($3::text IS NULL OR s.code = $3)
-        AND e.id NOT IN (
-          SELECT ea.exam_id
-          FROM exam_attempts ea
-          WHERE ea.user_id = $1 AND ea.status = 'completed'
-        )
-        AND e.id NOT IN (
-          SELECT er.exam_id
-          FROM user_recommended_exams er
-          WHERE er.user_id = $1
-            AND er.is_completed = false
-            AND er.created_at > NOW() - INTERVAL '7 days'
-        )
-      ORDER BY e.difficulty_level ASC
-      LIMIT 5
-    `;
-    const availableResult = await client.query(availableExamsQuery, [
-      userId,
-      isVip,
-      normalizedSubjectCode,
-    ]);
+  const lowScoreExamsQuery = `
+    SELECT
+      e.id,
+      e.title,
+      e.code as exam_code,
+      e.total_questions,
+      e.duration,
+      e.difficulty_level,
+      e.is_premium,
+      s.id as subject_id,
+      s.code as subject_code,
+      s.name as subject_name,
+      MAX(ea.total_score) as best_score,
+      COUNT(ea.id)::INTEGER as attempt_count
+    FROM exam_attempts ea
+    JOIN exams e ON ea.exam_id = e.id
+    JOIN subjects s ON e.subject_id = s.id
+    WHERE ea.user_id = $1 AND ea.status = 'completed'
+      AND ($2::text IS NULL OR s.code = $2)
+    GROUP BY e.id, e.title, e.code, e.total_questions, e.duration,
+             e.difficulty_level, e.is_premium, s.id, s.code, s.name
+    HAVING MAX(ea.total_score) < 70
+    ORDER BY MAX(ea.total_score) ASC
+    LIMIT 3
+  `;
 
-    // Nếu không đủ đề, lấy thêm đề đã làm rồi nhưng score thấp
-    const lowScoreExamsQuery = `
-      SELECT
-        e.id,
-        e.title,
-        e.code as exam_code,
-        e.total_questions,
-        e.duration,
-        e.difficulty_level,
-        e.is_premium,
-        s.id as subject_id,
-        s.code as subject_code,
-        s.name as subject_name,
-        MAX(ea.total_score) as best_score,
-        COUNT(ea.id)::INTEGER as attempt_count
-      FROM exam_attempts ea
-      JOIN exams e ON ea.exam_id = e.id
-      JOIN subjects s ON e.subject_id = s.id
-      WHERE ea.user_id = $1 AND ea.status = 'completed'
-        AND ($2::text IS NULL OR s.code = $2)
-      GROUP BY e.id, e.title, e.code, e.total_questions, e.duration,
-               e.difficulty_level, e.is_premium, s.id, s.code, s.name
-      HAVING MAX(ea.total_score) < 70
-      ORDER BY MAX(ea.total_score) ASC
-      LIMIT 3
-    `;
-    const lowScoreResult = await client.query(lowScoreExamsQuery, [userId, normalizedSubjectCode]);
+  const [userResult, weakResult, lowScoreResult] = await Promise.all([
+    pool.query(userQuery, [userId]),
+    pool.query(weakTopicsQuery, [userId, normalizedSubjectCode]),
+    pool.query(lowScoreExamsQuery, [userId, normalizedSubjectCode]),
+  ]);
+
+  const isVip = userResult.rows[0]?.is_vip ?? false;
+  const weakTopics = weakResult.rows;
+
+  const availableResult = await pool.query(availableExamsQuery, [
+    userId,
+    isVip,
+    normalizedSubjectCode,
+  ]);
 
     const buildReason = (topic) => {
       if (topic) {
@@ -825,24 +811,24 @@ async function recommendNextExams(userId, subjectCode = null) {
       return unique;
     }, []).slice(0, 6);
 
-    // Lưu recommendations vào DB
+    // Lưu recommendations vào DB trong 1 query batch thay vì loop
     if (recommendations.length > 0) {
-      const insertQuery = `
-        INSERT INTO user_recommended_exams (user_id, exam_id, reason, priority)
-        VALUES ($1, $2, $3, $4)
-        ON CONFLICT (user_id, exam_id) DO UPDATE SET
-          reason = $3,
-          priority = $4,
-          created_at = CURRENT_TIMESTAMP
-      `;
-      for (const rec of recommendations.slice(0, 5)) {
-        await client.query(insertQuery, [
+      const topRecs = recommendations.slice(0, 5);
+      await pool.query(
+        `INSERT INTO user_recommended_exams (user_id, exam_id, reason, priority)
+         SELECT $1, u.exam_id, u.reason, u.priority
+         FROM UNNEST($2::int[], $3::text[], $4::int[]) AS u(exam_id, reason, priority)
+         ON CONFLICT (user_id, exam_id) DO UPDATE SET
+           reason = EXCLUDED.reason,
+           priority = EXCLUDED.priority,
+           created_at = CURRENT_TIMESTAMP`,
+        [
           userId,
-          rec.id,
-          rec.reason?.text || "Gợi ý",
-          rec.priority,
-        ]);
-      }
+          topRecs.map((r) => r.id),
+          topRecs.map((r) => r.reason?.text || "Gợi ý"),
+          topRecs.map((r) => r.priority),
+        ],
+      );
     }
 
     return {
@@ -869,9 +855,6 @@ async function recommendNextExams(userId, subjectCode = null) {
         errorPercentage: parseFloat(t.error_percentage) || 0,
       })),
     };
-  } finally {
-    client.release();
-  }
 }
 
 // ─── 7. GENERATE STUDY PLAN ──────────────────────────────────────────────────
@@ -1061,10 +1044,10 @@ async function generateStudyPlan(userId, subjectCode = null, options = {}) {
  * @param {number} userId
  * @returns {Promise<Object>}
  */
-async function getFullAnalysis(userId) {
+async function getFullAnalysis(userId, prefetchedOverview = null) {
   const [overview, topics, difficulty, trend, timeMgmt, recommendations] =
     await Promise.all([
-      getOverview(userId),
+      prefetchedOverview ? Promise.resolve(prefetchedOverview) : getOverview(userId),
       analyzeTopics(userId),
       analyzeDifficulty(userId),
       analyzeTrend(userId),
@@ -1533,9 +1516,8 @@ async function analyzeWeekdayPattern(userId) {
  * @returns {Promise<Object>}
  */
 async function getHardestExams(userId) {
-  const client = await pool.connect();
-  try {
-    const query = `
+  const query = `
+    WITH user_stats AS (
       SELECT
         e.id,
         e.title,
@@ -1543,78 +1525,85 @@ async function getHardestExams(userId) {
         s.name as subject_name,
         s.code as subject_code,
         e.total_questions,
+        e.total_points,
         COUNT(ea.id)::INTEGER as total_attempts,
         COALESCE(
-          AVG(CASE WHEN ea.status = 'completed'
-            THEN COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100)
-          END), 0
+          AVG(COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100)), 0
         )::DECIMAL as user_avg_percentage,
         COALESCE(
-          MAX(CASE WHEN ea.status = 'completed'
-            THEN COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100)
-          END), 0
+          MAX(COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100)), 0
         )::DECIMAL as user_best_percentage,
-        COALESCE(
-          AVG(CASE WHEN ea.status = 'completed' THEN ea.total_score END), 0
-        )::DECIMAL as user_avg_score,
+        COALESCE(AVG(ea.total_score), 0)::DECIMAL as user_avg_score,
         COALESCE(
           ROUND(
-            COUNT(DISTINCT CASE WHEN
-              ea.status = 'completed' AND
-              COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100) >= 60
-            THEN ea.id END)::DECIMAL /
-            NULLIF(COUNT(DISTINCT CASE WHEN ea.status = 'completed' THEN ea.id END), 0) * 100, 1
+            COUNT(CASE WHEN COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100) >= 60 THEN 1 END)::DECIMAL /
+            NULLIF(COUNT(ea.id), 0) * 100, 1
           ), 0
-        )::DECIMAL as user_pass_rate,
-        COALESCE(
-          AVG(CASE WHEN ea.status = 'completed'
-            THEN ROUND(
-              COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100), 1
-            ) END), 0
-        )::DECIMAL as overall_avg_percentage,
-        COALESCE(
-          ROUND(
-            COUNT(DISTINCT CASE WHEN
-              ea_all.status = 'completed' AND
-              COALESCE(ea_all.score_percentage, ea_all.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100) >= 60
-            THEN ea_all.id END)::DECIMAL /
-            NULLIF(COUNT(DISTINCT CASE WHEN ea_all.status = 'completed' THEN ea_all.id END), 0) * 100, 1
-          ), 0
-        )::DECIMAL as overall_pass_rate
+        )::DECIMAL as user_pass_rate
       FROM exam_attempts ea
       JOIN exams e ON ea.exam_id = e.id
       JOIN subjects s ON e.subject_id = s.id
-      LEFT JOIN exam_attempts ea_all ON e.id = ea_all.exam_id
       WHERE ea.user_id = $1 AND ea.status = 'completed'
-      GROUP BY e.id, e.title, e.difficulty_level, s.name, s.code, e.total_questions
+      GROUP BY e.id, e.title, e.difficulty_level, s.name, s.code, e.total_questions, e.total_points
       HAVING COUNT(ea.id) >= 1
-      ORDER BY user_avg_percentage ASC, user_pass_rate ASC
-      LIMIT 5
-    `;
+    ),
+    overall_stats AS (
+      SELECT
+        ea_all.exam_id,
+        COALESCE(
+          AVG(ROUND(COALESCE(ea_all.score_percentage, ea_all.total_score::DECIMAL / NULLIF(us.total_points, 0) * 100), 1)), 0
+        )::DECIMAL as overall_avg_percentage,
+        COALESCE(
+          ROUND(
+            COUNT(CASE WHEN COALESCE(ea_all.score_percentage, ea_all.total_score::DECIMAL / NULLIF(us.total_points, 0) * 100) >= 60 THEN 1 END)::DECIMAL /
+            NULLIF(COUNT(ea_all.id), 0) * 100, 1
+          ), 0
+        )::DECIMAL as overall_pass_rate
+      FROM exam_attempts ea_all
+      JOIN user_stats us ON ea_all.exam_id = us.id
+      WHERE ea_all.status = 'completed'
+      GROUP BY ea_all.exam_id
+    )
+    SELECT
+      us.id,
+      us.title,
+      us.difficulty_level,
+      us.subject_name,
+      us.subject_code,
+      us.total_questions,
+      us.total_attempts,
+      us.user_avg_percentage,
+      us.user_best_percentage,
+      us.user_avg_score,
+      us.user_pass_rate,
+      COALESCE(os.overall_avg_percentage, 0)::DECIMAL as overall_avg_percentage,
+      COALESCE(os.overall_pass_rate, 0)::DECIMAL as overall_pass_rate
+    FROM user_stats us
+    LEFT JOIN overall_stats os ON os.exam_id = us.id
+    ORDER BY us.user_avg_percentage ASC, us.user_pass_rate ASC
+    LIMIT 5
+  `;
 
-    const result = await client.query(query, [userId]);
+  const result = await pool.query(query, [userId]);
 
-    return {
-      hardestExams: result.rows.map((r) => ({
-        examId: r.id,
-        title: r.title,
-        difficultyLevel: r.difficulty_level,
-        subjectName: r.subject_name,
-        subjectCode: r.subject_code,
-        totalQuestions: parseInt(r.total_questions) || 0,
-        userAttempts: parseInt(r.total_attempts) || 0,
-        userAvgPercentage: parseFloat(r.user_avg_percentage) || 0,
-        userBestPercentage: parseFloat(r.user_best_percentage) || 0,
-        userAvgScore: parseFloat(r.user_avg_score) || 0,
-        userPassRate: parseFloat(r.user_pass_rate) || 0,
-        overallAvgPercentage: parseFloat(r.overall_avg_percentage) || 0,
-        overallPassRate: parseFloat(r.overall_pass_rate) || 0,
-      })),
-      hasEnoughData: result.rows.length > 0,
-    };
-  } finally {
-    client.release();
-  }
+  return {
+    hardestExams: result.rows.map((r) => ({
+      examId: r.id,
+      title: r.title,
+      difficultyLevel: r.difficulty_level,
+      subjectName: r.subject_name,
+      subjectCode: r.subject_code,
+      totalQuestions: parseInt(r.total_questions) || 0,
+      userAttempts: parseInt(r.total_attempts) || 0,
+      userAvgPercentage: parseFloat(r.user_avg_percentage) || 0,
+      userBestPercentage: parseFloat(r.user_best_percentage) || 0,
+      userAvgScore: parseFloat(r.user_avg_score) || 0,
+      userPassRate: parseFloat(r.user_pass_rate) || 0,
+      overallAvgPercentage: parseFloat(r.overall_avg_percentage) || 0,
+      overallPassRate: parseFloat(r.overall_pass_rate) || 0,
+    })),
+    hasEnoughData: result.rows.length > 0,
+  };
 }
 
 // ─── Module exports ───────────────────────────────────────────────────────────

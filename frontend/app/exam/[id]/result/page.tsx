@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { FiCheckCircle, FiXCircle, FiClock, FiAward, FiHome, FiRotateCw, FiRefreshCw, FiMessageCircle, FiBarChart2, FiBookOpen, FiCpu, FiPrinter, FiZap, FiArrowLeft, FiFlag, FiFileText, FiX, FiStar, FiEye } from 'react-icons/fi';
+import { FiCheckCircle, FiXCircle, FiClock, FiAward, FiHome, FiRotateCw, FiRefreshCw, FiMessageCircle, FiBarChart2, FiBookOpen, FiCpu, FiPrinter, FiZap, FiArrowLeft, FiFlag, FiFileText, FiX, FiStar } from 'react-icons/fi';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import examApi, { QuestionReportType } from '@/lib/api/exams';
 import { authFetch } from '@/lib/utils/authFetch';
@@ -14,10 +14,7 @@ import { canUseAI } from '@/lib/utils/permissions';
 import RichMathText from '@/components/common/RichMathText';
 import AIFormattedText from '@/components/ai/AIFormattedText';
 import { createWeakTopicPractice, createWrongQuestionPractice, saveBookmark } from '@/lib/api/insights';
-import AiAnalyzingOverlay from '@/components/common/AiAnalyzingOverlay';
-import BilingualMathText from '@/components/exam/result/BilingualMathText';
-import QuestionExplanationBlock from '@/components/exam/result/QuestionExplanationBlock';
-import ReviewAIButtons from '@/components/exam/result/ReviewAIButtons';
+import ReviewQuestionCard, { type IndexedReviewItem } from '@/components/exam/result/ReviewQuestionCard';
 import ReviewAIHost, { type ReviewAIHostHandle } from '@/components/exam/result/ReviewAIHost';
 import PdfComparisonDocument from '@/components/exam/result/PdfComparisonDocument';
 import type { ReviewAIMode } from '@/components/exam/result/types';
@@ -229,11 +226,15 @@ function ExamResultContent() {
   const [solutionViewerOpen, setSolutionViewerOpen] = useState(false);
   const [comparisonUrls, setComparisonUrls] = useState<{ paper: string; solution: string } | null>(null);
   const [questionFilter, setQuestionFilter] = useState<SmartQuestionFilter>('all');
+  const [reviewPage, setReviewPage] = useState(1);
+  const [showAllReview, setShowAllReview] = useState(false);
   const [retryMistakeMode, setRetryMistakeMode] = useState(false);
   const [retryAnswers, setRetryAnswers] = useState<Record<string, string>>({});
   const [revealedRetryKeys, setRevealedRetryKeys] = useState<Set<string>>(new Set());
   const [notebookEntries, setNotebookEntries] = useState<MistakeNotebookEntry[]>([]);
   const reviewSectionAnchorRef = useRef<HTMLDivElement>(null);
+  const aiRequestedAttemptRef = useRef<number | null>(null);
+  const REVIEW_PAGE_SIZE = 15;
 
   useEffect(() => {
     const entries = readMistakeNotebookFromStorage();
@@ -285,7 +286,7 @@ function ExamResultContent() {
   }, [attemptId]);
 
   useEffect(() => {
-    if (hasAIAccess && result?.id && !result.is_room_exam && !result.review_locked && !aiAnalysis && !aiLoading) {
+    if (hasAIAccess && result?.id && !result.is_room_exam && !result.review_locked) {
       loadAIAnalysis(result.id);
     }
   }, [hasAIAccess, result?.id, result?.is_room_exam, result?.review_locked]);
@@ -321,9 +322,6 @@ function ExamResultContent() {
       setLoading(true);
       const data = await examApi.getAttemptDetail(Number(attemptId));
       setResult(data);
-      if (hasAIAccess && data.id && !data.is_room_exam && !data.review_locked) {
-        loadAIAnalysis(data.id);
-      }
     } catch (error: any) {
       console.error('Error fetching result:', error);
       if (error?.response?.status === 401) {
@@ -335,13 +333,14 @@ function ExamResultContent() {
     }
   };
 
-  const loadAIAnalysis = async (attemptId: number) => {
+  const loadAIAnalysis = async (targetAttemptId: number, force = false) => {
     if (!hasAIAccess) return;
-    // Không load lại nếu đã có analysis rồi
-    if (aiAnalysis && aiAnalysis.attempt?.id === attemptId) return;
+    if (!force && aiRequestedAttemptRef.current === targetAttemptId) return;
+    if (!force && aiAnalysis && aiAnalysis.attempt?.id === targetAttemptId) return;
+    aiRequestedAttemptRef.current = targetAttemptId;
     try {
       setAiLoading(true);
-      const res = await authFetch(`/api/ai/exam-result/${attemptId}`, { method: 'POST' });
+      const res = await authFetch(`/api/ai/exam-result/${targetAttemptId}`, { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         setAiAnalysis(data);
@@ -349,6 +348,9 @@ function ExamResultContent() {
         setAiLoaded(true);
       }
     } catch (error) {
+      if (aiRequestedAttemptRef.current === targetAttemptId) {
+        aiRequestedAttemptRef.current = null;
+      }
       console.error('AI analysis error:', error);
     } finally {
       setAiLoading(false);
@@ -416,7 +418,7 @@ function ExamResultContent() {
     setComparisonUrls(null);
   };
 
-  const handleToggleMistakeNotebook = async (question: QuestionResult, index: number) => {
+  const handleToggleMistakeNotebook = useCallback(async (question: QuestionResult, index: number) => {
     const qKey = getMistakeQuestionKey(question, index, result?.exam_id || examId);
     const questionId = question.question_id || question.id;
     const currentlySaved = isQuestionInMistakeNotebook(question, index);
@@ -485,7 +487,7 @@ function ExamResultContent() {
         console.warn('Sync bookmark API warning:', error);
       }
     }
-  };
+  }, [result?.exam_id, result?.id, result?.exam_title, result?.subject_name, examId, isQuestionInMistakeNotebook]);
 
   const handleSaveAllMistakesToNotebook = () => {
     if (!result?.answers?.length) return;
@@ -532,6 +534,7 @@ function ExamResultContent() {
   };
 
   const handleToggleRetryMistakeMode = () => {
+    setReviewPage(1);
     setRetryMistakeMode((prev) => {
       const next = !prev;
       if (next) {
@@ -547,6 +550,7 @@ function ExamResultContent() {
 
   const handleStartQuickRetryMistakes = () => {
     setActiveTab('review');
+    setReviewPage(1);
     setRetryMistakeMode(true);
     setRetryAnswers({});
     setRevealedRetryKeys(new Set());
@@ -558,14 +562,18 @@ function ExamResultContent() {
     }, 50);
   };
 
-  const handleSelectRetryOption = (qKey: string, optionKey: string) => {
+  const handleSelectRetryOption = useCallback((qKey: string, optionKey: string) => {
     setRetryAnswers((prev) => ({
       ...prev,
       [qKey]: optionKey,
     }));
-  };
+  }, []);
 
-  const handleResetSingleRetryQuestion = (qKey: string) => {
+  const handleRevealRetryQuestion = useCallback((qKey: string) => {
+    setRevealedRetryKeys((prev) => new Set(prev).add(qKey));
+  }, []);
+
+  const handleResetSingleRetryQuestion = useCallback((qKey: string) => {
     setRetryAnswers((prev) => {
       const next = { ...prev };
       delete next[qKey];
@@ -576,7 +584,15 @@ function ExamResultContent() {
       next.delete(qKey);
       return next;
     });
-  };
+  }, []);
+
+  const handleOpenReportModal = useCallback((q: QuestionResult) => {
+    setReportQuestion(q);
+  }, []);
+
+  const handleOpenGradeModal = useCallback((q: QuestionResult) => {
+    setShowGradeModal(q);
+  }, []);
 
   const openReviewAI = useCallback((question: QuestionResult, mode: ReviewAIMode) => {
     reviewAIHostRef.current?.open(question, mode);
@@ -612,6 +628,144 @@ function ExamResultContent() {
       setReportSubmitting(false);
     }
   };
+
+  const answers = useMemo(() => result?.answers ?? [], [result?.answers]);
+
+  const { totalCorrect, totalIncorrect, totalUnanswered, totalPending, total, score100, score10, accuracy } = useMemo(() => {
+    const tCorrect = result?.total_correct ?? answers.filter(a => a.is_correct).length;
+    const tIncorrect = result?.total_incorrect ?? answers.filter(a => a.selected_answer_key && a.is_correct === false).length;
+    const tUnanswered = result?.total_unanswered ?? answers.filter(a => !a.selected_answer_key).length;
+    const tPending = Number(result?.total_pending_grading) || 0;
+    const tTotal = result?.total_questions || answers.length || 1;
+    const rawScore = Number(result?.total_score) || 0;
+    const fallbackPossible = answers.reduce((sum, answer) => sum + (Number(answer.points) || 0), 0) || tTotal;
+    const possible = Number(result?.total_possible_score) || fallbackPossible;
+    const storedPct = Number(result?.score_percentage);
+    const s100 = Number.isFinite(storedPct)
+      ? Math.max(0, Math.min(100, storedPct))
+      : Number.isFinite(Number(result?.score_scale_100))
+        ? Number(result?.score_scale_100)
+        : possible > 0
+          ? Math.max(0, Math.min(100, (rawScore / possible) * 100))
+          : (tCorrect / tTotal) * 100;
+    const s10 = Number.isFinite(Number(result?.score_scale_10)) ? Number(result?.score_scale_10) : s100 / 10;
+    return {
+      totalCorrect: tCorrect,
+      totalIncorrect: tIncorrect,
+      totalUnanswered: tUnanswered,
+      totalPending: tPending,
+      total: tTotal,
+      score100: s100,
+      score10: s10,
+      accuracy: Math.round(s100),
+    };
+  }, [result, answers]);
+
+  const pieData = useMemo(
+    () =>
+      [
+        { name: 'Đúng', value: totalCorrect, color: '#22c55e' },
+        { name: 'Sai', value: totalIncorrect, color: '#ef4444' },
+        { name: 'Bỏ qua', value: totalUnanswered, color: '#9ca3af' },
+        { name: 'Chờ chấm', value: totalPending, color: '#f59e0b' },
+      ].filter((d) => d.value > 0),
+    [totalCorrect, totalIncorrect, totalUnanswered, totalPending]
+  );
+
+  const topicBreakdown = useMemo(
+    () =>
+      Object.values(
+        answers.reduce<Record<string, { name: string; total: number; incorrect: number; correct: number }>>((acc, answer) => {
+          const name = answer.topic_name || answer.question_category || answer.difficulty || 'Chưa phân loại';
+          if (!acc[name]) acc[name] = { name, total: 0, incorrect: 0, correct: 0 };
+          acc[name].total += 1;
+          if (answer.is_correct) acc[name].correct += 1;
+          else acc[name].incorrect += 1;
+          return acc;
+        }, {})
+      ).sort((a, b) => b.incorrect - a.incorrect),
+    [answers]
+  );
+
+  const indexedAnswers: IndexedReviewItem[] = useMemo(
+    () =>
+      answers.map((q, originalIndex) => ({
+        q,
+        originalIndex,
+        status: getQuestionReviewStatus(q),
+        qKey: getMistakeQuestionKey(q, originalIndex, result?.exam_id || examId),
+        isSavedInNotebook: isQuestionInMistakeNotebook(q, originalIndex),
+      })),
+    [answers, result?.exam_id, examId, isQuestionInMistakeNotebook]
+  );
+
+  const filterCounts = useMemo(() => {
+    let incorrect = 0;
+    let unanswered = 0;
+    let correct = 0;
+    let saved = 0;
+    for (const item of indexedAnswers) {
+      if (item.status === 'incorrect') incorrect++;
+      else if (item.status === 'unanswered') unanswered++;
+      else if (item.status === 'correct') correct++;
+      if (item.isSavedInNotebook) saved++;
+    }
+    return { all: indexedAnswers.length, incorrect, unanswered, correct, saved };
+  }, [indexedAnswers]);
+
+  const notCorrectCount = filterCounts.incorrect + filterCounts.unanswered;
+
+  const filteredReviewItems = useMemo(
+    () =>
+      indexedAnswers.filter((item) => {
+        if (retryMistakeMode) {
+          if (questionFilter === 'incorrect') return item.status === 'incorrect';
+          if (questionFilter === 'unanswered') return item.status === 'unanswered';
+          if (questionFilter === 'saved') return item.isSavedInNotebook;
+          return item.status === 'incorrect' || item.status === 'unanswered';
+        }
+        if (questionFilter === 'incorrect') return item.status === 'incorrect';
+        if (questionFilter === 'unanswered') return item.status === 'unanswered';
+        if (questionFilter === 'correct') return item.status === 'correct';
+        if (questionFilter === 'saved') return item.isSavedInNotebook;
+        return true;
+      }),
+    [indexedAnswers, retryMistakeMode, questionFilter]
+  );
+
+  const totalReviewPages = useMemo(
+    () => Math.max(1, Math.ceil(filteredReviewItems.length / REVIEW_PAGE_SIZE)),
+    [filteredReviewItems.length]
+  );
+
+  const safeReviewPage = Math.min(reviewPage, totalReviewPages);
+
+  const visibleReviewItems = useMemo(() => {
+    if (showAllReview || filteredReviewItems.length <= REVIEW_PAGE_SIZE) {
+      return filteredReviewItems;
+    }
+    const start = (safeReviewPage - 1) * REVIEW_PAGE_SIZE;
+    return filteredReviewItems.slice(start, start + REVIEW_PAGE_SIZE);
+  }, [filteredReviewItems, showAllReview, safeReviewPage]);
+
+  const retryAttemptedCount = useMemo(
+    () =>
+      filteredReviewItems.filter(
+        (item) => Boolean(retryAnswers[item.qKey]) || revealedRetryKeys.has(item.qKey)
+      ).length,
+    [filteredReviewItems, retryAnswers, revealedRetryKeys]
+  );
+
+  const retryCorrectCount = useMemo(
+    () =>
+      filteredReviewItems.filter((item) => {
+        const picked = retryAnswers[item.qKey];
+        if (!picked) return false;
+        const matchedOpt = (item.q.options ?? []).find((o) => o.key === picked);
+        return Boolean(matchedOpt?.is_correct || picked === item.q.correct_answer_key);
+      }).length,
+    [filteredReviewItems, retryAnswers]
+  );
 
   if (loading) {
     return (
@@ -724,7 +878,6 @@ function ExamResultContent() {
     );
   }
 
-  const answers = result.answers ?? [];
   const baseLanguageMode = normalizeExamLanguageMode(result.language_mode || 'zh', 'zh');
   const baseExplanationMode = normalizeExplanationLanguageMode(result.explanation_language_mode || 'vi');
   const storedExamLang = typeof window !== 'undefined' ? localStorage.getItem('csca_selected_exam_lang') : null;
@@ -735,92 +888,12 @@ function ExamResultContent() {
   const explanationLanguageMode = isLanguageSelectionAllowed(storedExplanationLang, baseExplanationMode, 'vi') && storedExplanationLang
     ? storedExplanationLang
     : baseExplanationMode;
-  const totalCorrect = result.total_correct ?? answers.filter(a => a.is_correct).length;
-  const totalIncorrect = result.total_incorrect ?? answers.filter(a => a.selected_answer_key && a.is_correct === false).length;
-  const totalUnanswered = result.total_unanswered ?? answers.filter(a => !a.selected_answer_key).length;
-  const totalPending = Number(result.total_pending_grading) || 0;
-  const total = result.total_questions || answers.length || 1;
-  const rawScore = Number(result.total_score) || 0;
-  const fallbackPossibleScore = answers.reduce((sum, answer) => sum + (Number(answer.points) || 0), 0) || total;
-  const possibleScore = Number(result.total_possible_score) || fallbackPossibleScore;
-  const storedPercentage = Number(result.score_percentage);
-  const score100 = Number.isFinite(storedPercentage)
-    ? Math.max(0, Math.min(100, storedPercentage))
-    : Number.isFinite(Number(result.score_scale_100))
-      ? Number(result.score_scale_100)
-      : possibleScore > 0
-        ? Math.max(0, Math.min(100, (rawScore / possibleScore) * 100))
-        : (totalCorrect / total) * 100;
-  const score10 = Number.isFinite(Number(result.score_scale_10))
-    ? Number(result.score_scale_10)
-    : score100 / 10;
-  const accuracy = Math.round(score100);
 
   const gradeLabel = accuracy >= 85 ? 'Xuất sắc!' : accuracy >= 60 ? 'Đạt yêu cầu' : accuracy >= 40 ? 'Cần cố gắng' : 'Chưa đạt';
   const gradeChineseLabel = accuracy >= 85 ? '成绩优异' : accuracy >= 60 ? '顺利通过' : accuracy >= 40 ? '继续努力' : '再接再厉';
 
-  // Pie chart data
-  const pieData = [
-    { name: 'Đúng', value: totalCorrect, color: '#22c55e' },
-    { name: 'Sai', value: totalIncorrect, color: '#ef4444' },
-    { name: 'Bỏ qua', value: totalUnanswered, color: '#9ca3af' },
-    { name: 'Chờ chấm', value: totalPending, color: '#f59e0b' },
-  ].filter(d => d.value > 0);
-  const topicBreakdown = Object.values(
-    answers.reduce<Record<string, { name: string; total: number; incorrect: number; correct: number }>>((acc, answer) => {
-      const name = answer.topic_name || answer.question_category || answer.difficulty || 'Chưa phân loại';
-      if (!acc[name]) acc[name] = { name, total: 0, incorrect: 0, correct: 0 };
-      acc[name].total += 1;
-      if (answer.is_correct) acc[name].correct += 1;
-      else acc[name].incorrect += 1;
-      return acc;
-    }, {})
-  ).sort((a, b) => b.incorrect - a.incorrect);
-
-  const indexedAnswers = answers.map((q, originalIndex) => ({
-    q,
-    originalIndex,
-    status: getQuestionReviewStatus(q),
-    qKey: getMistakeQuestionKey(q, originalIndex, result.exam_id || examId),
-    isSavedInNotebook: isQuestionInMistakeNotebook(q, originalIndex),
-  }));
-
-  const filterCounts = {
-    all: indexedAnswers.length,
-    incorrect: indexedAnswers.filter((item) => item.status === 'incorrect').length,
-    unanswered: indexedAnswers.filter((item) => item.status === 'unanswered').length,
-    correct: indexedAnswers.filter((item) => item.status === 'correct').length,
-    saved: indexedAnswers.filter((item) => item.isSavedInNotebook).length,
-  };
-  const notCorrectCount = filterCounts.incorrect + filterCounts.unanswered;
-
-  const filteredReviewItems = indexedAnswers.filter((item) => {
-    if (retryMistakeMode) {
-      if (questionFilter === 'incorrect') return item.status === 'incorrect';
-      if (questionFilter === 'unanswered') return item.status === 'unanswered';
-      if (questionFilter === 'saved') return item.isSavedInNotebook;
-      return item.status === 'incorrect' || item.status === 'unanswered';
-    }
-    if (questionFilter === 'incorrect') return item.status === 'incorrect';
-    if (questionFilter === 'unanswered') return item.status === 'unanswered';
-    if (questionFilter === 'correct') return item.status === 'correct';
-    if (questionFilter === 'saved') return item.isSavedInNotebook;
-    return true;
-  });
-
-  const retryAttemptedCount = filteredReviewItems.filter(
-    (item) => Boolean(retryAnswers[item.qKey]) || revealedRetryKeys.has(item.qKey)
-  ).length;
-  const retryCorrectCount = filteredReviewItems.filter((item) => {
-    const picked = retryAnswers[item.qKey];
-    if (!picked) return false;
-    const matchedOpt = (item.q.options ?? []).find((o) => o.key === picked);
-    return Boolean(matchedOpt?.is_correct || picked === item.q.correct_answer_key);
-  }).length;
-
   return (
     <InkResultBackground>
-      <AiAnalyzingOverlay open={!result.is_room_exam && aiLoading && !aiAnalysis} mode="exam" compactAfterMs={2600} />
 
       <style>{`
         @media print {
@@ -1270,7 +1343,7 @@ function ExamResultContent() {
                 attemptId={result.id}
                 aiAnalysis={aiAnalysis}
                 aiLoading={aiLoading}
-                onRefresh={() => loadAIAnalysis(result.id)}
+                onRefresh={() => loadAIAnalysis(result.id, true)}
                 previousAttempt={previousAttempt}
                 onAiLoaded={() => setAiLoaded(true)}
               />
@@ -1354,6 +1427,7 @@ function ExamResultContent() {
                           key={tab.key}
                           type="button"
                           onClick={() => {
+                            setReviewPage(1);
                             setQuestionFilter(tab.key);
                             if (tab.key === 'correct' || tab.key === 'all') {
                               setRetryMistakeMode(false);
@@ -1427,6 +1501,7 @@ function ExamResultContent() {
                     <button
                       type="button"
                       onClick={() => {
+                        setReviewPage(1);
                         setQuestionFilter('all');
                         setRetryMistakeMode(false);
                       }}
@@ -1436,319 +1511,119 @@ function ExamResultContent() {
                     </button>
                   </div>
                 ) : (
-                  filteredReviewItems.map(({ q, originalIndex, status, qKey, isSavedInNotebook }, filteredIdx) => {
-                    const isEssayQuestion = q.question_type === 'essay' || q.question_type === 'translation';
-                    const questionId = q.question_id || q.id;
-                    const isReported = Boolean(questionId && reportedQuestionIds.has(questionId));
-
-                    const retryPickedKey = retryAnswers[qKey] || null;
-                    const isManuallyRevealed = revealedRetryKeys.has(qKey);
-                    const isRevealedInRetry = Boolean(retryPickedKey) || isManuallyRevealed;
-                    const hideAnswersForRetry = retryMistakeMode && !isRevealedInRetry;
-
-                    const retryPickedOption = retryPickedKey
-                      ? (q.options ?? []).find((o) => o.key === retryPickedKey)
-                      : undefined;
-                    const isRetryCorrect = retryPickedKey
-                      ? Boolean(retryPickedOption?.is_correct || retryPickedKey === q.correct_answer_key)
-                      : false;
-
-                    const borderCls = hideAnswersForRetry
-                      ? 'bg-amber-50/40 border-amber-300 dark:bg-slate-900/90 dark:border-amber-700/60'
-                      : retryMistakeMode && retryPickedKey
-                        ? isRetryCorrect
-                          ? 'bg-emerald-50/80 border-emerald-300 dark:bg-emerald-950/25 dark:border-emerald-800/70'
-                          : 'bg-rose-50/80 border-rose-300 dark:bg-rose-950/25 dark:border-rose-800/70'
-                        : getReviewCardClass(status);
-
-                    const showPassage =
-                      Boolean(q.passage_text) &&
-                      (filteredIdx === 0 || filteredReviewItems[filteredIdx - 1]?.q.passage_text !== q.passage_text);
-
-                    return (
-                      <div key={qKey} className={`rounded-xl border-2 p-5 transition-all ${borderCls}`}>
-
-                        {/* Passage */}
-                        {showPassage && (
-                          <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mb-4 dark:bg-purple-950/25 dark:border-purple-900/60">
-                            <p className="text-xs font-bold text-purple-700 mb-2 uppercase tracking-wide dark:text-purple-200">Đoạn văn</p>
-                            <p className="text-gray-800 leading-relaxed dark:text-gray-100">{q.passage_text}</p>
-                          </div>
-                        )}
-
-                        {/* Question Header */}
-                        <div className="flex items-start gap-3 mb-4">
-                          <div className="flex-shrink-0 mt-0.5">
-                            {hideAnswersForRetry ? (
-                              <div className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-amber-500 bg-amber-100 text-[11px] font-black text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                                ?
-                              </div>
-                            ) : retryMistakeMode && retryPickedKey ? (
-                              isRetryCorrect ? (
-                                <FiCheckCircle className="text-emerald-600 dark:text-emerald-400" size={22} />
-                              ) : (
-                                <FiXCircle className="text-rose-600 dark:text-rose-400" size={22} />
-                              )
-                            ) : (
-                              <>
-                                {status === 'correct' && <FiCheckCircle className="text-green-600" size={22} />}
-                                {status === 'incorrect' && <FiXCircle className="text-red-600" size={22} />}
-                                {status === 'unanswered' && <div className="w-[22px] h-[22px] rounded-full border-2 border-gray-300" />}
-                              </>
-                            )}
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide dark:text-gray-400">
-                                Câu {q.sub_question_number || q.question_number || originalIndex + 1}
-                                {q.difficulty && (
-                                  <span className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                                    q.difficulty === 'easy' ? 'bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300' :
-                                    q.difficulty === 'hard' ? 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300' :
-                                    'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                                  }`}>
-                                    {q.difficulty === 'easy' ? 'Dễ' : q.difficulty === 'hard' ? 'Khó' : 'TB'}
-                                  </span>
-                                )}
-                              </span>
-                              {!hideAnswersForRetry && status === 'incorrect' && q.selected_answer_key && (
-                                <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded dark:bg-red-950/40 dark:text-red-300">
-                                  Bạn: {q.selected_answer_key}
-                                </span>
-                              )}
-                              {hideAnswersForRetry && (
-                                <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-bold dark:bg-amber-950/60 dark:text-amber-300">
-                                  🔥 Đang ẩn đáp án · Hãy chọn lại
-                                </span>
-                              )}
-                              {(q.topic_name || q.question_category) && (
-                                <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded dark:bg-slate-800 dark:text-slate-300">
-                                  {q.topic_name || q.question_category}
-                                </span>
-                              )}
-                              <span className="ml-auto text-xs text-gray-400">{q.points} điểm</span>
-                            </div>
-                            <BilingualMathText
-                              primary={q.question_text}
-                              secondary={q.question_text_cn}
-                              tertiary={q.question_text_en}
-                              languageMode={languageMode}
-                              className="exam-math-readable text-gray-900 font-medium leading-relaxed dark:text-gray-100"
-                            />
-                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <>
+                    {filteredReviewItems.length > REVIEW_PAGE_SIZE && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e8d5b8]/85 bg-[#fffaf2]/90 px-4 py-3 text-xs no-print dark:border-slate-700 dark:bg-slate-900/90">
+                        <span className="font-bold text-[#6f563f] dark:text-slate-300">
+                          {showAllReview
+                            ? `Đang hiển thị tất cả ${filteredReviewItems.length} câu`
+                            : `Hiển thị câu ${(safeReviewPage - 1) * REVIEW_PAGE_SIZE + 1}–${Math.min(safeReviewPage * REVIEW_PAGE_SIZE, filteredReviewItems.length)} / ${filteredReviewItems.length} câu`}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {!showAllReview && (
+                            <>
                               <button
                                 type="button"
-                                onClick={() => handleToggleMistakeNotebook(q, originalIndex)}
-                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
-                                  isSavedInNotebook
-                                    ? 'border-amber-400 bg-amber-100 text-amber-900 hover:bg-amber-200 dark:border-amber-600 dark:bg-amber-950/60 dark:text-amber-200'
-                                    : 'border-amber-200 bg-white text-amber-800 hover:bg-amber-50 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700'
-                                }`}
+                                onClick={() => setReviewPage((p) => Math.max(1, p - 1))}
+                                disabled={safeReviewPage <= 1}
+                                className="rounded-lg border border-[#dfcba8] bg-white px-2.5 py-1 font-bold text-[#5c432d] transition hover:bg-[#fff7e8] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                               >
-                                <FiStar size={13} className={isSavedInNotebook ? 'fill-amber-500 text-amber-500' : 'text-amber-500'} />
-                                {isSavedInNotebook ? '⭐ Đã lưu vào Sổ Tay Câu Sai' : '⭐ Lưu vào Sổ Tay Câu Sai'}
+                                ← Trước
                               </button>
-
-                              <button
-                                type="button"
-                                onClick={() => setReportQuestion(q)}
-                                disabled={!questionId || isReported}
-                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
-                                  isReported
-                                    ? 'cursor-default border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                    : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
-                                }`}
-                              >
-                                {isReported ? <FiCheckCircle size={13} /> : <FiFlag size={13} />}
-                                {isReported ? 'Đã báo lỗi' : 'Báo lỗi'}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Options */}
-                        <div className="space-y-2 ml-8">
-                          {(q.options ?? []).map((opt) => {
-                            const isCorrect = opt.is_correct || opt.key === q.correct_answer_key;
-                            const isOriginalUserPick = q.selected_answer_key === opt.key;
-                            const isRetryUserPick = retryPickedKey === opt.key;
-
-                            if (hideAnswersForRetry) {
-                              return (
+                              {Array.from({ length: totalReviewPages }, (_, i) => i + 1).map((pageNum) => (
                                 <button
-                                  key={opt.key}
+                                  key={pageNum}
                                   type="button"
-                                  onClick={() => handleSelectRetryOption(qKey, opt.key)}
-                                  className="group flex w-full items-start gap-2.5 rounded-lg border-2 border-gray-200 bg-white p-3 text-left transition-all hover:border-amber-500 hover:bg-amber-50/70 dark:border-gray-700 dark:bg-gray-900/80 dark:hover:border-amber-500 dark:hover:bg-amber-950/30"
+                                  onClick={() => setReviewPage(pageNum)}
+                                  className={`min-w-7 rounded-lg px-2 py-1 font-black transition ${
+                                    pageNum === safeReviewPage
+                                      ? 'bg-[#d52a1e] text-white'
+                                      : 'border border-[#dfcba8] bg-white text-[#5c432d] hover:bg-[#fff7e8] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                                  }`}
                                 >
-                                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-gray-300 bg-gray-50 text-xs font-black text-gray-700 transition-colors group-hover:border-amber-500 group-hover:bg-amber-500 group-hover:text-white dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200">
-                                    {opt.key}
-                                  </span>
-                                  <div className="flex-1 pt-0.5">
-                                    <BilingualMathText
-                                      primary={opt.text}
-                                      secondary={opt.text_cn}
-                                      tertiary={opt.text_en}
-                                      languageMode={languageMode}
-                                      className="exam-math-readable text-sm text-gray-800 dark:text-gray-100"
-                                      secondaryClassName="mt-1 text-xs text-gray-500 dark:text-gray-400"
-                                    />
-                                  </div>
-                                  <span className="ml-auto self-center text-xs font-bold text-amber-600 opacity-0 transition-opacity group-hover:opacity-100 dark:text-amber-400">
-                                    Chọn {opt.key} →
-                                  </span>
+                                  {pageNum}
                                 </button>
-                              );
-                            }
-
-                            const effectiveUserPick = retryMistakeMode && retryPickedKey ? isRetryUserPick : isOriginalUserPick;
-                            const tone = getOptionToneClass(isCorrect, effectiveUserPick);
-
-                            return (
-                              <div key={opt.key} className={`flex items-start gap-2 p-3 rounded-lg border-2 ${tone.bg} ${tone.border}`}>
-                                <span className={`font-bold text-sm shrink-0 ${tone.text}`}>{opt.key}.</span>
-                                <div className="flex-1">
-                                  <BilingualMathText
-                                    primary={opt.text}
-                                    secondary={opt.text_cn}
-                                    tertiary={opt.text_en}
-                                    languageMode={languageMode}
-                                    className={`exam-math-readable text-sm ${tone.text}`}
-                                    secondaryClassName={`mt-1 text-xs ${tone.secondary}`}
-                                  />
-                                </div>
-                                <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
-                                  {isCorrect && (
-                                    <span className="text-green-700 font-bold text-xs dark:text-green-300">✓ Đúng</span>
-                                  )}
-                                  {retryMistakeMode && isRetryUserPick && !isCorrect && (
-                                    <span className="text-red-700 font-bold text-xs dark:text-red-300">✗ Bạn vừa chọn</span>
-                                  )}
-                                  {!retryMistakeMode && isOriginalUserPick && !isCorrect && (
-                                    <span className="text-red-700 font-bold text-xs dark:text-red-300">✗ Bạn chọn</span>
-                                  )}
-                                  {retryMistakeMode && isOriginalUserPick && (
-                                    <span className="rounded bg-gray-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                                      Lần thi: {opt.key}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-
-                          {/* Retry Result Feedback Banner */}
-                          {retryMistakeMode && retryPickedKey && (
-                            <div
-                              className={`mt-3 flex flex-col gap-2 rounded-xl border p-3.5 sm:flex-row sm:items-center sm:justify-between ${
-                                isRetryCorrect
-                                  ? 'border-emerald-300 bg-emerald-100/80 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200'
-                                  : 'border-rose-300 bg-rose-100/80 text-rose-900 dark:border-rose-700 dark:bg-rose-950/50 dark:text-rose-200'
-                              }`}
-                            >
-                              <div className="text-xs font-bold sm:text-sm">
-                                {isRetryCorrect ? (
-                                  <span>
-                                    🎉 Chính xác! Bạn đã chọn đúng đáp án <strong>{retryPickedKey}</strong> trong lần tự kiểm tra lại.
-                                  </span>
-                                ) : (
-                                  <span>
-                                    ❌ Chưa đúng! Bạn vừa chọn <strong>{retryPickedKey}</strong>, đáp án đúng là{' '}
-                                    <strong>{q.correct_answer_key}</strong>. Xem kỹ giải thích chi tiết bên dưới nhé!
-                                  </span>
-                                )}
-                              </div>
+                              ))}
                               <button
                                 type="button"
-                                onClick={() => handleResetSingleRetryQuestion(qKey)}
-                                className="inline-flex w-fit shrink-0 items-center gap-1 rounded-lg border border-current/25 bg-white/80 px-2.5 py-1 text-xs font-black transition hover:bg-white dark:bg-slate-900/70"
+                                onClick={() => setReviewPage((p) => Math.min(totalReviewPages, p + 1))}
+                                disabled={safeReviewPage >= totalReviewPages}
+                                className="rounded-lg border border-[#dfcba8] bg-white px-2.5 py-1 font-bold text-[#5c432d] transition hover:bg-[#fff7e8] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                               >
-                                <FiRotateCw size={12} /> Chọn lại câu này
+                                Sau →
                               </button>
-                            </div>
+                            </>
                           )}
-
-                          {!hideAnswersForRetry && !q.selected_answer_key && (
-                            <p className="text-sm text-gray-400 italic dark:text-gray-500">
-                              Bạn đã bỏ qua · Đáp án đúng: <strong className="text-gray-600 dark:text-gray-300">{q.correct_answer_key}</strong>
-                            </p>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => setShowAllReview((v) => !v)}
+                            className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+                          >
+                            {showAllReview ? `Thu gọn (${REVIEW_PAGE_SIZE} câu/trang)` : `Xem tất cả (${filteredReviewItems.length})`}
+                          </button>
                         </div>
-
-                        {/* Essay/Translation answer display */}
-                        {isEssayQuestion && !hideAnswersForRetry && (
-                          <div className="mt-4 ml-8 space-y-3">
-                            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 dark:bg-indigo-950/25 dark:border-indigo-900/60">
-                              <p className="text-xs font-bold text-indigo-700 mb-1 dark:text-indigo-200">✍️ Câu trả lời của bạn</p>
-                              <RichMathText value={q.selected_answer_text || 'Chưa trả lời'} className="text-sm text-gray-800 leading-relaxed dark:text-gray-100" />
-                            </div>
-                            <div className="bg-green-50 border border-green-200 rounded-xl p-4 dark:bg-green-950/25 dark:border-green-900/60">
-                              <p className="text-xs font-bold text-green-700 mb-1 dark:text-green-200">✓ Đáp án mẫu</p>
-                              <BilingualMathText
-                                primary={q.correct_answer_text}
-                                secondary={q.correct_answer_text_cn}
-                                tertiary={q.correct_answer_text_en}
-                                languageMode={languageMode}
-                                className="text-sm text-gray-800 dark:text-gray-100"
-                                secondaryClassName="mt-1 text-xs text-green-700 dark:text-green-300"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Explanation or Hidden Retry Prompt */}
-                        {hideAnswersForRetry ? (
-                          <div className="mt-4 sm:ml-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/25 dark:text-amber-200">
-                            <span>
-                              👆 Hãy bấm chọn một phương án <strong>A, B, C, D</strong> phía trên để kiểm tra đáp án và mở lời giải chi tiết.
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setRevealedRetryKeys((prev) => new Set(prev).add(qKey))}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-600 dark:bg-slate-800 dark:text-amber-200"
-                            >
-                              <FiEye size={13} /> Xem đáp án &amp; lời giải
-                            </button>
-                          </div>
-                        ) : (
-                          <QuestionExplanationBlock question={q} languageMode={explanationLanguageMode} className="mt-4 sm:ml-8" />
-                        )}
-
-                        {/* AI buttons & Mistake Notebook action */}
-                        {!result.is_room_exam && !isEssayQuestion && (
-                          <div className="mt-3 ml-8 flex items-center gap-3 flex-wrap">
-                            <ReviewAIButtons
-                              status={status}
-                              onOpen={(mode) => openReviewAI(q, mode)}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleToggleMistakeNotebook(q, originalIndex)}
-                              className={`text-sm font-medium flex items-center gap-1.5 transition-colors ${
-                                isSavedInNotebook
-                                  ? 'text-amber-600 hover:text-amber-700 dark:text-amber-400'
-                                  : 'text-red-600 hover:text-red-800 dark:text-rose-400 dark:hover:text-rose-300'
-                              }`}
-                            >
-                              <FiBookOpen size={14} />
-                              {isSavedInNotebook ? 'Đã lưu vào Sổ tay câu sai' : 'Lưu vào Sổ tay câu sai'}
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Grade essay button */}
-                        {isEssayQuestion && (
-                          <div className="mt-3 ml-8">
-                            <button
-                              onClick={() => setShowGradeModal(q)}
-                              className="text-sm text-orange-600 hover:text-orange-800 font-medium flex items-center gap-1.5">
-                              <FiCpu size={14} /> Chấm bài bằng AI
-                            </button>
-                          </div>
-                        )}
                       </div>
-                    );
-                  })
+                    )}
+
+                    {visibleReviewItems.map((item, visibleIdx) => {
+                      const questionId = item.q.question_id || item.q.id;
+                      const showPassage =
+                        Boolean(item.q.passage_text) &&
+                        (visibleIdx === 0 || visibleReviewItems[visibleIdx - 1]?.q.passage_text !== item.q.passage_text);
+
+                      return (
+                        <ReviewQuestionCard
+                          key={item.qKey}
+                          item={item}
+                          showPassage={showPassage}
+                          languageMode={languageMode}
+                          explanationLanguageMode={explanationLanguageMode}
+                          retryMistakeMode={retryMistakeMode}
+                          retryPickedKey={retryAnswers[item.qKey] || null}
+                          isManuallyRevealed={revealedRetryKeys.has(item.qKey)}
+                          isReported={Boolean(questionId && reportedQuestionIds.has(questionId))}
+                          isRoomExam={Boolean(result.is_room_exam)}
+                          onToggleMistakeNotebook={handleToggleMistakeNotebook}
+                          onReportQuestion={handleOpenReportModal}
+                          onSelectRetryOption={handleSelectRetryOption}
+                          onRevealRetryQuestion={handleRevealRetryQuestion}
+                          onResetSingleRetryQuestion={handleResetSingleRetryQuestion}
+                          onOpenReviewAI={openReviewAI}
+                          onOpenGradeModal={handleOpenGradeModal}
+                        />
+                      );
+                    })}
+
+                    {filteredReviewItems.length > REVIEW_PAGE_SIZE && !showAllReview && (
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-2 no-print">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewPage((p) => Math.max(1, p - 1));
+                            reviewSectionAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                          disabled={safeReviewPage <= 1}
+                          className="rounded-xl border border-[#dfcba8] bg-white px-4 py-2 text-xs font-bold text-[#5c432d] transition hover:bg-[#fff7e8] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          ← Trang trước
+                        </button>
+                        <span className="px-2 text-xs font-black text-[#6f563f] dark:text-slate-300">
+                          Trang {safeReviewPage}/{totalReviewPages}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewPage((p) => Math.min(totalReviewPages, p + 1));
+                            reviewSectionAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                          disabled={safeReviewPage >= totalReviewPages}
+                          className="rounded-xl border border-[#dfcba8] bg-white px-4 py-2 text-xs font-bold text-[#5c432d] transition hover:bg-[#fff7e8] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          Trang sau →
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
               </>
             )}

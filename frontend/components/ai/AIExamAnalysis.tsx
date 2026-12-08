@@ -10,7 +10,7 @@ import { useTypewriter } from '@/hooks/useTypewriter';
 import AIFormattedText from '@/components/ai/AIFormattedText';
 
 function TypewriterPlain({ text, className = '' }: { text: string; className?: string }) {
-    const { displayed, done } = useTypewriter(text, { speed: 4, startDelay: 20 });
+    const { displayed, done } = useTypewriter(text, { speed: 32, step: 8, startDelay: 20 });
     return (
         <div className={className}>
             <AIFormattedText value={displayed} />

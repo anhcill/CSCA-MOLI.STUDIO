@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Header from '@/components/layout/Header';
 import examApi from '@/lib/api/exams';
@@ -13,7 +13,6 @@ import { PremiumGate } from '@/components/common/PremiumGate';
 import { useAuthStore } from '@/lib/store/authStore';
 import { canUseAI } from '@/lib/utils/permissions';
 import LanguageSwitcher from '@/components/common/LanguageSwitcher';
-import AiAnalyzingOverlay from '@/components/common/AiAnalyzingOverlay';
 import BilingualMathText from '@/components/exam/result/BilingualMathText';
 import QuestionExplanationBlock from '@/components/exam/result/QuestionExplanationBlock';
 import ReviewAIButtons from '@/components/exam/result/ReviewAIButtons';
@@ -114,8 +113,12 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
     const [aiAnalysis, setAiAnalysis] = useState<any>(null);
     const [aiLoading, setAiLoading] = useState(false);
     const [reviewStarted, setReviewStarted] = useState(false);
+    const [reviewPage, setReviewPage] = useState(1);
+    const [showAllReview, setShowAllReview] = useState(false);
     const [aiLoaded, setAiLoaded] = useState(false);
     const [openingSolution, setOpeningSolution] = useState(false);
+    const aiRequestedAttemptRef = useRef<number | null>(null);
+    const REVIEW_PAGE_SIZE = 15;
 
     const openChatTab = useCallback(() => {
         setActiveTab('chat');
@@ -129,7 +132,7 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
     }, [attemptId]);
 
     useEffect(() => {
-        if (hasAIAccess && result?.id && !result.is_room_exam && !result.review_locked && !aiAnalysis && !aiLoading) {
+        if (hasAIAccess && result?.id && !result.is_room_exam && !result.review_locked) {
             loadAIAnalysis(result.id);
         }
     }, [hasAIAccess, result?.id, result?.is_room_exam, result?.review_locked]);
@@ -158,9 +161,6 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
             setLoading(true);
             const data = await examApi.getAttemptDetails(attemptId);
             setResult(data);
-            if (hasAIAccess && data.id && !data.is_room_exam && !data.review_locked) {
-                loadAIAnalysis(data.id);
-            }
         } catch (error) {
             console.error('Error loading result:', error);
         } finally {
@@ -168,20 +168,23 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
         }
     };
 
-    const loadAIAnalysis = async (attemptId: number) => {
+    const loadAIAnalysis = async (targetAttemptId: number, force = false) => {
         if (!hasAIAccess) return;
-        // Không load lại nếu đã có analysis rồi
-        if (aiAnalysis && aiAnalysis.attempt?.id === attemptId) return;
+        if (!force && aiRequestedAttemptRef.current === targetAttemptId) return;
+        if (!force && aiAnalysis && aiAnalysis.attempt?.id === targetAttemptId) return;
+        aiRequestedAttemptRef.current = targetAttemptId;
         try {
             setAiLoading(true);
-            const res = await authFetch(`/api/ai/exam-result/${attemptId}`, { method: 'POST' });
+            const res = await authFetch(`/api/ai/exam-result/${targetAttemptId}`, { method: 'POST' });
             const data = await res.json();
             if (data.success) {
                 setAiAnalysis(data);
-                if (!data.cached) setAiLoaded(true);
-                else setAiLoaded(true); // cached vẫn là đã load xong
+                setAiLoaded(true);
             }
         } catch (error) {
+            if (aiRequestedAttemptRef.current === targetAttemptId) {
+                aiRequestedAttemptRef.current = null;
+            }
             console.error('AI analysis error:', error);
         } finally {
             setAiLoading(false);
@@ -219,6 +222,18 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
             setOpeningSolution(false);
         }
     };
+
+    const answers = useMemo(() => result?.answers ?? [], [result?.answers]);
+    const totalReviewPages = useMemo(
+        () => Math.max(1, Math.ceil(answers.length / REVIEW_PAGE_SIZE)),
+        [answers.length]
+    );
+    const safeReviewPage = Math.min(reviewPage, totalReviewPages);
+    const visibleAnswers = useMemo(() => {
+        if (showAllReview || answers.length <= REVIEW_PAGE_SIZE) return answers;
+        const start = (safeReviewPage - 1) * REVIEW_PAGE_SIZE;
+        return answers.slice(start, start + REVIEW_PAGE_SIZE);
+    }, [answers, showAllReview, safeReviewPage]);
 
     if (loading) {
         return (
@@ -272,7 +287,6 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
         );
     }
 
-    const answers = result.answers ?? [];
     const baseLanguageMode = normalizeExamLanguageMode(result.language_mode || 'zh', 'zh');
     const baseExplanationMode = normalizeExplanationLanguageMode(result.explanation_language_mode || 'vi');
     const storedExamLang = typeof window !== 'undefined' ? localStorage.getItem('csca_selected_exam_lang') : null;
@@ -316,7 +330,6 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
 
     return (
         <InkResultBackground>
-            <AiAnalyzingOverlay open={!result.is_room_exam && aiLoading && !aiAnalysis} mode="exam" compactAfterMs={2600} />
 
             <style>{`
         @media print {
@@ -542,7 +555,7 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
                                 attemptId={result.id}
                                 aiAnalysis={aiAnalysis}
                                 aiLoading={aiLoading}
-                                onRefresh={() => loadAIAnalysis(result.id)}
+                                onRefresh={() => loadAIAnalysis(result.id, true)}
                                 onAiLoaded={() => setAiLoaded(true)}
                             />
                         ) : (
@@ -580,16 +593,74 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
                                         <p className="text-lg">Không có dữ liệu câu hỏi chi tiết</p>
                                     </div>
                                 ) : (
-                            answers.map((q, index) => {
-                                const status = !q.selected_answer_key ? 'unanswered'
-                                    : q.is_correct ? 'correct' : 'incorrect';
-                                const borderCls = getReviewCardClass(status);
+                                    <>
+                                        {answers.length > REVIEW_PAGE_SIZE && (
+                                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e8d5b8]/85 bg-[#fffaf2]/90 px-4 py-3 text-xs no-print dark:border-slate-700 dark:bg-slate-900/90">
+                                                <span className="font-bold text-[#6f563f] dark:text-slate-300">
+                                                    {showAllReview
+                                                        ? `Đang hiển thị tất cả ${answers.length} câu`
+                                                        : `Hiển thị câu ${(safeReviewPage - 1) * REVIEW_PAGE_SIZE + 1}–${Math.min(safeReviewPage * REVIEW_PAGE_SIZE, answers.length)} / ${answers.length} câu`}
+                                                </span>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    {!showAllReview && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setReviewPage((p) => Math.max(1, p - 1))}
+                                                                disabled={safeReviewPage <= 1}
+                                                                className="rounded-lg border border-[#dfcba8] bg-white px-2.5 py-1 font-bold text-[#5c432d] disabled:opacity-40"
+                                                            >
+                                                                ← Trước
+                                                            </button>
+                                                            {Array.from({ length: totalReviewPages }, (_, i) => i + 1).map((pageNum) => (
+                                                                <button
+                                                                    key={pageNum}
+                                                                    type="button"
+                                                                    onClick={() => setReviewPage(pageNum)}
+                                                                    className={`min-w-7 rounded-lg px-2 py-1 font-black ${
+                                                                        pageNum === safeReviewPage
+                                                                            ? 'bg-purple-600 text-white'
+                                                                            : 'border border-[#dfcba8] bg-white text-[#5c432d]'
+                                                                    }`}
+                                                                >
+                                                                    {pageNum}
+                                                                </button>
+                                                            ))}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setReviewPage((p) => Math.min(totalReviewPages, p + 1))}
+                                                                disabled={safeReviewPage >= totalReviewPages}
+                                                                className="rounded-lg border border-[#dfcba8] bg-white px-2.5 py-1 font-bold text-[#5c432d] disabled:opacity-40"
+                                                            >
+                                                                Sau →
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setShowAllReview((v) => !v)}
+                                                        className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-bold text-amber-900"
+                                                    >
+                                                        {showAllReview ? `Thu gọn (${REVIEW_PAGE_SIZE} câu/trang)` : `Xem tất cả (${answers.length})`}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                        {visibleAnswers.map((q, index) => {
+                                            const status = !q.selected_answer_key ? 'unanswered'
+                                                : q.is_correct ? 'correct' : 'incorrect';
+                                            const borderCls = getReviewCardClass(status);
+                                            const globalIndex = showAllReview ? index : (safeReviewPage - 1) * REVIEW_PAGE_SIZE + index;
 
-                                return (
-                                    <div key={index} className={`rounded-xl border-2 p-5 transition-all ${borderCls}`}>
+                                            return (
+                                                <div
+                                                    key={q.question_number ?? globalIndex}
+                                                    className={`rounded-xl border-2 p-5 transition-all ${borderCls}`}
+                                                    style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' }}
+                                                >
 
                                         {/* Passage (cho câu trong nhóm đọc hiểu) */}
-                                        {q.passage_text && index === 0 && (
+                                        {q.passage_text && (index === 0 || visibleAnswers[index - 1]?.passage_text !== q.passage_text) && (
                                             <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mb-4 dark:bg-purple-950/25 dark:border-purple-900/60">
                                                 <p className="text-xs font-bold text-purple-700 mb-2 uppercase tracking-wide dark:text-purple-200">Đoạn văn</p>
                                                 <p className="text-gray-800 leading-relaxed dark:text-gray-100">{q.passage_text}</p>
@@ -606,7 +677,7 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
                                             <div className="flex-1">
                                                 <div className="flex items-center gap-2 mb-1">
                                                     <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">
-                                                        Câu {q.sub_question_number || q.question_number || index + 1}
+                                                        Câu {q.sub_question_number || q.question_number || globalIndex + 1}
                                                         {q.difficulty && (
                                                             <span className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-medium ${
                                                                 q.difficulty === 'easy' ? 'bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300' :
@@ -680,25 +751,10 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
                                         )}
                                     </div>
                                 );
-                            })
+                            })}
+                                    </>
                         )}
                         </>
-                        )}
-
-                        {/* AI Analysis — chỉ hiện khi đã bắt đầu xem lại */}
-                        {!result.is_room_exam && reviewStarted && (
-                            hasAIAccess ? (
-                                <AIExamAnalysis
-                                    attemptId={result.id}
-                                    aiAnalysis={aiAnalysis}
-                                    aiLoading={aiLoading}
-                                    onRefresh={() => loadAIAnalysis(result.id)}
-                                />
-                            ) : (
-                                <PremiumGate type="ai">
-                                    <div />
-                                </PremiumGate>
-                            )
                         )}
                     </div>
                 )}
