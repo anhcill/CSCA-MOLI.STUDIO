@@ -257,7 +257,7 @@ export default function PWAInstallSettings() {
           'Ra màn hình chính hoặc danh sách ứng dụng.',
           'Giữ icon CSCA Moly.',
           'Chọn Gỡ cài đặt hoặc Xóa khỏi màn hình chính.',
-          'Nếu Chrome vẫn nhớ app cũ, mở Chrome > Cài đặt > Trang web > molystudio.online > Xóa dữ liệu.',
+          'Nếu Chrome vẫn nhớ app cũ, mở Chrome > Cài đặt > Trang web > molycsca.com > Xóa dữ liệu.',
         ],
         link: null,
       };

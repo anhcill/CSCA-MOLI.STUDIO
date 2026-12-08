@@ -111,7 +111,7 @@ function MolySsoAuthorizeInner() {
             <FiLoader className="mx-auto h-10 w-10 animate-spin text-teal-600" />
             <h1 className="mt-4 text-xl font-black">Đang xác nhận quyền vào học</h1>
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              Hệ thống đang xác thực tài khoản Moly Studio và chuyển bạn sang CSCA-Course...
+              Hệ thống đang xác thực tài khoản Moly CSCA và chuyển bạn sang CSCA-Course...
             </p>
           </>
         ) : (

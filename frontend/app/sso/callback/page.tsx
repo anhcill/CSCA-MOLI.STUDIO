@@ -205,7 +205,7 @@ export default function MolySsoCallbackPage() {
             </div>
             <h1 className="mt-4 text-xl font-black">Liên kết tài khoản Moly hiện có</h1>
             <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
-              Email <strong className="font-bold">{linkState.email}</strong> đã tồn tại trên Moly Studio nhưng chưa liên kết với CSCA-Course. Để bảo vệ tài khoản, vui lòng xác minh chủ sở hữu trước khi liên kết.
+              Email <strong className="font-bold">{linkState.email}</strong> đã tồn tại trên Moly CSCA nhưng chưa liên kết với CSCA-Course. Để bảo vệ tài khoản, vui lòng xác minh chủ sở hữu trước khi liên kết.
             </p>
 
             {errorMsg && (
@@ -234,7 +234,7 @@ export default function MolySsoCallbackPage() {
                 }}
               >
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Mật khẩu tài khoản Moly Studio
+                  Mật khẩu tài khoản Moly CSCA
                   <input
                     type="password"
                     required
@@ -256,9 +256,9 @@ export default function MolySsoCallbackPage() {
 
             {!linkState.hasPassword && !sessionMatchesCandidate && (
               <div className="mt-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-5 text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
-                Tài khoản này chưa đặt mật khẩu cục bộ. Hãy đăng nhập vào Moly Studio bằng Google/Facebook với đúng email trên trước rồi quay lại bước xác minh.
+                Tài khoản này chưa đặt mật khẩu cục bộ. Hãy đăng nhập vào Moly CSCA bằng Google/Facebook với đúng email trên trước rồi quay lại bước xác minh.
                 <Link href="/login" className="mt-2 inline-flex font-bold text-teal-700 underline">
-                  Đăng nhập Moly Studio
+                  Đăng nhập Moly CSCA
                 </Link>
               </div>
             )}
