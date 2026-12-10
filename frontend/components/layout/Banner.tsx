@@ -5,6 +5,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { FiArrowRight, FiAward, FiChevronLeft, FiChevronRight, FiTarget, FiTrendingUp } from 'react-icons/fi';
 import { useLanguage } from '@/context/LanguageContext';
+import type { SeasonalThemeId } from '@/lib/seasonal/seasonalThemes';
+import ChristmasHeroOverlay from '@/components/seasonal/christmas/ChristmasHeroOverlay';
+import ChristmasCountdownBadge from '@/components/seasonal/christmas/ChristmasCountdownBadge';
 
 const SLIDE_COPY = [
   {
@@ -169,8 +172,9 @@ const SLIDES = BANNER_IMAGES.map((image, index) => ({
   accentColor: image.accentColor,
 }));
 
-export default function Banner() {
+export default function Banner({ seasonalTheme = 'none' }: { seasonalTheme?: SeasonalThemeId }) {
   const { t, pick } = useLanguage();
+  const isChristmas = seasonalTheme === 'christmas';
   const [current, setCurrent] = useState(0);
   const [previous, setPrevious] = useState<number | null>(null);
   const [isHovered, setIsHovered] = useState(false);
@@ -239,8 +243,8 @@ export default function Banner() {
 
   return (
     <div
-      className="relative w-full overflow-hidden"
-      style={{ height: 'calc(100svh - 68px)', minHeight: '480px' }}
+      className={`relative w-full overflow-hidden ${isChristmas ? 'h-[calc(100svh-72px)] min-h-[520px] xl:h-[calc(100svh-104px)] max-h-[820px]' : ''}`}
+      style={isChristmas ? undefined : { height: 'calc(100svh - 68px)', minHeight: '480px' }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -270,12 +274,15 @@ export default function Banner() {
         );
       })}
 
-      <div className="relative z-10 flex h-full items-center">
+      <div className={`relative z-[16] flex h-full items-center ${isChristmas ? 'pb-16 sm:pb-20' : ''}`}>
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-8 md:px-12 lg:px-16">
-          <div className="max-w-3xl opacity-100 transition-all delay-100 duration-700">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-5 py-2 backdrop-blur-md">
-              <Icon className="text-white" size={15} />
-              <span className="text-sm font-semibold text-white">{pick(slide.badge)}</span>
+          <div className={`${isChristmas ? 'max-w-2xl lg:max-w-[60%]' : 'max-w-3xl'} opacity-100 transition-all delay-100 duration-700`}>
+            <div className="mb-5 flex flex-wrap items-center gap-2.5 sm:mb-6">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-4 py-2 backdrop-blur-md sm:px-5">
+                <Icon className="text-white" size={15} />
+                <span className="text-xs font-semibold text-white sm:text-sm">{pick(slide.badge)}</span>
+              </div>
+              {isChristmas && <ChristmasCountdownBadge />}
             </div>
 
             <h1 className="mb-4 text-2xl font-black leading-tight tracking-tight text-white xs:text-3xl sm:text-4xl md:mb-5 md:text-5xl lg:text-6xl">
@@ -286,26 +293,26 @@ export default function Banner() {
               {pick(slide.subtitle)}
             </p>
 
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
               <Link
                 href={slide.ctaHref}
-                className="flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold text-gray-900 shadow-2xl transition-all hover:scale-105 hover:bg-gray-100 active:scale-95 sm:px-8 sm:py-4 sm:text-base"
+                className={`flex items-center gap-2 whitespace-nowrap rounded-xl bg-white text-sm font-bold text-gray-900 shadow-2xl transition-all hover:scale-105 hover:bg-gray-100 active:scale-95 sm:text-base ${isChristmas ? 'px-5 py-3 sm:px-6 sm:py-3.5' : 'px-6 py-3 sm:px-8 sm:py-4'}`}
               >
                 {pick(slide.cta)} <FiArrowRight size={18} />
               </Link>
               <Link
                 href="/tram-dong-luc"
-                className="group flex items-center gap-2 rounded-xl border border-amber-400/60 bg-gradient-to-r from-amber-500/25 to-orange-500/25 px-5 py-3 text-sm font-bold text-white shadow-xl backdrop-blur-md transition-all hover:scale-105 hover:from-amber-500/40 hover:to-orange-500/40 active:scale-95 sm:px-6 sm:py-4 sm:text-base"
+                className={`group flex items-center gap-2 whitespace-nowrap rounded-xl border border-amber-400/60 bg-gradient-to-r from-amber-500/25 to-orange-500/25 text-sm font-bold text-white shadow-xl backdrop-blur-md transition-all hover:scale-105 hover:from-amber-500/40 hover:to-orange-500/40 active:scale-95 sm:text-base ${isChristmas ? 'px-4 py-3 sm:px-5 sm:py-3.5' : 'px-5 py-3 sm:px-6 sm:py-4'}`}
               >
                 <span className="relative flex h-2 w-2">
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-400" />
                 </span>
                 <span>Trạm Động Lực</span>
-                <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[9px] font-black uppercase text-white shadow-sm">BẢO TRÌ 🛠️</span>
+
               </Link>
               <Link
                 href="/register"
-                className="flex items-center gap-2 rounded-xl border border-white/40 bg-white/10 px-6 py-3 text-sm font-semibold text-white backdrop-blur-sm transition-all hover:bg-white/20 sm:px-8 sm:py-4 sm:text-base"
+                className={`flex items-center gap-2 whitespace-nowrap rounded-xl border border-white/40 bg-white/10 text-sm font-semibold text-white backdrop-blur-sm transition-all hover:bg-white/20 sm:text-base ${isChristmas ? 'px-5 py-3 sm:px-6 sm:py-3.5' : 'px-6 py-3 sm:px-8 sm:py-4'}`}
               >
                 {t('home.hero.signup')}
               </Link>
@@ -331,7 +338,7 @@ export default function Banner() {
         <FiChevronRight className="text-white" size={22} />
       </button>
 
-      <div className="absolute bottom-8 left-1/2 z-20 flex max-w-[calc(100%-7rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 sm:gap-3">
+      <div className={`absolute ${isChristmas ? 'bottom-16 sm:bottom-[4.5rem]' : 'bottom-8'} left-1/2 z-20 flex max-w-[calc(100%-7rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 sm:gap-3`}>
         {SLIDES.map((item, index) => (
           <button
             key={item.id}
@@ -344,18 +351,24 @@ export default function Banner() {
           />
         ))}
       </div>
-      <div className="absolute bottom-8 right-8 z-20 hidden font-mono text-sm text-white/50 sm:block">
-        {String(current + 1).padStart(2, '0')} / {String(SLIDES.length).padStart(2, '0')}
-      </div>
+      {!isChristmas && (
+        <div className="absolute bottom-8 right-8 z-20 hidden font-mono text-sm text-white/50 sm:block">
+          {String(current + 1).padStart(2, '0')} / {String(SLIDES.length).padStart(2, '0')}
+        </div>
+      )}
 
-      <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10">
-        <svg viewBox="0 0 1440 60" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" className="block h-16 w-full">
-          <path
-            d="M0,40 C360,80 1080,0 1440,40 L1440,60 L0,60 Z"
-            className="fill-white transition-colors dark:fill-gray-900"
-          />
-        </svg>
-      </div>
+      {isChristmas ? (
+        <ChristmasHeroOverlay />
+      ) : (
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10">
+          <svg viewBox="0 0 1440 60" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" className="block h-16 w-full">
+            <path
+              d="M0,40 C360,80 1080,0 1440,40 L1440,60 L0,60 Z"
+              className="fill-white transition-colors dark:fill-gray-900"
+            />
+          </svg>
+        </div>
+      )}
     </div>
   );
 }

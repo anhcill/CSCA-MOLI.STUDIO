@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
-import NationalDayBanner from '@/components/layout/NationalDayBanner';
+import SeasonalHeroBanner from '@/components/seasonal/SeasonalHeroBanner';
 import Header from '@/components/layout/Header';
 import HomeContent from '@/components/layout/HomeContent';
 import VipSuccessCelebration from '@/components/checkout/VipSuccessCelebration';
-import { isNationalDayThemeActive } from '@/lib/nationalDayTheme';
+import { getActiveSeasonalTheme } from '@/lib/seasonal/seasonalThemes';
 
-// The seasonal skin expires automatically after 2 September in Vietnam.
-// This keeps the existing homepage as the default without a manual rollback.
+// Seasonal skins activate and expire automatically on Vietnam time (UTC+07:00),
+// keeping the default homepage active outside holiday windows without rollbacks.
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
@@ -31,13 +31,14 @@ export const metadata: Metadata = {
 };
 
 export default function Home() {
-  const nationalDayThemeEnabled = isNationalDayThemeActive();
+  const seasonalTheme = getActiveSeasonalTheme();
+  const nationalDayThemeEnabled = seasonalTheme === 'national-day';
 
   return (
     <div className={`min-h-screen flex flex-col ${nationalDayThemeEnabled ? 'national-day-home' : 'bg-white'}`}>
       <Header />
       {/* Hero Banner — full width, no padding */}
-      <NationalDayBanner initiallyEnabled={nationalDayThemeEnabled} />
+      <SeasonalHeroBanner initialTheme={seasonalTheme} />
       {/* All homepage sections */}
       <div className={nationalDayThemeEnabled ? 'national-day-content' : undefined}>
         <HomeContent />

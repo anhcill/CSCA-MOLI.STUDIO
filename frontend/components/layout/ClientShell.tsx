@@ -6,7 +6,7 @@ import Footer from '@/components/layout/Footer';
 import FloatingContactButtons from '@/components/common/FloatingContactButtons';
 import MoliPet from '@/components/common/MoliPet';
 import DailyGiftBox from '@/components/daily-gift/DailyGiftBox';
-import NationalDayGreeting from '@/components/national-day/NationalDayGreeting';
+import SeasonalFloatingEffects from '@/components/seasonal/SeasonalFloatingEffects';
 import PWAInstallBanner from '@/components/pwa/PWAInstallBanner';
 import NotificationPermissionPrompt from '@/components/pwa/NotificationPermissionPrompt';
 import UpdateToast from '@/components/pwa/UpdateToast';
@@ -16,7 +16,8 @@ import { useServiceWorker } from '@/hooks/useServiceWorker';
 import { useAuthStore } from '@/lib/store/authStore';
 import axios from '@/lib/utils/axios';
 import { disconnectSocket, initSocket } from '@/lib/socket';
-import { isNationalDayThemeActive, NATIONAL_DAY_THEME_END } from '@/lib/nationalDayTheme';
+import { getSeasonalThemeConfig } from '@/lib/seasonal/seasonalThemes';
+import { useSeasonalTheme } from '@/components/seasonal/useSeasonalTheme';
 import FirstTimeWelcomeModal from '@/components/welcome/FirstTimeWelcomeModal';
 import {
   DEFAULT_WELCOME_SETTINGS,
@@ -37,7 +38,8 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   const [queryString, setQueryString] = useState('');
   const currentRoute = `${pathname || '/'}${queryString ? `?${queryString}` : ''}`;
   const [mounted, setMounted] = useState(false);
-  const [nationalDayTheme, setNationalDayTheme] = useState(isNationalDayThemeActive);
+  const seasonalTheme = useSeasonalTheme();
+  const activeSeasonalConfig = getSeasonalThemeConfig(seasonalTheme);
   const { isAuthenticated, token, user } = useAuthStore();
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [welcomeSettingsReady, setWelcomeSettingsReady] = useState(false);
@@ -60,18 +62,6 @@ export default function ClientShell({ children }: { children: React.ReactNode })
     setMounted(true);
   }, []);
 
-  useEffect(() => {
-    if (!nationalDayTheme) return;
-
-    const remaining = NATIONAL_DAY_THEME_END.getTime() - Date.now();
-    if (remaining <= 0) {
-      setNationalDayTheme(false);
-      return;
-    }
-
-    const timer = window.setTimeout(() => setNationalDayTheme(false), remaining);
-    return () => window.clearTimeout(timer);
-  }, [nationalDayTheme]);
 
   useEffect(() => {
     if (!mounted || typeof window === 'undefined') return;
@@ -154,10 +144,9 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   const noFooter = isAdmin || isAuth || isExam || isChat || isGame || isCoursePage || isVideoCommerce || isTopicPractice || isSubjectPage || isSubjectScopedPage || isStudyStation;
   const showFloatingContacts = !isAdmin && !isAuth && !isExam && !isChat && !isGame && !isSubjectPage && !isSubjectScopedPage && !isStudyStation;
   const showMoliPet = isAuthenticated && !isAdmin && !isAuth && !isExam && !isChat && !isGame && !isStudyStation;
-  // The National Day greeting takes the daily letter's exact corner position
-  // during the campaign.  The original daily-letter behavior resumes after it.
-  const showDailyGift = showMoliPet && isAuthenticated && !nationalDayTheme;
-  const showNationalDayGreeting = nationalDayTheme && !isAdmin && !isAuth && !isExam && !isChat && !isGame;
+  // Seasonal campaigns that define replacesDailyGift take over the daily-letter corner slot.
+  const showDailyGift = showMoliPet && isAuthenticated && !activeSeasonalConfig?.replacesDailyGift;
+  const allowSeasonalGreeting = !isAdmin && !isAuth && !isExam && !isChat && !isGame;
   // Keep public pages distraction-free. Guests still receive service-worker
   // updates silently, but PWA and update prompts are reserved for signed-in learners.
   const showPwaBanner = isAuthenticated && !isAdmin && !isAuth && !isExam && !isGame && !isChat;
@@ -288,7 +277,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       {showFloatingContacts && mounted && !isVideoCommerce && <FloatingContactButtons />}
       {showMoliPet && mounted && !isVideoCommerce && <MoliPet defaultPosition={moliPetPosition} />}
       {showDailyGift && mounted && !isVideoCommerce && <DailyGiftBox />}
-      {showNationalDayGreeting && mounted && !isVideoCommerce && <NationalDayGreeting />}
+      {mounted && !isVideoCommerce && <SeasonalFloatingEffects theme={seasonalTheme} allowGreeting={allowSeasonalGreeting} />}
       {showOnlineClassAnnouncement && mounted && !isVideoCommerce && !showWelcomeModal && <OnlineClassAnnouncement />}
       {showExamCountdownNotice && mounted && !isVideoCommerce && !showWelcomeModal && <ExamCountdownNotice />}
       {mounted && showNotificationPrompt && !isVideoCommerce && <NotificationPermissionPrompt />}

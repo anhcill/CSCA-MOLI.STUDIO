@@ -33,7 +33,8 @@ import MessageBadge from './MessageBadge';
 import DailyQuestsBtn from './DailyQuestsBtn';
 import ThemeToggle from './ThemeToggle';
 import DailyQuestBanner from './DailyQuestBanner';
-import { isNationalDayThemeActive, NATIONAL_DAY_THEME_END } from '@/lib/nationalDayTheme';
+import { useSeasonalTheme } from '@/components/seasonal/useSeasonalTheme';
+import SeasonalHeaderDecor from '@/components/seasonal/SeasonalHeaderDecor';
 
 const COURSE_ITEMS = [
   { id: 'math', labelKey: 'subject.math', href: '/toan/de-mo-phong' },
@@ -102,7 +103,9 @@ export default function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [visible, setVisible] = useState(true);
   const [mounted, setMounted] = useState(false);
-  const [nationalDayTheme, setNationalDayTheme] = useState(isNationalDayThemeActive);
+  const seasonalTheme = useSeasonalTheme();
+  const nationalDayTheme = seasonalTheme === 'national-day';
+  const christmasTheme = seasonalTheme === 'christmas';
   const userMenuRef = useRef<HTMLDivElement>(null);
   const courseMenuRef = useRef<HTMLDivElement>(null);
   const feedbackMenuRef = useRef<HTMLDivElement>(null);
@@ -151,16 +154,6 @@ export default function Header() {
     setShowFeedbackMenu(false);
   }, [pathname]);
 
-  useEffect(() => {
-    if (!nationalDayTheme) return;
-    const remaining = NATIONAL_DAY_THEME_END.getTime() - Date.now();
-    if (remaining <= 0) {
-      setNationalDayTheme(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setNationalDayTheme(false), remaining);
-    return () => window.clearTimeout(timer);
-  }, [nationalDayTheme]);
 
   const isActive = (href: string) => pathname === href || (href !== '/' && pathname.startsWith(href));
   const courseActive = pathname.includes('/mon/') || pathname.includes('tiengtrung') || pathname === '/vat-ly' || pathname === '/hoa';
@@ -182,24 +175,8 @@ export default function Header() {
 
   return (
     <>
-    <header className={`sticky top-0 z-[60] overflow-visible border-b py-2.5 backdrop-blur-md transition-all duration-300 ${nationalDayTheme ? 'national-day-header border-[#f5c95e]/55 bg-[linear-gradient(112deg,#9d0715_0%,#d31325_48%,#850512_100%)] shadow-[0_8px_28px_rgba(85,0,10,0.35)]' : 'border-gray-100 bg-white/95 dark:border-gray-800 dark:bg-gray-900/95'} ${scrolled ? 'shadow-lg' : 'shadow-sm'} ${visible ? 'translate-y-0' : '-translate-y-full shadow-none'}`}>
-      {nationalDayTheme && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          <span className="absolute -left-2 top-[-1.65rem] text-8xl leading-none text-[#ffe074]/[0.16]">★</span>
-          <span className="absolute left-[8%] bottom-[-0.8rem] text-5xl leading-none text-[#ffe074]/[0.12]">★</span>
-          <span className="absolute left-[15%] top-[-0.5rem] text-3xl leading-none text-[#ffe074]/[0.17]">★</span>
-          <span className="absolute left-[25%] top-2 text-4xl leading-none text-[#ffe074]/[0.14]">★</span>
-          <span className="absolute left-[34%] bottom-[-1rem] text-6xl leading-none text-[#ffe074]/[0.13]">★</span>
-          <span className="absolute left-[43%] top-[-0.65rem] text-5xl leading-none text-[#ffe074]/[0.12]">★</span>
-          <span className="absolute left-[54%] bottom-1 text-3xl leading-none text-[#ffe074]/[0.16]">★</span>
-          <span className="absolute left-[64%] top-2 text-4xl leading-none text-[#ffe074]/[0.13]">★</span>
-          <span className="absolute left-[73%] bottom-[-0.75rem] text-6xl leading-none text-[#ffe074]/[0.12]">★</span>
-          <span className="absolute right-[24%] top-[-0.9rem] text-7xl leading-none text-[#ffe074]/[0.14]">★</span>
-          <span className="absolute right-[15%] top-3 text-3xl leading-none text-[#ffe074]/[0.16]">★</span>
-          <span className="absolute -right-1 bottom-[-1.9rem] text-8xl leading-none text-[#ffe074]/[0.16]">★</span>
-          <span className="absolute right-[8%] bottom-1 text-3xl leading-none text-[#ffe074]/[0.12]">★</span>
-        </div>
-      )}
+    <header className={`sticky top-0 z-[60] overflow-visible border-b py-2.5 backdrop-blur-md transition-all duration-300 ${nationalDayTheme ? 'national-day-header border-[#f5c95e]/55 bg-[linear-gradient(112deg,#9d0715_0%,#d31325_48%,#850512_100%)] shadow-[0_8px_28px_rgba(85,0,10,0.35)]' : christmasTheme ? 'christmas-header border-amber-200/75 bg-white/95 dark:border-amber-400/20 dark:bg-[#0b1220]/95' : 'border-gray-100 bg-white/95 dark:border-gray-800 dark:bg-gray-900/95'} ${scrolled ? 'shadow-lg' : 'shadow-sm'} ${visible ? 'translate-y-0' : '-translate-y-full shadow-none'}`}>
+      <SeasonalHeaderDecor theme={seasonalTheme} />
       <div className="relative z-10 mx-auto w-full max-w-[1600px] overflow-visible px-3 sm:px-4 2xl:px-6">
         {/* Top Row: Logo, Nav, Search, Actions */}
         <div className="flex items-center justify-between gap-4 overflow-visible">
