@@ -591,6 +591,19 @@ const createAdminMfaRequiredResponse = async (user) => {
 };
 
 const completeLoginForUser = async (req, user, deviceInfo = "Unknown", activityAction = "login", avatarFallback = null) => {
+  try {
+    const vipGrantService = require("../services/vipGrantService");
+    const claimed = await vipGrantService.claimPendingGrantsForUser(user);
+    if (claimed?.claimedCount > 0) {
+      const freshUser = await User.findById(user.id);
+      if (freshUser) {
+        user = { ...user, ...freshUser };
+      }
+    }
+  } catch (claimErr) {
+    console.error(`[AUTH] Pending VIP auto-claim failed for user#${user?.id}:`, claimErr.message);
+  }
+
   let jti = crypto.randomBytes(16).toString("hex");
   const expiresAt = new Date(Date.now() + (parseInt(process.env.JWT_REFRESH_EXPIRES_MS || "604800000", 10)));
   try {

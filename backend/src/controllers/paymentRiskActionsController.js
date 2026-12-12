@@ -246,35 +246,51 @@ const PaymentRiskActions = {
 
       const userId = tx.rows[0].user_id;
       const before = await client.query(
-        'SELECT is_vip, subscription_tier, vip_expires_at FROM users WHERE id = $1 FOR UPDATE', [userId]
+        'SELECT is_vip, subscription_tier, vip_expires_at, vip_allowed_subjects FROM users WHERE id = $1 FOR UPDATE', [userId]
       );
 
-      const newExpires = new Date();
-      // Extend from current expiry if still active
-      if (before.rows[0]?.vip_expires_at && new Date(before.rows[0].vip_expires_at) > newExpires) {
-        newExpires.setTime(new Date(before.rows[0].vip_expires_at).getTime());
+      // Resolve allowed subjects from the original package & transaction metadata when available
+      let allowedSubjects = ['*'];
+      let effectiveTier = vipTier;
+      if (tx.rows[0].package_id) {
+        const pkgRes = await client.query(
+          `SELECT id, COALESCE(tier, 'vip') AS tier, allowed_subjects, requires_subject_choice
+           FROM vip_packages WHERE id = $1`,
+          [tx.rows[0].package_id]
+        );
+        const pkg = pkgRes.rows[0];
+        if (pkg) {
+          if (!tier) effectiveTier = pkg.tier || vipTier;
+          const rawMeta = typeof tx.rows[0].raw_response === 'string'
+            ? (() => { try { return JSON.parse(tx.rows[0].raw_response); } catch { return {}; } })()
+            : (tx.rows[0].raw_response || {});
+          const { resolveSelectedSubjects } = require('../utils/vipEntitlements');
+          try {
+            allowedSubjects = resolveSelectedSubjects(pkg, rawMeta.selectedSubjectCode);
+          } catch {
+            allowedSubjects = Array.isArray(pkg.allowed_subjects) && pkg.allowed_subjects.length > 0
+              ? pkg.allowed_subjects
+              : ['*'];
+          }
+        }
       }
-      newExpires.setDate(newExpires.getDate() + days);
 
-      await client.query(`
-        UPDATE users
-        SET is_vip = TRUE, subscription_tier = $2, vip_expires_at = $3,
-            vip_package_id = COALESCE($4, vip_package_id)
-        WHERE id = $1
-      `, [userId, vipTier, newExpires, tx.rows[0].package_id]);
-
-      // Create entitlement if table exists
-      try {
-        await client.query(`
-          INSERT INTO user_vip_entitlements (user_id, package_id, tier, is_active, expires_at, allowed_subjects, granted_by)
-          VALUES ($1, $2, $3, TRUE, $4, ARRAY['*']::text[], $5)
-        `, [userId, tx.rows[0].package_id, vipTier, newExpires, req.user.id]);
-      } catch { /* entitlements table may not exist or constraint issue */ }
+      const User = require('../models/User');
+      const granted = await User.grantVipEntitlement(userId, days, effectiveTier, {
+        client,
+        packageId: tx.rows[0].package_id,
+        transactionId: parseInt(id, 10),
+        allowedSubjects,
+        source: 'risk_center_manual',
+      });
+      const newExpires = granted?.vip_expires_at || null;
 
       // Update transaction status
       await client.query(`
-        UPDATE transactions SET status = 'completed', paid_at = NOW(), updated_at = NOW() WHERE id = $1
-      `, [id]);
+        UPDATE transactions
+        SET status = 'completed', paid_at = NOW(), vip_expires_at = $2, updated_at = NOW()
+        WHERE id = $1
+      `, [id, newExpires]);
 
       await client.query('COMMIT');
 
@@ -283,11 +299,11 @@ const PaymentRiskActions = {
         adminId: req.user.id, action: 'manual_grant_vip', entityType: 'transaction',
         entityId: parseInt(id),
         beforeData: { userId, ...before.rows[0] },
-        afterData: { userId, is_vip: true, tier: vipTier, vip_expires_at: newExpires, duration_days: days },
+        afterData: { userId, is_vip: true, tier: effectiveTier, allowed_subjects: allowedSubjects, vip_expires_at: newExpires, duration_days: days },
         reason: reason.trim(), ...meta,
       });
 
-      res.json({ success: true, data: { userId, tier: vipTier, expires: newExpires } });
+      res.json({ success: true, data: { userId, tier: effectiveTier, allowedSubjects, expires: newExpires } });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       console.error('[RiskCenter] manualGrantVip error:', error);
@@ -379,16 +395,21 @@ const PaymentRiskActions = {
 
       await client.query(`
         UPDATE users
-        SET is_vip = FALSE, subscription_tier = 'basic', vip_expires_at = NULL, vip_package_id = NULL
+        SET is_vip = FALSE, subscription_tier = 'basic', vip_expires_at = NULL, vip_package_id = NULL, vip_allowed_subjects = ARRAY[]::text[]
         WHERE id = $1
       `, [userId]);
 
       // Deactivate entitlements
+      await client.query('SAVEPOINT sp_revoke_entitlements');
       try {
         await client.query(`
-          UPDATE user_vip_entitlements SET is_active = FALSE WHERE user_id = $1 AND is_active = TRUE
+          UPDATE user_vip_entitlements SET is_active = FALSE, updated_at = NOW() WHERE user_id = $1 AND is_active = TRUE
         `, [userId]);
-      } catch { /* table may not exist */ }
+        await client.query('RELEASE SAVEPOINT sp_revoke_entitlements');
+      } catch {
+        await client.query('ROLLBACK TO SAVEPOINT sp_revoke_entitlements');
+        await client.query('RELEASE SAVEPOINT sp_revoke_entitlements');
+      }
 
       await client.query('COMMIT');
 

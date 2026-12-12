@@ -11,6 +11,7 @@ const getFreshAuthUser = async (userId) => {
          e.user_id,
          BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre') OR '*' = ANY(e.allowed_subjects)) AS has_all,
          BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_premium,
+         BOOL_OR(e.expires_at IS NULL) AS has_permanent,
          MAX(e.expires_at) AS max_expires_at,
          (ARRAY_AGG(e.package_id ORDER BY e.created_at DESC, e.id DESC))[1] AS latest_package_id,
          ARRAY_AGG(DISTINCT subject) FILTER (WHERE subject IS NOT NULL AND subject <> '*') AS subjects
@@ -30,7 +31,11 @@ const getFreshAuthUser = async (userId) => {
          WHEN active.has_premium THEN 'premium'
          ELSE 'vip'
        END AS subscription_tier,
-       CASE WHEN active.user_id IS NOT NULL THEN active.max_expires_at ELSE u.vip_expires_at END AS vip_expires_at,
+       CASE
+         WHEN active.user_id IS NULL THEN u.vip_expires_at
+         WHEN active.has_permanent THEN NULL
+         ELSE active.max_expires_at
+       END AS vip_expires_at,
        CASE WHEN active.user_id IS NOT NULL THEN active.latest_package_id ELSE u.vip_package_id END AS vip_package_id,
        CASE
          WHEN active.user_id IS NULL THEN COALESCE(u.vip_allowed_subjects, ARRAY[]::text[])

@@ -403,6 +403,23 @@ body {
   color: rgb(226 232 240);
 }
 
+:where(.dark) .admin-dark-surface input:not([type="button"]):not([type="checkbox"]):not([type="color"]):not([type="file"]):not([type="hidden"]):not([type="image"]):not([type="radio"]):not([type="range"]):not([type="reset"]):not([type="submit"]),
+:where(.dark) .admin-dark-surface textarea,
+:where(.dark) .admin-dark-surface select {
+  color-scheme: dark;
+  background-color: rgb(15 23 42);
+  color: rgb(241 245 249);
+  border-color: rgb(71 85 105);
+}
+
+:where(.dark) .admin-dark-surface input:disabled,
+:where(.dark) .admin-dark-surface textarea:disabled,
+:where(.dark) .admin-dark-surface select:disabled {
+  background-color: rgb(30 41 59 / 0.72);
+  color: rgb(148 163 184);
+  border-color: rgb(51 65 85);
+}
+
 /* MolyPet follows the site theme with a higher-contrast dark palette. */
 :where(.dark) .moli-pet-theme {
   color-scheme: dark;

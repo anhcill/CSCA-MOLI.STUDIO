@@ -497,43 +497,48 @@ const AdminController = {
             if (full_name) { params.push(full_name); setClauses.push(`full_name = $${params.length}`); }
             if (email) { params.push(email); setClauses.push(`email = $${params.length}`); }
 
-            // ── subscription_tier logic ──────────────────────────────────────────
-            if (subscription_tier) {
-                params.push(subscription_tier);
-                setClauses.push(`subscription_tier = $${params.length}`);
+            if (setClauses.length === 0 && !subscription_tier) {
+                return res.status(400).json({ message: 'Không có thông tin cần cập nhật' });
+            }
 
+            let updatedRow = null;
+            if (setClauses.length > 0) {
+                params.push(normalizedUserId);
+                const result = await pool.query(
+                    `UPDATE users SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${params.length} RETURNING id, full_name, email, subscription_tier, is_vip, vip_expires_at, vip_allowed_subjects`,
+                    params
+                );
+                if (result.rowCount === 0) return res.status(404).json({ message: 'User không tồn tại' });
+                updatedRow = result.rows[0];
+            }
+
+            // ── subscription_tier logic (synced with user_vip_entitlements) ──────
+            if (subscription_tier) {
+                const UserModel = require('../models/User');
+                const vipGrantService = require('../services/vipGrantService');
                 if (subscription_tier === 'vip' || subscription_tier === 'premium') {
-                    // Cộng dồn ngày — CÙNG LOGIC với grantVip:
-                    // nếu user còn hạn → cộng tiếp; chưa có → tính từ now
-                    const days = parseInt(vip_days) || 30;
-                    params.push(days);
-                    setClauses.push(
-                        `is_vip = TRUE`,
-                        `vip_expires_at = GREATEST(COALESCE(vip_expires_at, NOW()), NOW()) + INTERVAL '1 day' * $${params.length}`
-                    );
+                    const days = parseInt(vip_days, 10) || 30;
+                    const granted = await UserModel.grantVipEntitlement(normalizedUserId, days, subscription_tier, {
+                        allowedSubjects: ['*'],
+                        source: 'admin_profile_update',
+                    });
+                    updatedRow = { ...(updatedRow || {}), ...granted };
                 } else if (subscription_tier === 'basic') {
-                    // Revoke → clear VIP + logout all sessions
-                    setClauses.push(`is_vip = FALSE`, `vip_expires_at = NULL`);
-                    // Revoke all user sessions immediately
-                    const DeviceSessionService = require('../services/deviceSessionService');
-                    DeviceSessionService.removeAllUserSessions(normalizedUserId).catch(err =>
-                        console.error('[updateUserProfile] Session revoke error:', err.message)
-                    );
+                    const { revokedUser } = await vipGrantService.revokeVip({
+                        userId: normalizedUserId,
+                        cancelPending: false,
+                        killSessions: true,
+                        actorLabel: req.user?.full_name || `Admin#${req.user?.id}`,
+                    });
+                    if (!revokedUser && !updatedRow) {
+                        return res.status(404).json({ message: 'User không tồn tại' });
+                    }
+                    updatedRow = { ...(updatedRow || {}), ...(revokedUser || {}), is_vip: false, vip_expires_at: null };
                 }
             }
 
-            if (setClauses.length === 0) return res.status(400).json({ message: 'Không có thông tin cần cập nhật' });
-
-            params.push(normalizedUserId);
-            const result = await pool.query(
-                `UPDATE users SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${params.length} RETURNING id, full_name, email, subscription_tier, is_vip, vip_expires_at`,
-                params
-            );
-
-            if (result.rowCount === 0) return res.status(404).json({ message: 'User không tồn tại' });
-
             invalidateAuthorizationCache(normalizedUserId);
-            res.json({ success: true, message: 'Cập nhật user thành công', data: result.rows[0] });
+            res.json({ success: true, message: 'Cập nhật user thành công', data: updatedRow });
         } catch (error) {
             console.error('Error updating user profile:', error);
             res.status(500).json({ message: 'Server error' });

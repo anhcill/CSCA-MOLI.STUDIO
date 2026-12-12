@@ -1,23 +1,23 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AdminLayout from '@/components/layout/AdminLayout';
+import AdminGrantVipModal, { SUBJECT_LABELS } from '@/components/admin/AdminGrantVipModal';
 import { useAuthStore } from '@/lib/store/authStore';
-import { adminApi } from '@/lib/api/admin';
 import { hasPermission } from '@/lib/utils/permissions';
 import axios from '@/lib/utils/axios';
 import {
-  FiDollarSign, FiUsers, FiActivity, FiSearch, FiCheckCircle,
+  FiDollarSign, FiActivity, FiSearch, FiCheckCircle,
   FiXCircle, FiClock, FiPlus, FiChevronLeft, FiChevronRight,
   FiEdit2, FiTrash2, FiRefreshCw
 } from 'react-icons/fi';
 import { FaCrown } from 'react-icons/fa';
 
-type Tab = 'users' | 'transactions' | 'packages' | 'comparison';
+type Tab = 'users' | 'pending' | 'transactions' | 'packages' | 'comparison';
 type Filter = 'all' | 'active' | 'expired';
+type PendingStatusFilter = 'pending' | 'claimed' | 'cancelled' | 'all';
 type TxStatus = '' | 'completed' | 'pending' | 'failed';
-type PkgStatus = 'active' | 'inactive';
 
 interface VipStats {
   active_vip: number;
@@ -28,6 +28,7 @@ interface VipStats {
   pending_count: number;
   failed_count: number;
   last_30d_count: number;
+  pending_vip_grants?: number;
 }
 
 interface VipUser {
@@ -38,8 +39,26 @@ interface VipUser {
   is_vip: boolean;
   subscription_tier?: string;
   vip_expires_at: string | null;
+  vip_allowed_subjects?: string[];
   total_paid: number | null;
   total_transactions: number;
+}
+
+interface PendingVipGrant {
+  id: number;
+  email: string;
+  full_name: string | null;
+  package_name: string;
+  tier: string;
+  duration_days: number;
+  fixed_expires_at: string | null;
+  allowed_subjects: string[];
+  reason: string | null;
+  source: string;
+  granted_by_label: string | null;
+  status: 'pending' | 'claimed' | 'cancelled';
+  claimed_at: string | null;
+  created_at: string;
 }
 
 interface Transaction {
@@ -77,21 +96,6 @@ interface VipPackage {
   sort_order: number;
   created_at: string;
 }
-
-interface UserSearchResult {
-  id: number;
-  email: string;
-  full_name: string;
-  is_active?: boolean;
-}
-
-const SUBJECT_LABELS: Record<string, string> = {
-  MATH: 'Toán',
-  PHYSICS: 'Vật lý',
-  CHEMISTRY: 'Hóa học',
-  CHINESE_SOC: 'Tiếng Trung Xã hội',
-  CHINESE_SCI: 'Tiếng Trung Tự nhiên',
-};
 
 interface Pagination {
   page: number;
@@ -153,27 +157,21 @@ export default function AdminVipPage() {
     page: 1, limit: 20, total: 0, totalPages: 1
   });
 
-  // ── Packages tab ────────────────────────────────────────
-  const [packages, setPackages] = useState<VipPackage[]>([]);
-  const [pkgsPage, setPkgsPage] = useState(1);
-  const [pkgsPagination, setPkgsPagination] = useState<Pagination>({
+  // ── Pending VIP grants tab ─────────────────────────────
+  const [pendingGrants, setPendingGrants] = useState<PendingVipGrant[]>([]);
+  const [pendingPage, setPendingPage] = useState(1);
+  const [pendingStatus, setPendingStatus] = useState<PendingStatusFilter>('pending');
+  const [pendingSearch, setPendingSearch] = useState('');
+  const [pendingPagination, setPendingPagination] = useState<Pagination>({
     page: 1, limit: 20, total: 0, totalPages: 1
   });
 
+  // ── Packages tab ────────────────────────────────────────
+  const [packages, setPackages] = useState<VipPackage[]>([]);
+  const [packagesLoading, setPackagesLoading] = useState(false);
+
   // ── Grant modal ───────────────────────────────────────
   const [showGrantModal, setShowGrantModal] = useState(false);
-  const [grantEmail, setGrantEmail] = useState('');
-  const [selectedGrantUser, setSelectedGrantUser] = useState<UserSearchResult | null>(null);
-  const [grantUserResults, setGrantUserResults] = useState<UserSearchResult[]>([]);
-  const [grantUserSearching, setGrantUserSearching] = useState(false);
-  const [showGrantUserResults, setShowGrantUserResults] = useState(false);
-  const [grantPackageId, setGrantPackageId] = useState('');
-  const [grantSubjectCode, setGrantSubjectCode] = useState('');
-  const [grantCustomDays, setGrantCustomDays] = useState('');
-  const [grantTier, setGrantTier] = useState<'vip' | 'premium'>('vip');
-  const [grantReason, setGrantReason] = useState('');
-  const [grantLoading, setGrantLoading] = useState(false);
-  const grantUserSearchRequest = useRef(0);
 
   // ── Package edit modal ─────────────────────────────────
   const [editingPkg, setEditingPkg] = useState<VipPackage | null>(null);
@@ -202,37 +200,11 @@ export default function AdminVipPage() {
 
   useEffect(() => {
     if (activeTab === 'users') loadUsers();
+    else if (activeTab === 'pending') loadPendingGrants();
     else if (activeTab === 'transactions') loadTransactions();
     else if (activeTab === 'packages') loadPackages();
     else if (activeTab === 'comparison') loadFeatures();
-  }, [activeTab, usersPage, usersFilter, usersSearch, txPage, txStatus, txSearch, pkgsPage]);
-
-  useEffect(() => {
-    if (!showGrantModal || selectedGrantUser || grantEmail.trim().length < 2) {
-      grantUserSearchRequest.current += 1;
-      setGrantUserResults([]);
-      setGrantUserSearching(false);
-      return;
-    }
-
-    const requestId = ++grantUserSearchRequest.current;
-    const timer = window.setTimeout(async () => {
-      setGrantUserSearching(true);
-      try {
-        const data = await adminApi.getUsers({ page: 1, limit: 8, search: grantEmail.trim() });
-        if (grantUserSearchRequest.current === requestId) {
-          setGrantUserResults(data.users || []);
-          setShowGrantUserResults(true);
-        }
-      } catch {
-        if (grantUserSearchRequest.current === requestId) setGrantUserResults([]);
-      } finally {
-        if (grantUserSearchRequest.current === requestId) setGrantUserSearching(false);
-      }
-    }, 350);
-
-    return () => window.clearTimeout(timer);
-  }, [grantEmail, selectedGrantUser, showGrantModal]);
+  }, [activeTab, usersPage, usersFilter, usersSearch, pendingPage, pendingStatus, pendingSearch, txPage, txStatus, txSearch]);
 
   const loadStats = async () => {
     try {
@@ -280,8 +252,39 @@ export default function AdminVipPage() {
     }
   };
 
-  const loadPackages = async (page = pkgsPage) => {
+  const loadPendingGrants = async (page = pendingPage) => {
     setLoading(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: '20',
+        status: pendingStatus,
+      });
+      if (pendingSearch.trim()) params.set('search', pendingSearch.trim());
+      const res = await axios.get(`/admin/vip/pending?${params}`);
+      setPendingGrants(res.data.data || []);
+      setPendingPagination(res.data.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 });
+    } catch (err) {
+      console.error('Lỗi load pending VIP grants', err);
+      setPendingGrants([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCancelPending = async (id: number) => {
+    if (!confirm('Chắc chắn hủy gói VIP chờ kích hoạt này?')) return;
+    try {
+      await axios.post(`/admin/vip/pending/${id}/cancel`);
+      loadStats();
+      loadPendingGrants();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Lỗi hủy VIP chờ kích hoạt');
+    }
+  };
+
+  const loadPackages = async () => {
+    setPackagesLoading(true);
     try {
       const res = await axios.get('/vip/packages/all');
       setPackages(res.data.data || []);
@@ -289,7 +292,7 @@ export default function AdminVipPage() {
       console.error('Lỗi load packages', err);
       setPackages([]);
     } finally {
-      setLoading(false);
+      setPackagesLoading(false);
     }
   };
 
@@ -317,43 +320,11 @@ export default function AdminVipPage() {
     }
   };
 
-  const handleGrantVip = async () => {
-    if (!grantEmail) return alert('Vui lòng nhập Email người dùng');
-    if (!selectedGrantUser || selectedGrantUser.email !== grantEmail.trim()) {
-      return alert('Vui lòng chọn đúng người dùng từ kết quả tìm kiếm');
-    }
-    if (!grantPackageId && !grantCustomDays) return alert('Vui lòng chọn gói VIP hoặc nhập số ngày tùy chỉnh');
-    setGrantLoading(true);
-    try {
-      const payload: any = {
-        email: grantEmail.trim(),
-        reason: grantReason,
-      };
-      if (grantPackageId) {
-        payload.packageId = parseInt(grantPackageId);
-        if (grantSubjectCode) payload.selectedSubjectCode = grantSubjectCode;
-      } else {
-        payload.durationDays = parseInt(grantCustomDays);
-        payload.tier = grantTier;
-      }
-      await axios.post(`/admin/vip/users/grant`, payload);
-      setShowGrantModal(false);
-      setGrantEmail('');
-      setSelectedGrantUser(null);
-      setGrantUserResults([]);
-      setGrantPackageId('');
-      setGrantSubjectCode('');
-      setGrantCustomDays('');
-      setGrantTier('vip');
-      setGrantReason('');
-      loadStats();
-      loadUsers();
-      alert('Cấp VIP thành công!');
-    } catch (err: any) {
-      alert(err.response?.data?.message || 'Lỗi cấp VIP');
-    } finally {
-      setGrantLoading(false);
-    }
+  const handleGrantSuccess = () => {
+    loadStats();
+    if (activeTab === 'users') loadUsers();
+    else if (activeTab === 'pending') loadPendingGrants();
+    else if (activeTab === 'transactions') loadTransactions();
   };
 
   const handleTogglePackage = async (pkg: VipPackage) => {
@@ -510,9 +481,28 @@ export default function AdminVipPage() {
 
   const fmtCurrency = (n: number | string | null | undefined) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
   const fmtDate = (d: string | null) => d ? new Date(d).toLocaleDateString('vi-VN') : '—';
+  const renderSubjectBadges = (subjects?: string[], tier?: string) => {
+    if (tier === 'premium' || !subjects || subjects.length === 0 || subjects.includes('*')) {
+      return (
+        <span className="px-2 py-0.5 bg-violet-100 text-violet-700 rounded-md text-[11px] font-semibold">
+          Tất cả môn
+        </span>
+      );
+    }
+    return (
+      <div className="flex flex-wrap gap-1">
+        {subjects.map((code) => (
+          <span key={code} className="px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-md text-[11px] font-semibold">
+            {SUBJECT_LABELS[code] || code}
+          </span>
+        ))}
+      </div>
+    );
+  };
 
-  const tabs: { id: Tab; label: string }[] = [
+  const tabs: { id: Tab; label: string; badge?: number }[] = [
     { id: 'users', label: 'Danh sách VIP' },
+    { id: 'pending', label: 'Chờ kích hoạt', badge: stats.pending_vip_grants || 0 },
     { id: 'transactions', label: 'Lịch sử giao dịch' },
     { id: 'packages', label: 'Quản lý gói VIP' },
     { id: 'comparison', label: 'So sánh tính năng' }
@@ -596,12 +586,17 @@ export default function AdminVipPage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-5 py-3.5 text-sm font-semibold whitespace-nowrap transition-all border-b-2 ${
+                className={`px-5 py-3.5 text-sm font-semibold whitespace-nowrap transition-all border-b-2 inline-flex items-center gap-2 ${
                   activeTab === tab.id
                     ? 'text-violet-600 border-violet-600'
                     : 'text-gray-500 border-transparent hover:text-gray-700'
                 }`}>
-                {tab.label}
+                <span>{tab.label}</span>
+                {tab.badge !== undefined && tab.badge > 0 && (
+                  <span className="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-500 text-white">
+                    {tab.badge}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -643,6 +638,7 @@ export default function AdminVipPage() {
                         <th className="p-3 font-semibold text-gray-600">#</th>
                         <th className="p-3 font-semibold text-gray-600">User</th>
                         <th className="p-3 font-semibold text-gray-600">Trạng thái</th>
+                        <th className="p-3 font-semibold text-gray-600">Môn học mở</th>
                         <th className="p-3 font-semibold text-gray-600">Ngày hết hạn</th>
                         <th className="p-3 font-semibold text-gray-600">Chi tiêu</th>
                         <th className="p-3 font-semibold text-gray-600 text-right">Hành động</th>
@@ -652,16 +648,17 @@ export default function AdminVipPage() {
                       {loading ? (
                         [...Array(5)].map((_, i) => (
                           <tr key={i}>
-                            {[...Array(6)].map((_, j) => (
+                            {[...Array(7)].map((_, j) => (
                               <td key={j} className="p-3"><div className="h-4 bg-gray-100 rounded animate-pulse" /></td>
                             ))}
                           </tr>
                         ))
                       ) : users.length === 0 ? (
-                        <tr><td colSpan={6} className="p-8 text-center text-gray-400">Chưa có dữ liệu</td></tr>
+                        <tr><td colSpan={7} className="p-8 text-center text-gray-400">Chưa có dữ liệu</td></tr>
                       ) : (
                         users.map(u => {
                           const isExpired = u.vip_expires_at && new Date(u.vip_expires_at) < new Date();
+                          const isActiveVip = (u.is_vip || u.subscription_tier === 'vip' || u.subscription_tier === 'premium') && !isExpired;
                           return (
                             <tr key={u.id} className="hover:bg-gray-50 transition-colors">
                               <td className="p-3 font-mono text-xs text-gray-400">#{u.id}</td>
@@ -676,17 +673,20 @@ export default function AdminVipPage() {
                                   ) : (
                                     <span className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded-lg text-xs font-bold flex items-center gap-1 w-max">
                                       <FaCrown size={10} />
-                                      {u.subscription_tier === 'premium' ? 'Pre' : u.subscription_tier === 'vip' ? 'VIP' : 'VIP'}
+                                      {u.subscription_tier === 'premium' ? 'Pre' : 'VIP'}
                                     </span>
                                   )
                                 ) : (
                                   <span className="px-2 py-1 bg-gray-100 text-gray-500 rounded-lg text-xs font-bold">Không VIP</span>
                                 )}
                               </td>
+                              <td className="p-3">
+                                {isActiveVip ? renderSubjectBadges(u.vip_allowed_subjects, u.subscription_tier) : <span className="text-xs text-gray-400">—</span>}
+                              </td>
                               <td className="p-3 text-gray-600">{fmtDate(u.vip_expires_at)}</td>
                               <td className="p-3 font-bold text-emerald-600">{fmtCurrency(u.total_paid)}</td>
                               <td className="p-3 text-right">
-                                {(u.is_vip || u.subscription_tier === 'vip' || u.subscription_tier === 'premium') && !isExpired && (
+                                {isActiveVip && (
                                   <button
                                     onClick={() => handleRevokeVip(u.id)}
                                     className="px-3 py-1 text-red-500 hover:bg-red-50 hover:text-red-700 text-xs font-bold rounded-lg border border-red-200 transition-colors">
@@ -704,6 +704,115 @@ export default function AdminVipPage() {
                 {renderPageNav(usersPagination.page, usersPagination.totalPages, p => {
                   setUsersPage(p);
                   loadUsers(p);
+                })}
+              </div>
+            )}
+
+            {/* ── Tab: Pending VIP Grants ───────────────────────── */}
+            {activeTab === 'pending' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                    <input
+                      type="text"
+                      placeholder="Tìm theo email, tên, gói..."
+                      value={pendingSearch}
+                      onChange={e => { setPendingSearch(e.target.value); setPendingPage(1); }}
+                      className="w-full pl-9 pr-4 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-violet-500 outline-none" />
+                  </div>
+                  <select
+                    value={pendingStatus}
+                    onChange={e => { setPendingStatus(e.target.value as PendingStatusFilter); setPendingPage(1); }}
+                    className="px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-violet-500 outline-none">
+                    <option value="pending">Đang chờ kích hoạt</option>
+                    <option value="claimed">Đã kích hoạt</option>
+                    <option value="cancelled">Đã hủy</option>
+                    <option value="all">Tất cả</option>
+                  </select>
+                  <button
+                    onClick={() => loadPendingGrants(1)}
+                    className="px-3 py-2 bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold rounded-xl transition-colors">
+                    Làm mới
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="bg-gray-50 border-b">
+                        <th className="p-3 font-semibold text-gray-600">Email & Học viên</th>
+                        <th className="p-3 font-semibold text-gray-600">Gói & Thời hạn</th>
+                        <th className="p-3 font-semibold text-gray-600">Môn học mở</th>
+                        <th className="p-3 font-semibold text-gray-600">Nguồn / Lý do</th>
+                        <th className="p-3 font-semibold text-gray-600">Trạng thái</th>
+                        <th className="p-3 font-semibold text-gray-600 text-right">Hành động</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {loading ? (
+                        [...Array(4)].map((_, i) => (
+                          <tr key={i}>
+                            {[...Array(6)].map((_, j) => (
+                              <td key={j} className="p-3"><div className="h-4 bg-gray-100 rounded animate-pulse" /></td>
+                            ))}
+                          </tr>
+                        ))
+                      ) : pendingGrants.length === 0 ? (
+                        <tr><td colSpan={6} className="p-8 text-center text-gray-400">Chưa có gói VIP chờ kích hoạt nào</td></tr>
+                      ) : (
+                        pendingGrants.map(item => (
+                          <tr key={item.id} className="hover:bg-gray-50 transition-colors">
+                            <td className="p-3">
+                              <div className="font-bold text-gray-900">{item.full_name || 'Chưa đặt tên'}</div>
+                              <div className="text-xs text-gray-400">{item.email}</div>
+                            </td>
+                            <td className="p-3">
+                              <div className="font-semibold text-gray-800">{item.package_name}</div>
+                              <div className="text-xs text-gray-400">
+                                {item.fixed_expires_at ? `Hạn cố định: ${fmtDate(item.fixed_expires_at)}` : `${item.duration_days} ngày từ lúc vào web`}
+                              </div>
+                            </td>
+                            <td className="p-3">{renderSubjectBadges(item.allowed_subjects, item.tier)}</td>
+                            <td className="p-3">
+                              <div className="text-xs font-semibold text-gray-600">
+                                {item.source === 'internal_live_sync' ? 'Internal Live' : 'Admin Web'} · {item.granted_by_label || 'Admin'}
+                              </div>
+                              {item.reason && <div className="text-xs text-gray-400 mt-0.5">{item.reason}</div>}
+                            </td>
+                            <td className="p-3">
+                              {item.status === 'pending' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 bg-amber-100 text-amber-800 rounded-lg text-xs font-bold">
+                                  <FiClock size={12} /> Chờ đăng ký
+                                </span>
+                              ) : item.status === 'claimed' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-100 text-emerald-700 rounded-lg text-xs font-bold">
+                                  <FiCheckCircle size={12} /> Đã nhận ({fmtDate(item.claimed_at)})
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 text-gray-500 rounded-lg text-xs font-bold">
+                                  <FiXCircle size={12} /> Đã hủy
+                                </span>
+                              )}
+                            </td>
+                            <td className="p-3 text-right">
+                              {item.status === 'pending' && (
+                                <button
+                                  onClick={() => handleCancelPending(item.id)}
+                                  className="px-3 py-1 text-red-500 hover:bg-red-50 hover:text-red-700 text-xs font-bold rounded-lg border border-red-200 transition-colors">
+                                  Hủy
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                {renderPageNav(pendingPagination.page, pendingPagination.totalPages, p => {
+                  setPendingPage(p);
+                  loadPendingGrants(p);
                 })}
               </div>
             )}
@@ -810,7 +919,7 @@ export default function AdminVipPage() {
                 </p>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {loading ? (
+                  {packagesLoading ? (
                     [...Array(2)].map((_, i) => (
                       <div key={i} className="h-48 bg-gray-100 rounded-2xl animate-pulse" />
                     ))
@@ -939,144 +1048,12 @@ export default function AdminVipPage() {
       </div>
 
       {/* ── Modals ────────────────────────────────────────────── */}
-      {showGrantModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl">
-            <div className="flex items-center justify-between p-5 border-b">
-              <h2 className="text-lg font-bold flex items-center gap-2 text-gray-900">
-                <FaCrown className="text-yellow-500" /> Cấp VIP Thủ công
-              </h2>
-              <button onClick={() => setShowGrantModal(false)} className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors">
-                ✕
-              </button>
-            </div>
-            <div className="p-5 space-y-4">
-              <div className="relative">
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5">Email người dùng *</label>
-                <input
-                  type="email"
-                  value={grantEmail}
-                  onChange={e => {
-                    setGrantEmail(e.target.value);
-                    setSelectedGrantUser(null);
-                    setShowGrantUserResults(true);
-                  }}
-                  onFocus={() => setShowGrantUserResults(true)}
-                  placeholder="Gõ email hoặc tên người dùng"
-                  autoComplete="off"
-                  className={`w-full border rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-violet-500 outline-none ${selectedGrantUser ? 'border-emerald-400 bg-emerald-50/40' : ''}`} />
-                {selectedGrantUser && (
-                  <p className="mt-1.5 text-xs font-semibold text-emerald-600">
-                    Đã chọn: {selectedGrantUser.full_name || 'Chưa đặt tên'}
-                  </p>
-                )}
-                {!selectedGrantUser && showGrantUserResults && grantEmail.trim().length >= 2 && (
-                  <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-xl">
-                    {grantUserSearching ? (
-                      <p className="px-3 py-2.5 text-sm text-gray-400">Đang tìm người dùng...</p>
-                    ) : grantUserResults.length > 0 ? (
-                      grantUserResults.map(result => (
-                        <button
-                          key={result.id}
-                          type="button"
-                          onClick={() => {
-                            setGrantEmail(result.email);
-                            setSelectedGrantUser(result);
-                            setShowGrantUserResults(false);
-                          }}
-                          className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-violet-50">
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-semibold text-gray-800">{result.full_name || 'Chưa đặt tên'}</span>
-                            <span className="block truncate text-xs text-gray-500">{result.email}</span>
-                          </span>
-                          {result.is_active === false && <span className="shrink-0 text-[10px] font-bold text-red-500">Đã khóa</span>}
-                        </button>
-                      ))
-                    ) : (
-                      <p className="px-3 py-2.5 text-sm text-gray-400">Không tìm thấy người dùng</p>
-                    )}
-                  </div>
-                )}
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5">Chọn gói VIP</label>
-                <select
-                  value={grantPackageId ? `${grantPackageId}${grantSubjectCode ? `:${grantSubjectCode}` : ''}` : ''}
-                  onChange={e => {
-                    const [packageId, subjectCode = ''] = e.target.value.split(':');
-                    setGrantPackageId(packageId);
-                    setGrantSubjectCode(subjectCode);
-                    setGrantCustomDays('');
-                  }}
-                  className="w-full border rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-violet-500 outline-none bg-white">
-                  <option value="">— Chọn từ danh sách gói —</option>
-                  {packages.filter(pkg => pkg.is_active).flatMap(pkg => {
-                    const subjects = (pkg.allowed_subjects || []).filter(subject => subject !== '*');
-                    if (pkg.requires_subject_choice && subjects.length > 0) {
-                      return subjects.map(subject => {
-                        const subjectPrice = Number(pkg.subject_prices?.[subject]) || pkg.price;
-                        return (
-                          <option key={`${pkg.id}:${subject}`} value={`${pkg.id}:${subject}`}>
-                            {pkg.name} - {SUBJECT_LABELS[subject] || subject} — {(pkg.tier || 'vip').toUpperCase()} — {pkg.duration_days} ngày — {subjectPrice.toLocaleString('vi-VN')}đ
-                          </option>
-                        );
-                      });
-                    }
-                    return [(
-                      <option key={pkg.id} value={pkg.id}>
-                        {pkg.name} — {(pkg.tier || 'vip').toUpperCase()} — {pkg.duration_days} ngày — {pkg.price.toLocaleString('vi-VN')}đ
-                      </option>
-                    )];
-                  })}
-                </select>
-              </div>
-              <div className="text-center text-xs text-gray-400 font-medium">hoặc nhập số ngày tùy chỉnh</div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5">Loại gói tùy chỉnh</label>
-                <select
-                  value={grantTier}
-                  onChange={e => setGrantTier(e.target.value as 'vip' | 'premium')}
-                  disabled={!!grantPackageId}
-                  className="w-full border rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-violet-500 outline-none bg-white disabled:bg-gray-50 disabled:text-gray-400">
-                  <option value="vip">VIP</option>
-                  <option value="premium">Pre / Premium</option>
-                </select>
-              </div>
-              <div>
-                <input
-                  type="number"
-                  value={grantCustomDays}
-                  onChange={e => { setGrantCustomDays(e.target.value); setGrantPackageId(''); setGrantSubjectCode(''); }}
-                  placeholder="VD: 7"
-                  disabled={!!grantPackageId}
-                  className="w-full border rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-violet-500 outline-none disabled:bg-gray-50 disabled:text-gray-400" />
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5">Lý do</label>
-                <input
-                  type="text"
-                  value={grantReason}
-                  onChange={e => setGrantReason(e.target.value)}
-                  placeholder="Event tặng thưởng..."
-                  className="w-full border rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-violet-500 outline-none" />
-              </div>
-            </div>
-            <div className="flex gap-3 p-5 border-t bg-gray-50 rounded-b-2xl">
-              <button
-                onClick={() => setShowGrantModal(false)}
-                className="flex-1 px-4 py-2.5 text-gray-600 font-semibold hover:bg-gray-200 rounded-xl transition-colors text-sm">
-                Hủy
-              </button>
-              <button
-                onClick={handleGrantVip}
-                disabled={grantLoading}
-                className="flex-1 px-4 py-2.5 bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600 text-white font-bold rounded-xl shadow transition-all text-sm disabled:opacity-60">
-                {grantLoading ? 'Đang xử lý...' : 'Xác nhận cấp VIP'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AdminGrantVipModal
+        open={showGrantModal}
+        packages={packages}
+        onClose={() => setShowGrantModal(false)}
+        onGranted={handleGrantSuccess}
+      />
 
       {/* ── Edit Package Modal ───────────────────────────────── */}
       {editingPkg && (

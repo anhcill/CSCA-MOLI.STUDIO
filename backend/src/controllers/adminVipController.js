@@ -1,33 +1,16 @@
 const db = require('../config/database');
-const emailService = require('../services/emailService');
 const UserActivity = require('../models/UserActivity');
-const DeviceSessionService = require('../services/deviceSessionService');
-const User = require('../models/User');
-const { resolveSelectedSubjects } = require('../utils/vipEntitlements');
-
-const normalizeTier = (tier) => {
-  const value = String(tier || '').trim().toLowerCase();
-  if (value === 'premium' || value === 'pre') return 'premium';
-  return 'vip';
-};
-
-const SUBJECT_LABELS = {
-  MATH: 'Toán',
-  PHYSICS: 'Vật lý',
-  CHEMISTRY: 'Hóa học',
-  CHINESE_SOC: 'Tiếng Trung Xã hội',
-  CHINESE_SCI: 'Tiếng Trung Tự nhiên',
-};
+const vipGrantService = require('../services/vipGrantService');
 
 const AdminVipController = {
   /**
    * GET /api/admin/vip/users
-   * Danh sách users có/từng có VIP, với filter và pagination
+   * Danh sách users có/từng có VIP, với filter, pagination và danh sách môn được mở
    */
   async getVipUsers(req, res) {
     try {
-      const page = Math.max(parseInt(req.query.page) || 1, 1);
-      const limit = Math.min(parseInt(req.query.limit) || 20, 100);
+      const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+      const limit = Math.min(parseInt(req.query.limit, 10) || 20, 100);
       const offset = (page - 1) * limit;
       const filter = req.query.filter || 'all'; // all | active | expired
       const search = (req.query.search || '').trim();
@@ -57,7 +40,11 @@ const AdminVipController = {
       const [countRes, dataRes] = await Promise.all([
         db.query(`SELECT COUNT(*)::int AS total FROM users u ${whereClause}`, countParams),
         db.query(
-          `SELECT u.id, u.email, u.full_name, u.avatar_url, u.role, u.is_vip, COALESCE(u.subscription_tier, 'basic') as subscription_tier, u.vip_expires_at, u.created_at,
+          `SELECT u.id, u.email, u.full_name, u.avatar_url, u.role, u.is_vip,
+                  COALESCE(u.subscription_tier, 'basic') AS subscription_tier,
+                  u.vip_expires_at, u.vip_package_id,
+                  COALESCE(u.vip_allowed_subjects, ARRAY[]::text[]) AS vip_allowed_subjects,
+                  u.created_at,
                   (SELECT SUM(amount) FROM transactions WHERE user_id = u.id AND status = 'completed') AS total_paid,
                   (SELECT COUNT(*)::int FROM transactions WHERE user_id = u.id) AS total_transactions
            FROM users u
@@ -85,163 +72,213 @@ const AdminVipController = {
   },
 
   /**
-   * POST /api/admin/vip/users/:userId/grant
-   * Cấp VIP thủ công cho user — chọn gói từ danh sách packages
+   * POST /api/admin/vip/users/grant
+   * Cấp VIP thủ công (hỗ trợ cấp 1 hoặc nhiều gói/môn cùng lúc, và tạo Pending VIP nếu user chưa tồn tại)
    */
   async grantVip(req, res) {
     try {
-      const { email, durationDays, reason, packageId, tier, selectedSubjectCode, selected_subject_code } = req.body;
-      const adminId = req.user.id;
-      const adminName = req.user.full_name || `Admin#${adminId}`;
+      const {
+        email,
+        fullName,
+        full_name,
+        durationDays,
+        reason,
+        packageId,
+        tier,
+        selectedSubjectCode,
+        selected_subject_code,
+        allowedSubjects,
+        allowed_subjects,
+        fixedExpiresAt,
+        items,
+        allowPending = true,
+      } = req.body;
 
-      if (!email) {
+      const adminId = req.user.id;
+      const adminName = req.user.full_name || req.user.email || `Admin#${adminId}`;
+
+      if (!email || !String(email).trim()) {
         return res.status(400).json({ success: false, message: 'Vui lòng cung cấp email người dùng.' });
       }
 
-      // Tìm user theo email
-      const userRes = await db.query(
-        `SELECT id, email, full_name, username FROM users WHERE email = $1`,
-        [email.trim()]
-      );
+      const grantItems = Array.isArray(items) && items.length > 0
+        ? items
+        : [{
+            packageId,
+            durationDays,
+            tier,
+            selectedSubjectCode: selectedSubjectCode || selected_subject_code,
+            allowedSubjects: allowedSubjects || allowed_subjects,
+            fixedExpiresAt,
+          }];
 
-      if (!userRes.rows[0]) {
-        return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng với email này.' });
-      }
-
-      const userObj = userRes.rows[0];
-      const userId = userObj.id;
-
-      let pkgId = null, pkgName = null, pkgDays = null, pkgTier = 'vip', pkg = null;
-
-      if (packageId) {
-        const pkgRes = await db.query(
-          `SELECT id, name, duration_days, COALESCE(tier, 'vip') as tier, allowed_subjects, requires_subject_choice FROM vip_packages WHERE id = $1`,
-          [packageId]
-        );
-        if (!pkgRes.rows[0]) {
-          return res.status(400).json({ success: false, message: 'Gói VIP không tồn tại.' });
-        }
-        pkg = pkgRes.rows[0];
-        pkgId = pkg.id;
-        pkgName = pkg.name;
-        pkgDays = pkg.duration_days;
-        pkgTier = normalizeTier(pkg.tier);
-      } else if (durationDays && parseInt(durationDays, 10) >= 1) {
-        pkgDays = parseInt(durationDays, 10);
-        pkgTier = normalizeTier(tier);
-        pkgName = `Gói ${pkgTier === 'premium' ? 'Pre' : 'VIP'} ${pkgDays} ngày`;
-      } else {
-        return res.status(400).json({ success: false, message: 'Cần cung cấp packageId hoặc durationDays.' });
-      }
-
-      // Cập nhật VIP với tier chính xác
-      let allowedSubjects = ['*'];
-      if (pkg) {
-        try {
-          allowedSubjects = resolveSelectedSubjects(pkg, selectedSubjectCode || selected_subject_code);
-          if (pkg.requires_subject_choice && allowedSubjects.length === 1) {
-            const subjectCode = allowedSubjects[0];
-            pkgName = `${pkgName} - ${SUBJECT_LABELS[subjectCode] || subjectCode}`;
-          }
-        } catch (subjectErr) {
-          return res.status(400).json({
-            success: false,
-            code: subjectErr.code || 'INVALID_SUBJECT',
-            message: subjectErr.message || 'Mon hoc khong hop le.',
-          });
-        }
-      }
-
-      const result = await db.query(
-        `UPDATE users
-         SET is_vip = TRUE,
-             subscription_tier = $3,
-             vip_expires_at = GREATEST(COALESCE(vip_expires_at, NOW()), NOW()) + INTERVAL '1 day' * $1,
-             updated_at = NOW()
-         WHERE id = $2
-         RETURNING id, email, full_name, is_vip, subscription_tier, vip_expires_at`,
-        [pkgDays, userId, pkgTier]
-      );
-      if (!result.rows[0]) return res.status(404).json({ success: false, message: 'User không tồn tại' });
-
-      const grantedUser = result.rows[0];
-      const entitlementUser = await User.grantVipEntitlement(userId, pkgDays, pkgTier, {
-        packageId: pkgId,
-        allowedSubjects,
-        source: 'manual',
+      const result = await vipGrantService.grantVipForEmail({
+        email: String(email).trim(),
+        fullName: fullName || full_name || null,
+        items: grantItems,
+        reason: reason || '',
+        source: 'admin_manual',
+        allowPending: allowPending !== false,
+        actorAdminId: adminId,
+        actorLabel: adminName,
+        sendEmail: true,
       });
-      Object.assign(grantedUser, entitlementUser || {});
 
-      // Gửi email kích hoạt VIP
-      const name = grantedUser.full_name || userObj.username || 'bạn';
-      emailService.sendVipActivatedEmail({
-        email: grantedUser.email,
-        name,
-        packageName: pkgName,
-        durationDays: pkgDays,
-        expiresAt: grantedUser.vip_expires_at,
-      }).catch(err => console.error('Admin grant VIP email error:', err.message));
+      UserActivity.log(adminId, result.status === 'pending_created' ? 'admin.grant_pending_vip' : 'admin.grant_vip', {
+        email: result.email,
+        userId: result.user?.id || null,
+        status: result.status,
+        itemCount: grantItems.length,
+        reason: reason || null,
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      });
 
-      // Ghi transaction thủ công. Một số DB cũ chưa có cột package_id, nên tự fallback.
-      try {
-        await db.query(
-          `INSERT INTO transactions (user_id, amount, payment_method, package_id, package_duration, package_name, transaction_code, status, paid_at, vip_expires_at)
-           VALUES ($1, 0, 'manual', $2, $3, $4, $5, 'completed', NOW(), $6)`,
-          [userId, pkgId, pkgDays, pkgName, `MANUAL_${adminId}_${Date.now()}`, grantedUser.vip_expires_at]
-        );
-      } catch (txErr) {
-        if (txErr.code !== '42703') throw txErr;
-        await db.query(
-          `INSERT INTO transactions (user_id, amount, payment_method, package_duration, package_name, transaction_code, status, paid_at, vip_expires_at)
-           VALUES ($1, 0, 'manual', $2, $3, $4, 'completed', NOW(), $5)`,
-          [userId, pkgDays, pkgName, `MANUAL_${adminId}_${Date.now()}`, grantedUser.vip_expires_at]
-        );
-      }
+      console.info(`[VIP] ${adminName} ${result.status} for ${result.email} (${grantItems.length} item(s)). Reason: ${reason || 'N/A'}`);
 
-      UserActivity.log(req.user.id, 'admin.grant_vip', { userId, packageId: pkgId, durationDays: pkgDays, allowedSubjects, reason, ip: req.ip, userAgent: req.headers['user-agent'] });
-      console.info(`[VIP] ${adminName} granted "${pkgName}" (${pkgDays}d) to user#${userId} (${email}). Reason: ${reason || 'N/A'}`);
-      res.json({ success: true, message: `Đã cấp "${pkgName}" (${pkgDays} ngày) cho người dùng ${email}`, data: result.rows[0] });
+      return res.json({
+        success: true,
+        status: result.status,
+        message: result.message,
+        data: result.user || result.pendingGrants,
+        result,
+      });
     } catch (err) {
+      if (err.statusCode && err.statusCode < 500) {
+        return res.status(err.statusCode).json({
+          success: false,
+          code: err.code || 'VIP_GRANT_ERROR',
+          message: err.message,
+        });
+      }
       console.error('Admin grantVip error:', err);
-      res.status(500).json({ success: false, message: 'Lỗi cấp VIP' });
+      return res.status(500).json({ success: false, message: 'Lỗi cấp VIP' });
     }
   },
 
   /**
    * POST /api/admin/vip/users/:userId/revoke
-   * Thu hồi VIP của user
+   * Thu hồi VIP của user (xóa sạch entitlements + trường VIP + hủy pending + đá session)
    */
   async revokeVip(req, res) {
     try {
       const { userId } = req.params;
       const adminId = req.user.id;
-      const adminName = req.user.full_name || `Admin#${adminId}`;
+      const adminName = req.user.full_name || req.user.email || `Admin#${adminId}`;
 
-      // ── Revoke VIP: set is_vip=FALSE, subscription_tier='basic', clear expiry ──
-      // Set subscription_tier to 'basic' (not NULL) for DB consistency
-      const result = await db.query(
-        `UPDATE users SET is_vip = FALSE, subscription_tier = 'basic', vip_expires_at = NULL, updated_at = NOW()
-         WHERE id = $1 RETURNING id, email, full_name, subscription_tier`,
-        [userId]
-      );
-      if (!result.rows[0]) return res.status(404).json({ success: false, message: 'User không tồn tại' });
+      const { revokedUser, cancelledPendingCount } = await vipGrantService.revokeVip({
+        userId,
+        cancelPending: true,
+        killSessions: true,
+        actorLabel: adminName,
+      });
 
-      // Revoke ALL active sessions for this user → tokens become invalid immediately
-      await db.query(
-        `UPDATE user_vip_entitlements
-         SET is_active = FALSE, updated_at = NOW()
-         WHERE user_id = $1 AND is_active = TRUE`,
-        [userId]
-      ).catch(err => console.error('[VIP] revoke entitlement error:', err.message));
+      if (!revokedUser) {
+        return res.status(404).json({ success: false, message: 'User không tồn tại' });
+      }
 
-      await DeviceSessionService.removeAllUserSessions(userId);
+      UserActivity.log(adminId, 'admin.revoke_vip', {
+        userId: revokedUser.id,
+        cancelledPendingCount,
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      });
+      console.info(`[VIP] ${adminName} revoked VIP from user#${revokedUser.id} (all sessions killed)`);
 
-      UserActivity.log(req.user.id, 'admin.revoke_vip', { userId, ip: req.ip, userAgent: req.headers['user-agent'] });
-      console.info(`[VIP] ${adminName} revoked VIP from user#${userId} (all sessions killed)`);
-      res.json({ success: true, message: 'Đã thu hồi VIP và đăng xuất tất cả thiết bị', data: result.rows[0] });
+      return res.json({
+        success: true,
+        message: 'Đã thu hồi VIP và đăng xuất tất cả thiết bị',
+        data: revokedUser,
+      });
     } catch (err) {
       console.error('Admin revokeVip error:', err);
-      res.status(500).json({ success: false, message: 'Lỗi thu hồi VIP' });
+      return res.status(500).json({ success: false, message: 'Lỗi thu hồi VIP' });
+    }
+  },
+
+  /**
+   * GET /api/admin/vip/pending
+   * Danh sách VIP chờ kích hoạt (cho email chưa có tài khoản)
+   */
+  async getPendingGrants(req, res) {
+    try {
+      const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+      const limit = Math.min(parseInt(req.query.limit, 10) || 20, 100);
+      const offset = (page - 1) * limit;
+      const status = String(req.query.status || 'pending').trim().toLowerCase();
+      const search = (req.query.search || '').trim();
+
+      const params = [];
+      const conditions = [];
+      if (status && status !== 'all') {
+        params.push(status);
+        conditions.push(`p.status = $${params.length}`);
+      }
+      if (search) {
+        params.push(`%${search}%`);
+        conditions.push(`(p.email ILIKE $${params.length} OR COALESCE(p.full_name, '') ILIKE $${params.length} OR COALESCE(p.package_name, '') ILIKE $${params.length})`);
+      }
+      const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+      const [countRes, dataRes] = await Promise.all([
+        db.query(`SELECT COUNT(*)::int AS total FROM pending_vip_grants p ${where}`, params),
+        db.query(
+          `SELECT p.*, u.full_name AS claimed_user_name, u.email AS claimed_user_email
+           FROM pending_vip_grants p
+           LEFT JOIN users u ON u.id = p.claimed_user_id
+           ${where}
+           ORDER BY p.created_at DESC
+           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+          [...params, limit, offset]
+        ),
+      ]);
+
+      return res.json({
+        success: true,
+        data: dataRes.rows,
+        pagination: {
+          page,
+          limit,
+          total: countRes.rows[0]?.total || 0,
+          totalPages: Math.ceil((countRes.rows[0]?.total || 0) / limit),
+        },
+      });
+    } catch (err) {
+      if (err.code === '42P01') {
+        return res.json({ success: true, data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } });
+      }
+      console.error('Admin getPendingGrants error:', err);
+      return res.status(500).json({ success: false, message: 'Lỗi lấy danh sách VIP chờ kích hoạt' });
+    }
+  },
+
+  /**
+   * POST /api/admin/vip/pending/:id/cancel
+   * Hủy 1 bản ghi Pending VIP trước khi user đăng ký
+   */
+  async cancelPendingGrant(req, res) {
+    try {
+      const id = Number.parseInt(req.params.id, 10);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ success: false, message: 'ID không hợp lệ' });
+      }
+      const adminName = req.user.full_name || req.user.email || `Admin#${req.user.id}`;
+      const { cancelledPendingCount } = await vipGrantService.revokeVip({
+        pendingGrantId: id,
+        cancelPending: false,
+        killSessions: false,
+        actorLabel: adminName,
+      });
+
+      if (cancelledPendingCount === 0) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy VIP chờ kích hoạt (hoặc đã được kích hoạt/hủy).' });
+      }
+
+      UserActivity.log(req.user.id, 'admin.cancel_pending_vip', { pendingGrantId: id, ip: req.ip });
+      return res.json({ success: true, message: 'Đã hủy VIP chờ kích hoạt.' });
+    } catch (err) {
+      console.error('Admin cancelPendingGrant error:', err);
+      return res.status(500).json({ success: false, message: 'Lỗi hủy VIP chờ kích hoạt' });
     }
   },
 
@@ -251,8 +288,8 @@ const AdminVipController = {
    */
   async getTransactions(req, res) {
     try {
-      const page = Math.max(parseInt(req.query.page) || 1, 1);
-      const limit = Math.min(parseInt(req.query.limit) || 30, 100);
+      const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+      const limit = Math.min(parseInt(req.query.limit, 10) || 30, 100);
       const offset = (page - 1) * limit;
       const status = req.query.status || '';
       const search = (req.query.search || '').trim();
@@ -297,7 +334,7 @@ const AdminVipController = {
    */
   async getStats(req, res) {
     try {
-      const [users, revenue, pending] = await Promise.all([
+      const [users, revenue, pendingGrants] = await Promise.all([
         db.query(`SELECT
           SUM(CASE WHEN (is_vip = TRUE OR subscription_tier IN ('vip', 'premium')) AND (vip_expires_at IS NULL OR vip_expires_at > NOW()) THEN 1 ELSE 0 END)::int AS active_vip,
           SUM(CASE WHEN (is_vip = TRUE OR subscription_tier IN ('vip', 'premium')) AND vip_expires_at <= NOW() THEN 1 ELSE 0 END)::int AS expired_vip
@@ -310,6 +347,8 @@ const AdminVipController = {
           COUNT(CASE WHEN created_at >= NOW() - INTERVAL '30 days' AND status = 'completed' THEN 1 END)::int AS last_30d_count,
           SUM(CASE WHEN created_at >= NOW() - INTERVAL '30 days' AND status = 'completed' THEN amount ELSE 0 END)::bigint AS last_30d_revenue
          FROM transactions`),
+        db.query(`SELECT COUNT(*)::int AS pending_vip_grants FROM pending_vip_grants WHERE status = 'pending'`)
+          .catch((err) => (err.code === '42P01' ? { rows: [{ pending_vip_grants: 0 }] } : Promise.reject(err))),
       ]);
 
       res.json({
@@ -317,6 +356,7 @@ const AdminVipController = {
         data: {
           ...users.rows[0],
           ...revenue.rows[0],
+          pending_vip_grants: pendingGrants.rows[0]?.pending_vip_grants || 0,
         },
       });
     } catch (err) {

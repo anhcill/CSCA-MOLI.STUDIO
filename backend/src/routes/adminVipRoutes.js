@@ -15,6 +15,10 @@ router.get('/users', AdminVipController.getVipUsers);
 router.post('/users/grant', AdminVipController.grantVip);
 router.post('/users/:userId/revoke', AdminVipController.revokeVip);
 
+// Pending VIP grants (pre-granted by email before registration)
+router.get('/pending', AdminVipController.getPendingGrants);
+router.post('/pending/:id/cancel', AdminVipController.cancelPendingGrant);
+
 // Transactions
 router.get('/transactions', AdminVipController.getTransactions);
 

@@ -22,33 +22,38 @@ class User {
   static async findById(id) {
     try {
       const result = await db.query(
-        `WITH active AS (
+          `WITH active AS (
+             SELECT
+               e.user_id,
+               BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre') OR '*' = ANY(e.allowed_subjects)) AS has_all,
+               BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_premium,
+               BOOL_OR(e.expires_at IS NULL) AS has_permanent,
+               MAX(e.expires_at) AS max_expires_at,
+               (ARRAY_AGG(e.package_id ORDER BY e.created_at DESC, e.id DESC))[1] AS latest_package_id,
+               ARRAY_AGG(DISTINCT subject) FILTER (WHERE subject IS NOT NULL AND subject <> '*') AS subjects
+             FROM user_vip_entitlements e
+             LEFT JOIN LATERAL UNNEST(e.allowed_subjects) AS subject ON true
+             WHERE e.user_id = $1
+               AND e.is_active = true
+               AND (e.expires_at IS NULL OR e.expires_at > NOW())
+             GROUP BY e.user_id
+           )
            SELECT
-             e.user_id,
-             BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre') OR '*' = ANY(e.allowed_subjects)) AS has_all,
-             BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_premium,
-             MAX(e.expires_at) AS max_expires_at,
-             (ARRAY_AGG(e.package_id ORDER BY e.created_at DESC, e.id DESC))[1] AS latest_package_id,
-             ARRAY_AGG(DISTINCT subject) FILTER (WHERE subject IS NOT NULL AND subject <> '*') AS subjects
-           FROM user_vip_entitlements e
-           LEFT JOIN LATERAL UNNEST(e.allowed_subjects) AS subject ON true
-           WHERE e.user_id = $1
-             AND e.is_active = true
-             AND (e.expires_at IS NULL OR e.expires_at > NOW())
-           GROUP BY e.user_id
-         )
-         SELECT
-           u.id, u.username, u.email, u.full_name, u.full_name as display_name,
-           u.avatar, u.avatar_url, u.role, u.bio, u.phone, u.study_goal, u.target_score,
-           u.is_verified, u.is_active,
-           CASE WHEN active.user_id IS NOT NULL THEN true ELSE u.is_vip END AS is_vip,
-           CASE
-             WHEN active.user_id IS NULL THEN COALESCE(u.subscription_tier, 'basic')
-             WHEN active.has_premium THEN 'premium'
-             ELSE 'vip'
-           END AS subscription_tier,
-           CASE WHEN active.user_id IS NOT NULL THEN active.max_expires_at ELSE u.vip_expires_at END AS vip_expires_at,
-           CASE WHEN active.user_id IS NOT NULL THEN active.latest_package_id ELSE u.vip_package_id END AS vip_package_id,
+             u.id, u.username, u.email, u.full_name, u.full_name as display_name,
+             u.avatar, u.avatar_url, u.role, u.bio, u.phone, u.study_goal, u.target_score,
+             u.is_verified, u.is_active,
+             CASE WHEN active.user_id IS NOT NULL THEN true ELSE u.is_vip END AS is_vip,
+             CASE
+               WHEN active.user_id IS NULL THEN COALESCE(u.subscription_tier, 'basic')
+               WHEN active.has_premium THEN 'premium'
+               ELSE 'vip'
+             END AS subscription_tier,
+             CASE
+               WHEN active.user_id IS NULL THEN u.vip_expires_at
+               WHEN active.has_permanent THEN NULL
+               ELSE active.max_expires_at
+             END AS vip_expires_at,
+             CASE WHEN active.user_id IS NOT NULL THEN active.latest_package_id ELSE u.vip_package_id END AS vip_package_id,
            CASE
              WHEN active.user_id IS NULL THEN COALESCE(u.vip_allowed_subjects, ARRAY[]::text[])
              WHEN active.has_all THEN ARRAY['*']::text[]
@@ -81,8 +86,8 @@ class User {
       const result = await db.query(
         `SELECT id, username, email, password, full_name, avatar, avatar_url, role, bio,
                 is_active, is_verified, terms_accepted_at, google_id, oauth_provider, is_vip, subscription_tier, vip_expires_at, vip_package_id, vip_allowed_subjects
-         FROM users WHERE email = $1`,
-        [email]
+         FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+        [String(email || '').trim()]
       );
       return result.rows[0] || null;
     } catch (error) {
@@ -473,6 +478,7 @@ class User {
            e.user_id,
            BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre') OR '*' = ANY(e.allowed_subjects)) AS has_all,
            BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_premium,
+           BOOL_OR(e.expires_at IS NULL) AS has_permanent,
            MAX(e.expires_at) AS max_expires_at,
            (ARRAY_AGG(e.package_id ORDER BY e.created_at DESC, e.id DESC))[1] AS latest_package_id,
            ARRAY_AGG(DISTINCT subject) FILTER (WHERE subject IS NOT NULL AND subject <> '*') AS subjects
@@ -486,7 +492,7 @@ class User {
        UPDATE users u
        SET is_vip = true,
            subscription_tier = CASE WHEN active.has_premium THEN 'premium' ELSE 'vip' END,
-           vip_expires_at = active.max_expires_at,
+           vip_expires_at = CASE WHEN active.has_permanent THEN NULL ELSE active.max_expires_at END,
            vip_package_id = active.latest_package_id,
            vip_allowed_subjects = CASE
              WHEN active.has_all THEN ARRAY['*']::text[]
@@ -517,9 +523,51 @@ class User {
   }
 
   static async grantVipEntitlement(id, durationDays, tier = 'vip', options = {}) {
-    const client = await db.pool.connect();
+    const externalClient = options.client || null;
+    const client = externalClient || await db.pool.connect();
     try {
-      await client.query('BEGIN');
+      if (!externalClient) await client.query('BEGIN');
+
+      const userRowRes = await client.query(
+        `SELECT id, is_vip, subscription_tier, vip_expires_at, vip_package_id, vip_allowed_subjects
+         FROM users
+         WHERE id = $1
+         FOR UPDATE`,
+        [id]
+      );
+      const lockedUser = userRowRes.rows[0];
+      if (!lockedUser) {
+        throw new Error(`User not found: ${id}`);
+      }
+
+      // Preserve legacy profile-only active VIP as an entitlement before recalculating
+      const hasLegacyActiveVip = (
+        lockedUser.is_vip === true ||
+        ['vip', 'premium', 'pre'].includes(String(lockedUser.subscription_tier || '').toLowerCase())
+      ) && (!lockedUser.vip_expires_at || new Date(lockedUser.vip_expires_at) > new Date());
+      if (hasLegacyActiveVip) {
+        const existingActive = await client.query(
+          `SELECT id FROM user_vip_entitlements
+           WHERE user_id = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > NOW())
+           LIMIT 1`,
+          [id]
+        );
+        if (existingActive.rows.length === 0) {
+          const legacyTier = normalizeSubscriptionTier(lockedUser.subscription_tier);
+          const legacySubjects = legacyTier === 'premium'
+            ? [ALL_SUBJECTS]
+            : (Array.isArray(lockedUser.vip_allowed_subjects) && lockedUser.vip_allowed_subjects.length > 0
+              ? lockedUser.vip_allowed_subjects
+              : [ALL_SUBJECTS]);
+          await client.query(
+            `INSERT INTO user_vip_entitlements (
+               user_id, package_id, tier, allowed_subjects, starts_at, expires_at, source
+             )
+             VALUES ($1, $2, $3, $4, NOW(), $5, 'legacy_preserved')`,
+            [id, lockedUser.vip_package_id || null, legacyTier, legacySubjects, lockedUser.vip_expires_at || null]
+          );
+        }
+      }
 
       const normalizedTier = normalizeSubscriptionTier(tier);
       const safeSubjects = normalizedTier === 'premium'
@@ -528,20 +576,45 @@ class User {
       const allowedSubjects = safeSubjects.length > 0 ? safeSubjects : [ALL_SUBJECTS];
 
       let expiresAt = null;
-      if (durationDays === null || durationDays < 0) {
+      if (options.fixedExpiresAt) {
+        const parsedFixed = new Date(options.fixedExpiresAt);
+        if (!Number.isFinite(parsedFixed.getTime())) {
+          throw new Error('Invalid fixedExpiresAt date');
+        }
+        expiresAt = parsedFixed;
+      } else if (durationDays === null || durationDays < 0) {
         expiresAt = null;
       } else if (durationDays === 0) {
-        const existing = await client.query(
-          `SELECT vip_expires_at FROM users WHERE id = $1 FOR UPDATE`,
-          [id]
-        );
-        expiresAt = existing.rows[0]?.vip_expires_at || null;
+        expiresAt = lockedUser.vip_expires_at || null;
       } else {
         const safeDays = parseInt(durationDays, 10);
         if (!Number.isFinite(safeDays) || safeDays <= 0) {
           throw new Error('Invalid VIP duration');
         }
-        expiresAt = new Date(Date.now() + safeDays * 24 * 60 * 60 * 1000);
+        let baseMs = Date.now();
+        if (options.extendFromExisting !== false) {
+          // Stack duration on top of existing active entitlement covering the same scope
+          const scopeRes = await client.query(
+            `SELECT MAX(expires_at) AS max_expires_at
+             FROM user_vip_entitlements
+             WHERE user_id = $1
+               AND is_active = true
+               AND expires_at > NOW()
+               AND (
+                 ($2 = 'premium' AND COALESCE(tier, 'vip') IN ('premium', 'pre'))
+                 OR ($2 <> 'premium' AND (
+                   allowed_subjects @> $3::text[]
+                   OR '*' = ANY(allowed_subjects)
+                 ))
+               )`,
+            [id, normalizedTier, allowedSubjects]
+          );
+          const existingMax = scopeRes.rows[0]?.max_expires_at ? new Date(scopeRes.rows[0].max_expires_at).getTime() : 0;
+          if (existingMax > baseMs) {
+            baseMs = existingMax;
+          }
+        }
+        expiresAt = new Date(baseMs + safeDays * 24 * 60 * 60 * 1000);
       }
 
       const entitlement = await client.query(
@@ -549,7 +622,7 @@ class User {
            user_id, package_id, transaction_id, tier, allowed_subjects, starts_at, expires_at, source
          )
          VALUES ($1, $2, $3, $4, $5, NOW(), $6, $7)
-         RETURNING id`,
+         RETURNING id, expires_at`,
         [
           id,
           options.packageId || options.package_id || null,
@@ -562,13 +635,17 @@ class User {
       );
 
       const result = await User.recalculateVipSummary(id, client);
-      await client.query('COMMIT');
-      return { ...result, entitlement_id: entitlement.rows[0]?.id || null };
+      if (!externalClient) await client.query('COMMIT');
+      return {
+        ...result,
+        entitlement_id: entitlement.rows[0]?.id || null,
+        entitlement_expires_at: entitlement.rows[0]?.expires_at || null,
+      };
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
+      if (!externalClient) await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
-      client.release();
+      if (!externalClient) client.release();
     }
   }
 

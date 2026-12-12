@@ -2,6 +2,7 @@ const express = require("express");
 const db = require("../config/database");
 const { listPublished } = require("../repositories/courseRepository");
 const { requireIntegrationKey } = require("../middleware/integrationKey");
+const vipGrantService = require("../services/vipGrantService");
 
 const router = express.Router();
 router.use(requireIntegrationKey);
@@ -209,6 +210,139 @@ router.get("/payments", async (req, res, next) => {
       transactionReference: row.transaction_code || row.trans_id || null,
     }));
     return res.json(pageResponse(data, page, limit, Number(countResult.rows[0]?.total || 0)));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// ── VIP Sync & Grant Integration API (used by InternalManagement) ─────────────
+
+router.get("/vip/catalog", async (_req, res, next) => {
+  try {
+    const catalog = await vipGrantService.getVipCatalog();
+    return res.json({ success: true, data: catalog });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/vip/lookup", async (req, res, next) => {
+  try {
+    const emails = Array.isArray(req.body?.emails) ? req.body.emails : [];
+    const data = await vipGrantService.lookupVipStatusesByEmails(emails);
+    return res.json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/vip/grant", async (req, res, next) => {
+  try {
+    const actorName = String(req.body?.actorName || "InternalManagement").trim().slice(0, 120);
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (rawItems.length === 0) {
+      return res.status(400).json({ success: false, message: "Danh sách cấp VIP không được trống." });
+    }
+    if (rawItems.length > 100) {
+      return res.status(400).json({ success: false, message: "Tối đa 100 học viên mỗi lượt cấp." });
+    }
+
+    const results = [];
+    for (const entry of rawItems) {
+      const email = String(entry?.email || "").trim();
+      try {
+        const grantItems = Array.isArray(entry?.grantItems) && entry.grantItems.length > 0
+          ? entry.grantItems
+          : [{
+              packageId: entry?.packageId || null,
+              selectedSubjectCode: entry?.selectedSubjectCode || null,
+              durationDays: entry?.durationDays,
+              fixedExpiresAt: entry?.fixedExpiresAt || null,
+              tier: entry?.tier || "vip",
+              allowedSubjects: entry?.allowedSubjects || [],
+              packageName: entry?.packageName || null,
+              extendFromExisting: entry?.extendFromExisting !== false,
+              externalRef: entry?.externalRef || null,
+            }];
+
+        const granted = await vipGrantService.grantVipForEmail({
+          email,
+          fullName: entry?.fullName || null,
+          items: grantItems,
+          reason: entry?.reason || "Cấp VIP từ hệ thống InternalManagement",
+          source: "internal_live_sync",
+          allowPending: entry?.allowPending !== false,
+          actorAdminId: null,
+          actorLabel: `Internal:${actorName}`,
+          externalRef: entry?.externalRef || null,
+          sendEmail: entry?.sendEmail !== false,
+        });
+
+        results.push({
+          email,
+          success: true,
+          status: granted.status,
+          message: granted.message,
+          userId: granted.user?.id || null,
+          vipExpiresAt: granted.user?.vip_expires_at || granted.pendingGrants?.[0]?.fixed_expires_at || null,
+          allowedSubjects: granted.user?.vip_allowed_subjects || granted.pendingGrants?.[0]?.allowed_subjects || [],
+          pendingGrantIds: (granted.pendingGrants || []).map((p) => p.id),
+        });
+      } catch (itemErr) {
+        results.push({
+          email,
+          success: false,
+          status: "failed",
+          code: itemErr.code || "VIP_GRANT_ERROR",
+          message: itemErr.message || "Lỗi cấp VIP",
+        });
+      }
+    }
+
+    const grantedCount = results.filter((r) => r.success && r.status === "granted").length;
+    const pendingCount = results.filter((r) => r.success && r.status === "pending_created").length;
+    const failedCount = results.filter((r) => !r.success).length;
+
+    return res.json({
+      success: true,
+      summary: { total: results.length, grantedCount, pendingCount, failedCount },
+      results,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/vip/revoke", async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || "").trim();
+    const pendingGrantId = req.body?.pendingGrantId ? Number.parseInt(req.body.pendingGrantId, 10) : null;
+    const actorName = String(req.body?.actorName || "InternalManagement").trim().slice(0, 120);
+
+    if (!email && !pendingGrantId) {
+      return res.status(400).json({ success: false, message: "Cần cung cấp email hoặc pendingGrantId." });
+    }
+
+    const outcome = await vipGrantService.revokeVip({
+      email: email || null,
+      pendingGrantId,
+      cancelPending: req.body?.cancelPending !== false,
+      killSessions: req.body?.killSessions !== false,
+      actorLabel: `Internal:${actorName}`,
+    });
+
+    return res.json({
+      success: true,
+      data: {
+        revokedUserId: outcome.revokedUser?.id || null,
+        cancelledPendingCount: outcome.cancelledPendingCount,
+      },
+      message: outcome.revokedUser
+        ? `Đã thu hồi VIP của ${outcome.revokedUser.email}`
+        : outcome.cancelledPendingCount > 0
+          ? "Đã hủy VIP chờ kích hoạt."
+          : "Không tìm thấy VIP hoặc gói chờ kích hoạt cho email này.",
+    });
   } catch (error) {
     return next(error);
   }

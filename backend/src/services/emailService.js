@@ -995,6 +995,44 @@ class EmailService {
     });
   }
 
+  async sendVipPendingInviteEmail({ email, name, packageName, durationDays, subjectLabels = [], expiresAt = null }) {
+    const safeName = this.escapeHtml(name || 'bạn');
+    const safePkg = this.escapeHtml(packageName || 'Gói VIP Moly CSCA');
+    const subjectText = Array.isArray(subjectLabels) && subjectLabels.length > 0
+      ? subjectLabels.join(', ')
+      : 'Toàn bộ môn theo gói';
+    const rows = [
+      { label: 'Gói được cấp sẵn', value: safePkg },
+      { label: 'Phạm vi môn học', value: this.escapeHtml(subjectText) },
+      { label: 'Thời hạn', value: expiresAt ? `Đến ${this.formatDate(expiresAt)}` : `${durationDays} ngày kể từ lúc kích hoạt` },
+      { label: 'Email nhận quyền', value: this.escapeHtml(email) },
+    ];
+    const content = `
+      ${this.heroCard({
+        title: 'Bạn có gói VIP chờ kích hoạt',
+        subtitle: `Xin chào ${safeName}, Moly CSCA đã cấp sẵn ${safePkg} cho email của bạn.`,
+      })}
+      ${this.infoRows(rows)}
+      ${this.checklist([
+        `Đăng ký hoặc đăng nhập Moly CSCA bằng đúng email <strong>${this.escapeHtml(email)}</strong> (Email/Mật khẩu hoặc Google).`,
+        'Quyền lợi VIP sẽ tự động kích hoạt ngay lập tức sau khi bạn vào hệ thống.',
+        'Toàn bộ đề thi, tài liệu và từ vựng thuộc phạm vi gói sẽ được mở ngay.',
+      ])}
+      ${this.button('Đăng ký / Đăng nhập nhận VIP', this.frontendUrl('/register'))}`;
+
+    await this._send({
+      to: email,
+      subject: `Mời nhận ${packageName || 'gói VIP'} đã cấp sẵn - Moly CSCA`,
+      account: 'critical',
+      html: this._wrapper({
+        title: 'Gói VIP chờ kích hoạt',
+        category: 'Gói học',
+        preheader: `Đăng ký hoặc đăng nhập Moly CSCA bằng ${email} để nhận ngay ${packageName || 'gói VIP'}.`,
+        content,
+      }),
+    });
+  }
+
   async sendVipExpiredEmail({ email, name, expiredAt }) {
     const safeName = this.escapeHtml(name || 'bạn');
     const formattedDate = this.formatDate(expiredAt);
