@@ -289,9 +289,11 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         />
       )}
 
-      <div className="min-h-[100dvh] flex flex-col">
+      <div className="moli-dark-doodle-backdrop" aria-hidden="true" />
+
+      <div className="relative z-[1] min-h-[100dvh] flex flex-col">
         {mounted && showPwaBanner && !isVideoCommerce && <PWAInstallBanner />}
-        <div className="flex-1">
+        <div className="moli-app-main flex-1">
           {children}
         </div>
 

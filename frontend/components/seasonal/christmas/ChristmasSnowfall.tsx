@@ -33,7 +33,10 @@ export default function ChristmasSnowfall({ count = 82 }: { count?: number }) {
     let width = 0;
     let height = 0;
     let dpr = 1;
+    let isMobile = false;
+    let isVisible = true;
     let rafId = 0;
+    let lastRenderTs = 0;
 
     const createFlake = (randomY = true): Snowflake => {
       const roll = Math.random();
@@ -85,12 +88,13 @@ export default function ChristmasSnowfall({ count = 82 }: { count?: number }) {
       const rect = canvas.getBoundingClientRect();
       width = Math.max(1, Math.floor(rect.width));
       height = Math.max(1, Math.floor(rect.height));
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      isMobile = width < 768;
+      dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const targetCount = width < 640 ? Math.max(38, Math.floor(count * 0.52)) : count;
+      const targetCount = isMobile ? Math.min(44, Math.max(28, Math.floor(count * 0.35))) : count;
       while (flakes.length < targetCount) flakes.push(createFlake(true));
       if (flakes.length > targetCount) flakes.length = targetCount;
     };
@@ -100,14 +104,28 @@ export default function ChristmasSnowfall({ count = 82 }: { count?: number }) {
     ro.observe(canvas);
 
     let tick = 0;
-    const render = () => {
+    const render = (now = performance.now()) => {
+      if (document.hidden || !isVisible) {
+        rafId = 0;
+        return;
+      }
+
+      // Throttle to ~30fps on mobile to keep scrolling butter-smooth and save battery
+      const minFrameMs = isMobile ? 33 : 16;
+      if (lastRenderTs && now - lastRenderTs < minFrameMs) {
+        if (!prefersReducedMotion) rafId = window.requestAnimationFrame(render);
+        return;
+      }
+      const stepScale = lastRenderTs ? Math.min(2.2, (now - lastRenderTs) / 16.67) : 1;
+      lastRenderTs = now;
+
       ctx.clearRect(0, 0, width, height);
-      tick += 0.014;
+      tick += 0.014 * stepScale;
 
       for (const f of flakes) {
         if (!prefersReducedMotion) {
-          f.y += f.vy;
-          f.x += f.vx + Math.sin(tick + f.phase) * f.swayAmp;
+          f.y += f.vy * stepScale;
+          f.x += (f.vx + Math.sin(tick + f.phase) * f.swayAmp) * stepScale;
 
           if (f.y > height + 14) {
             f.y = -12;
@@ -117,7 +135,7 @@ export default function ChristmasSnowfall({ count = 82 }: { count?: number }) {
           if (f.x > width + 16) f.x = -12;
         }
 
-        if (f.layer === 'bokeh') {
+        if (f.layer === 'bokeh' && !isMobile) {
           const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 2.2);
           grad.addColorStop(0, `rgba(255, 253, 248, ${f.opacity})`);
           grad.addColorStop(0.5, `rgba(255, 250, 240, ${f.opacity * 0.45})`);
@@ -126,8 +144,8 @@ export default function ChristmasSnowfall({ count = 82 }: { count?: number }) {
           ctx.beginPath();
           ctx.arc(f.x, f.y, f.r * 2.2, 0, Math.PI * 2);
           ctx.fill();
-        } else if (f.layer === 'mid') {
-          // Soft subtle halo around crisp white flake so it pops cleanly over every slide
+        } else if (f.layer === 'mid' && !isMobile) {
+          // Soft subtle halo around crisp white flake on desktop
           const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 1.9);
           grad.addColorStop(0, `rgba(255, 255, 255, ${f.opacity})`);
           grad.addColorStop(0.55, `rgba(248, 251, 255, ${f.opacity * 0.55})`);
@@ -149,20 +167,43 @@ export default function ChristmasSnowfall({ count = 82 }: { count?: number }) {
       }
     };
 
+    const resumeIfActive = () => {
+      if (prefersReducedMotion || document.hidden || !isVisible || rafId) return;
+      lastRenderTs = performance.now();
+      rafId = window.requestAnimationFrame(render);
+    };
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        isVisible = Boolean(entries[0]?.isIntersecting);
+        if (!isVisible && rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        } else if (isVisible) {
+          resumeIfActive();
+        }
+      },
+      { threshold: 0.01 },
+    );
+    io.observe(canvas);
+
     render();
 
     const onVisibility = () => {
       if (document.hidden) {
-        window.cancelAnimationFrame(rafId);
-      } else if (!prefersReducedMotion) {
-        window.cancelAnimationFrame(rafId);
-        rafId = window.requestAnimationFrame(render);
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        resumeIfActive();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      io.disconnect();
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
     };

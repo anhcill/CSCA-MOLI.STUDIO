@@ -103,7 +103,57 @@ body {
 :where(.dark) body,
 :where(.dark) [class~="bg-[#f8fafc]"],
 :where(.dark) [class~="bg-[#fbfbff]"] {
-  background-color: rgb(2 6 23);
+  background-color: #070b14;
+}
+
+/* Global Telegram-style dark mode study doodle backdrop */
+.moli-dark-doodle-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+}
+
+.dark .moli-dark-doodle-backdrop {
+  display: block;
+}
+
+.moli-dark-doodle-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 50% at 18% 0%, rgba(124, 58, 237, 0.2) 0%, rgba(56, 189, 248, 0.06) 40%, rgba(7, 11, 20, 0) 74%),
+    radial-gradient(ellipse 58% 44% at 86% 10%, rgba(99, 102, 241, 0.15) 0%, rgba(7, 11, 20, 0) 70%);
+}
+
+.moli-dark-doodle-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 90% 72% at 50% 18%,
+    rgba(221, 214, 254, 0.24) 0%,
+    rgba(165, 180, 252, 0.16) 52%,
+    rgba(148, 163, 184, 0.11) 100%
+  );
+  -webkit-mask-image: url("/images/telegram-study-doodle.svg?v=2");
+  mask-image: url("/images/telegram-study-doodle.svg?v=2");
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-size: 460px 460px;
+  mask-size: 460px 460px;
+}
+
+/* Reveal the global dark doodle canvas behind outer page shells while keeping inner cards opaque */
+.dark .moli-app-main > .min-h-screen:not(.national-day-home),
+.dark .moli-app-main > div > .min-h-screen:not(.national-day-home),
+.dark .moli-app-main > main.min-h-screen:not(.national-day-home),
+.dark .moli-app-main > .min-h-\[100dvh\]:not(.national-day-home) {
+  background-color: transparent !important;
+  background-image: none !important;
 }
 
 :where(.dark) .genz-card,

@@ -84,12 +84,12 @@ type InkResultBackgroundProps = {
 
 export default function InkResultBackground({ children, className = '' }: InkResultBackgroundProps) {
   return (
-    <div className={`relative min-h-screen overflow-x-hidden bg-[#fbf3e8] text-slate-900 dark:bg-slate-950 dark:text-slate-100 ${className}`}>
+    <div className={`relative min-h-screen overflow-x-hidden bg-[#fbf3e8] text-slate-900 dark:bg-transparent dark:text-slate-100 ${className}`}>
       <div
-        className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat dark:opacity-[0.08] dark:mix-blend-luminosity"
+        className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat dark:hidden"
         style={{ backgroundImage: `url(${INK_RESULT_BACKGROUND_SRC})` }}
       />
-      <div className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-white/40 via-[#fff7ee]/12 to-[#fff7ee]/66 dark:from-slate-950/80 dark:via-slate-950/70 dark:to-slate-950/90" />
+      <div className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-white/40 via-[#fff7ee]/12 to-[#fff7ee]/66 dark:hidden" />
       <div className="relative z-10">{children}</div>
     </div>
   );

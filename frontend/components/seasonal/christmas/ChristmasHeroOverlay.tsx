@@ -5,6 +5,17 @@ import { useEffect, useRef, useState } from 'react';
 import ChristmasSnowfall from './ChristmasSnowfall';
 import ChristmasHangingOrnaments from './ChristmasHangingOrnaments';
 import ChristmasSantaSleigh from './ChristmasSantaSleigh';
+import ChristmasSnowPiles from './ChristmasSnowPiles';
+
+const FESTIVE_BOKEH = [
+  { left: '12%', top: '26%', size: 22, color: 'rgba(253, 224, 71, 0.28)', duration: '7.2s', delay: '-1s' },
+  { left: '28%', top: '68%', size: 16, color: 'rgba(186, 230, 253, 0.25)', duration: '8.4s', delay: '-3s' },
+  { left: '46%', top: '18%', size: 26, color: 'rgba(251, 191, 36, 0.22)', duration: '9.1s', delay: '-4.2s' },
+  { left: '58%', top: '64%', size: 18, color: 'rgba(248, 113, 113, 0.22)', duration: '7.8s', delay: '-2.1s' },
+  { left: '72%', top: '22%', size: 20, color: 'rgba(254, 240, 138, 0.28)', duration: '6.8s', delay: '-0.5s' },
+  { left: '84%', top: '42%', size: 15, color: 'rgba(167, 243, 208, 0.24)', duration: '8.8s', delay: '-5s' },
+  { left: '38%', top: '44%', size: 14, color: 'rgba(255, 251, 235, 0.24)', duration: '7.5s', delay: '-2.6s' },
+] as const;
 
 const TREE_SPARKLES = [
   { left: '63.0%', top: '7.5%', size: 38, delay: '0s', isStar: true },
@@ -156,23 +167,52 @@ export default function ChristmasHeroOverlay() {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 overflow-hidden select-none"
     >
-      {/* Warm winter-night festive vignette so all campus slides harmonize into Christmas lighting */}
+      {/* Warm winter-night festive vignette + subtle animated northern aurora shimmer */}
       <div
         className="absolute inset-0 z-[10]"
         style={{
           background:
-            'radial-gradient(ellipse at 50% 0%, rgba(10, 18, 42, 0.34) 0%, transparent 56%), radial-gradient(ellipse at 84% 84%, rgba(251, 191, 36, 0.28) 0%, rgba(185, 28, 28, 0.14) 38%, transparent 72%)',
+            'radial-gradient(ellipse at 50% 0%, rgba(10, 18, 42, 0.34) 0%, transparent 56%), radial-gradient(ellipse at 84% 84%, rgba(251, 191, 36, 0.3) 0%, rgba(185, 28, 28, 0.14) 38%, transparent 72%), radial-gradient(ellipse at 14% 88%, rgba(125, 211, 252, 0.22) 0%, transparent 52%)',
+        }}
+      />
+      <div
+        className="xmas-aurora-ribbon pointer-events-none absolute -inset-x-[15%] -top-10 z-[10] hidden h-[54%] md:block"
+        style={{
+          background:
+            'linear-gradient(108deg, transparent 12%, rgba(56, 189, 248, 0.16) 32%, rgba(253, 224, 71, 0.14) 52%, rgba(52, 211, 153, 0.14) 70%, transparent 88%)',
+          filter: 'blur(34px)',
+          mixBlendMode: 'screen',
         }}
       />
 
-      {/* Crisp 60fps drifting snowfall canvas */}
-      <ChristmasSnowfall count={136} />
+      {/* Floating warm holiday bokeh lights across the banner (desktop only to keep mobile GPU light) */}
+      <div className="pointer-events-none absolute inset-0 z-[11] hidden overflow-hidden md:block">
+        {FESTIVE_BOKEH.map((orb, idx) => (
+          <span
+            key={idx}
+            className="xmas-bokeh-float absolute rounded-full"
+            style={{
+              left: orb.left,
+              top: orb.top,
+              width: `${orb.size}px`,
+              height: `${orb.size}px`,
+              background: `radial-gradient(circle, ${orb.color} 0%, transparent 72%)`,
+              filter: 'blur(2px)',
+              animationDuration: orb.duration,
+              animationDelay: orb.delay,
+            }}
+          />
+        ))}
+      </div>
 
-      {/* Subtle golden Santa sleigh & reindeer gliding across the upper sky */}
+      {/* Crisp 60fps drifting snowfall canvas */}
+      <ChristmasSnowfall count={156} />
+
+      {/* Vivid Santa sleigh & galloping reindeer gliding across the upper sky */}
       <ChristmasSantaSleigh />
 
-      {/* Top-Left 3D Crimson Velvet Ribbon & Bow */}
-      <div className="absolute -left-2 -top-2 z-[14] w-[140px] sm:w-[195px] md:w-[235px] lg:w-[275px] xl:w-[305px]">
+      {/* Top-Left 3D Crimson Velvet Ribbon & Bow with gentle breeze sway */}
+      <div className="xmas-bow-sway absolute -left-2 -top-2 z-[14] w-[140px] sm:w-[195px] md:w-[235px] lg:w-[275px] xl:w-[305px]">
         <Image
           src="/images/seasonal/christmas/top-left-ribbon.webp"
           alt=""
@@ -186,6 +226,9 @@ export default function ChristmasHeroOverlay() {
 
       {/* Top-Right swaying glossy Christmas baubles & crystal snowflake */}
       <ChristmasHangingOrnaments />
+
+      {/* Dynamic random snowdrifts accumulating from falling snow and melting smoothly */}
+      <ChristmasSnowPiles />
 
       {/* Bottom Sweeping Snowdrift & Flowing Crimson Velvet Ribbon */}
       <div className="absolute inset-x-0 bottom-0 z-[13] w-full">
@@ -431,6 +474,18 @@ export default function ChristmasHeroOverlay() {
       </div>
 
       <style jsx global>{`
+        .xmas-aurora-ribbon {
+          animation: xmas-aurora-drift 13s ease-in-out infinite;
+          will-change: transform, opacity;
+        }
+        .xmas-bokeh-float {
+          animation: xmas-bokeh-drift ease-in-out infinite;
+          will-change: transform, opacity;
+        }
+        .xmas-bow-sway {
+          transform-origin: 18% 12%;
+          animation: xmas-bow-gentle 5.8s ease-in-out infinite;
+        }
         .xmas-diorama-alive {
           transform-origin: center 92%;
           animation: xmas-santa-idle 5.4s ease-in-out infinite;
@@ -553,7 +608,34 @@ export default function ChristmasHeroOverlay() {
             opacity: 0;
           }
         }
+        @keyframes xmas-aurora-drift {
+          0%, 100% {
+            transform: translate3d(-4%, 0, 0) skewX(-6deg) scaleY(0.95);
+            opacity: 0.52;
+          }
+          50% {
+            transform: translate3d(5%, 10px, 0) skewX(6deg) scaleY(1.12);
+            opacity: 0.92;
+          }
+        }
+        @keyframes xmas-bokeh-drift {
+          0%, 100% {
+            transform: translate3d(0, 0, 0) scale(0.88);
+            opacity: 0.35;
+          }
+          50% {
+            transform: translate3d(10px, -18px, 0) scale(1.22);
+            opacity: 0.95;
+          }
+        }
+        @keyframes xmas-bow-gentle {
+          0%, 100% { transform: rotate(0deg); }
+          50% { transform: rotate(1.8deg); }
+        }
         @media (prefers-reduced-motion: reduce) {
+          .xmas-aurora-ribbon,
+          .xmas-bokeh-float,
+          .xmas-bow-sway,
           .xmas-diorama-alive,
           .xmas-santa-cheer,
           .xmas-lantern-pulse,

@@ -1691,7 +1691,7 @@ export default function ExamPage() {
 
   return (
     <div
-      className={`min-h-screen bg-[#f8fafc] selection:bg-indigo-200 dark:bg-[#070b14] dark:selection:bg-violet-500/40 ${practiceMode ? '' : 'exam-protected'}`}
+      className={`relative min-h-screen bg-[#f8fafc] selection:bg-indigo-200 dark:bg-[#070b14] dark:selection:bg-violet-500/40 ${practiceMode ? '' : 'exam-protected'}`}
       style={practiceMode ? undefined : {
         WebkitUserSelect: 'none',
         userSelect: 'none',
@@ -1740,27 +1740,6 @@ export default function ExamPage() {
         </div>
       )}
 
-      {/* Watermark overlay - user identity stamped across exam */}
-      {mounted && !practiceMode && (
-        <div className="fixed inset-0 pointer-events-none z-[45] overflow-hidden" aria-hidden="true" style={{ opacity: 0.04 }}>
-          <div className="absolute inset-0" style={{ transform: 'rotate(-35deg)', transformOrigin: 'center center' }}>
-            {Array.from({ length: 12 }).map((_, row) => (
-              <div key={row} className="flex whitespace-nowrap" style={{ marginTop: row === 0 ? '-10%' : '80px' }}>
-                {Array.from({ length: 8 }).map((_, col) => (
-                  <span
-                    key={col}
-                    className="text-gray-900 font-bold text-lg mx-16 select-none"
-                    style={{ WebkitUserSelect: 'none', userSelect: 'none' }}
-                  >
-                    {user?.full_name || 'CSCA'} • ID:{user?.id || '?'}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      
       {/* FOCUS TOP BAR */}
       <div className="fixed top-0 left-0 right-0 min-h-16 bg-white/95 backdrop-blur-md border-b border-gray-200 z-50 flex items-center justify-between gap-2 px-3 py-2 sm:px-8 shadow-sm">
         {/* Left Side: Info */}
@@ -1889,7 +1868,7 @@ export default function ExamPage() {
 
       {/* MAIN EXAM ARENA */}
       <div 
-        className="max-w-[1600px] mx-auto pt-24 pb-32 sm:pb-16 px-3 sm:px-4 md:px-8 flex flex-col lg:flex-row gap-5 lg:gap-8 xl:gap-10 transition-[filter] duration-200"
+        className="relative z-10 max-w-[1600px] mx-auto pt-24 pb-32 sm:pb-16 px-3 sm:px-4 md:px-8 flex flex-col lg:flex-row gap-5 lg:gap-8 xl:gap-10 transition-[filter] duration-200"
         style={{ filter: !practiceMode && isScreenCaptured ? 'blur(30px)' : 'none' }}
       >
         

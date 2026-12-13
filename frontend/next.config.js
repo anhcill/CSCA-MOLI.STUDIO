@@ -84,9 +84,37 @@ const nextConfig = {
   // Production optimizations
   productionBrowserSourceMaps: false,
 
+  // Keep dev server memory usage low when navigating many routes
+  ...(isDev
+    ? {
+        onDemandEntries: {
+          maxInactiveAge: 60 * 1000,
+          pagesBufferLength: 3,
+        },
+      }
+    : {}),
+
   // Experimental features for better performance
   experimental: {
     optimizeCss: false, // Disabled to reduce build memory usage
+    turbopackFileSystemCacheForDev: true,
+    optimizePackageImports: [
+      "react-icons",
+      "react-icons/fi",
+      "react-icons/fa",
+      "react-icons/fa6",
+      "react-icons/hi",
+      "react-icons/hi2",
+      "react-icons/md",
+      "react-icons/bi",
+      "react-icons/bs",
+      "react-icons/io5",
+      "react-icons/ri",
+      "react-icons/ai",
+      "framer-motion",
+      "recharts",
+      "three",
+    ],
   },
 
   // HTTP Cache-Control headers

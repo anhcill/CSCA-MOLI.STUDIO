@@ -182,7 +182,7 @@ export default function Header() {
         <div className="flex items-center justify-between gap-4 overflow-visible">
           {/* Logo */}
           <Link href="/" className="group flex shrink-0 items-center gap-2.5 sm:gap-3">
-            <div className="relative flex h-9.5 w-9.5 items-center justify-center transition-all duration-300 group-hover:scale-105 group-hover:-translate-y-0.5 sm:h-10.5 sm:w-10.5">
+            <div className="relative flex h-10 w-10 items-center justify-center transition-all duration-300 group-hover:scale-105 group-hover:-translate-y-0.5 sm:h-[42px] sm:w-[42px]">
               <Image
                 src="/images/moly-logo.png"
                 alt="Moly Logo"
