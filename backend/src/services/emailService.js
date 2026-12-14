@@ -699,6 +699,21 @@ class EmailService {
     return response.data;
   }
 
+  async sendReportThanks({ email, subject, message }) {
+    return this._send({
+      to: email,
+      subject,
+      text: message,
+      throwOnError: true,
+      html: this._wrapper({
+        title: 'Cảm ơn bạn 💌',
+        category: 'Phản hồi từ Moly CSCA',
+        preheader: this.escapeHtml(subject),
+        content: `<div style="font-size:16px;line-height:1.75;color:#334155;overflow-wrap:anywhere">${this.escapeHtml(message).replace(/\r?\n/g, '<br>')}</div>`,
+      }),
+    });
+  }
+
   async sendWelcomeEmail(email, name) {
     const safeName = this.escapeHtml(name || 'bạn');
     const content = `

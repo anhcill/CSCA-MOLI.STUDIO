@@ -1,9 +1,12 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useRef, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import RichMathText from '@/components/common/RichMathText';
+import { questionReportLabel } from '@/lib/questionReports';
 import AdminLayout from '@/components/layout/AdminLayout';
 import QuestionReportDrawer from '@/components/admin/QuestionReportDrawer';
+import ReportThankYou from '@/components/admin/ReportThankYou';
 import { useAuthStore } from '@/lib/store/authStore';
 import { hasPermission } from '@/lib/utils/permissions';
 import { riskCenterApi, type QuestionReportDetail } from '@/lib/api/riskCenter';
@@ -21,10 +24,8 @@ import {
   FiArchive,
   FiCheck,
   FiCheckCircle,
-  FiChevronDown,
   FiChevronLeft,
   FiChevronRight,
-  FiChevronUp,
   FiClock,
   FiExternalLink,
   FiFileText,
@@ -48,6 +49,7 @@ type SourceFilter = 'all' | ReportSource;
 type DetailRecord = Record<string, any>;
 
 const EMPTY_SUMMARY: ReportCenterSummary = {
+  counts: [],
   total: 0,
   pending: 0,
   in_progress: 0,
@@ -67,16 +69,14 @@ const SOURCE_TABS: Array<{
   key: SourceFilter;
   label: string;
   shortLabel: string;
-  description: string;
   icon: React.ElementType;
-  accent: string;
 }> = [
-  { key: 'all', label: 'Tất cả báo cáo', shortLabel: 'Tất cả', description: 'Toàn bộ yêu cầu từ người dùng', icon: FiInbox, accent: 'indigo' },
-  { key: 'forum', label: 'Người dùng & tin nhắn', shortLabel: 'Vi phạm', description: 'Report tài khoản và hội thoại', icon: FiFlag, accent: 'rose' },
-  { key: 'question', label: 'Báo lỗi đề thi', shortLabel: 'Lỗi đề', description: 'Sai đáp án, công thức, dữ kiện', icon: FiFileText, accent: 'amber' },
-  { key: 'feedback', label: 'Góp ý & báo lỗi web', shortLabel: 'Góp ý', description: 'Trải nghiệm và đề xuất tính năng', icon: FiMessageSquare, accent: 'emerald' },
-  { key: 'qa', label: 'Hỏi đáp học viên', shortLabel: 'Hỏi đáp', description: 'Các cuộc tư vấn học tập', icon: FiHelpCircle, accent: 'sky' },
-  { key: 'contact', label: 'Liên hệ bên ngoài', shortLabel: 'Liên hệ', description: 'Khách chưa đăng nhập gửi form', icon: FiMail, accent: 'violet' },
+  { key: 'all', label: 'Tất cả báo cáo', shortLabel: 'Tất cả', icon: FiInbox },
+  { key: 'forum', label: 'Người dùng & tin nhắn', shortLabel: 'Vi phạm', icon: FiFlag },
+  { key: 'question', label: 'Báo lỗi đề thi', shortLabel: 'Lỗi đề', icon: FiFileText },
+  { key: 'feedback', label: 'Góp ý & báo lỗi web', shortLabel: 'Góp ý', icon: FiMessageSquare },
+  { key: 'qa', label: 'Hỏi đáp học viên', shortLabel: 'Hỏi đáp', icon: FiHelpCircle },
+  { key: 'contact', label: 'Liên hệ bên ngoài', shortLabel: 'Liên hệ', icon: FiMail },
 ];
 
 const SOURCE_META: Record<ReportSource, { label: string; icon: React.ElementType; className: string }> = {
@@ -88,6 +88,7 @@ const SOURCE_META: Record<ReportSource, { label: string; icon: React.ElementType
 };
 
 const STATUS_META: Record<string, { label: string; className: string }> = {
+  escalated: { label: 'Đã chuyển cấp', className: 'border-orange-400/40 bg-orange-500/10 text-orange-700 dark:text-orange-300' },
   pending: { label: 'Chờ xử lý', className: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-200' },
   open: { label: 'Chờ xử lý', className: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-200' },
   in_progress: { label: 'Đang xử lý', className: 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/35 dark:bg-blue-500/10 dark:text-blue-200' },
@@ -102,6 +103,7 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
 };
 
 const PRIORITY_META: Record<string, { label: string; className: string }> = {
+  normal: { label: 'Bình thường', className: 'bg-slate-500/10 text-slate-500 dark:text-slate-300' },
   critical: { label: 'Khẩn cấp', className: 'bg-red-600 text-white' },
   high: { label: 'Cao', className: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-200' },
   medium: { label: 'Trung bình', className: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-500/15 dark:text-yellow-200' },
@@ -121,8 +123,14 @@ function isSource(value: string | null): value is ReportSource {
   return value === 'forum' || value === 'question' || value === 'feedback' || value === 'qa' || value === 'contact';
 }
 
-function sourceCount(summary: ReportCenterSummary, source: SourceFilter) {
-  return source === 'all' ? summary.total : summary.by_source[source] || 0;
+function reportCount(summary: ReportCenterSummary, source: SourceFilter, status: string) {
+  return summary.counts.reduce((total, row) => {
+    if (source !== 'all' && row.source !== source) return total;
+    const matches = !status || row.status === status
+      || (status === 'active' && ['pending', 'in_progress', 'escalated'].includes(row.status))
+      || (status === 'completed' && ['resolved', 'closed'].includes(row.status));
+    return matches ? total + Number(row.count) : total;
+  }, 0);
 }
 
 function formatDate(value?: string | null) {
@@ -175,18 +183,18 @@ function DetailLabel({ icon: Icon, children, color = 'text-slate-400' }: {
 function ForumDetail({ item }: { item: ReportCenterItem }) {
   const detail = itemDetail(item);
   const evidence = detail.evidence && typeof detail.evidence === 'object' ? detail.evidence : {};
-  return <div className="space-y-4"><div className="grid gap-3 md:grid-cols-2"><section className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.08] p-4"><DetailLabel icon={FiUser} color="text-sky-300">Người báo cáo</DetailLabel><p className="mt-3 font-black text-white">{detail.reporter_name || item.reporter?.name || 'Không xác định'}</p><p className="mt-1 break-all text-xs text-slate-300">{detail.reporter_email || item.reporter?.email}</p><p className="mt-2 text-xs font-bold text-sky-300">User ID #{detail.reporter_id || item.reporter?.id || '?'}</p></section><section className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.08] p-4"><DetailLabel icon={FiTarget} color="text-rose-300">Người bị báo cáo</DetailLabel><p className="mt-3 font-black text-white">{detail.reported_name || item.target?.label || 'Không xác định'}</p><p className="mt-1 break-all text-xs text-slate-300">{detail.reported_email || 'Không có email'}</p><p className="mt-2 text-xs font-bold text-rose-300">User ID #{detail.reported_user_id || item.target?.id || '?'}</p></section></div><section className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.07] p-4"><DetailLabel icon={FiMessageSquare} color="text-amber-300">Lý do báo cáo</DetailLabel><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-100">{detail.reason || item.summary}</p></section>{(item.type === 'message' || evidence.content) && <section><DetailLabel icon={FiMessageSquare}>Bằng chứng tin nhắn</DetailLabel><div className="mt-2 rounded-2xl border border-slate-700 bg-[#030817] p-4"><p className="whitespace-pre-wrap text-sm leading-7 text-slate-100">{evidence.content || 'Không còn nội dung tin nhắn.'}</p><div className="mt-3 flex flex-wrap gap-3 border-t border-slate-800 pt-3 text-[11px] font-bold text-slate-500"><span>Message #{evidence.messageId || item.target?.id || '?'}</span><span>Sender #{evidence.senderId || '?'}</span><span>{evidence.wasDeleted ? 'Tin nhắn đã bị xóa' : 'Tin nhắn còn tồn tại'}</span></div></div></section>}</div>;
+  return <div className="space-y-4"><div className="grid gap-3 md:grid-cols-2"><section className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.08] p-4"><DetailLabel icon={FiUser} color="text-sky-300">Người báo cáo</DetailLabel><p className="mt-3 font-black text-white">{detail.reporter_name || item.reporter?.name || 'Không xác định'}</p><p className="mt-1 break-all text-xs text-slate-300">{detail.reporter_email || item.reporter?.email}</p><p className="mt-2 text-xs font-bold text-sky-300">User ID #{detail.reporter_id || item.reporter?.id || '?'}</p></section><section className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.08] p-4"><DetailLabel icon={FiTarget} color="text-rose-300">Người bị báo cáo</DetailLabel><p className="mt-3 font-black text-white">{detail.reported_name || item.target?.label || 'Không xác định'}</p><p className="mt-1 break-all text-xs text-slate-300">{detail.reported_email || 'Không có email'}</p><p className="mt-2 text-xs font-bold text-rose-300">User ID #{detail.reported_user_id || item.target?.id || '?'}</p></section></div><section className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.07] p-4"><DetailLabel icon={FiMessageSquare} color="text-amber-300">Lý do báo cáo</DetailLabel><RichMathText className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-100" value={detail.reason || item.summary || ''} /></section>{(item.type === 'message' || evidence.content) && <section><DetailLabel icon={FiMessageSquare}>Bằng chứng tin nhắn</DetailLabel><div className="mt-2 rounded-2xl border border-slate-700 bg-[#030817] p-4"><RichMathText className="whitespace-pre-wrap text-sm leading-7 text-slate-100" value={evidence.content || 'Không còn nội dung tin nhắn.'} /><div className="mt-3 flex flex-wrap gap-3 border-t border-slate-800 pt-3 text-[11px] font-bold text-slate-500"><span>Message #{evidence.messageId || item.target?.id || '?'}</span><span>Sender #{evidence.senderId || '?'}</span><span>{evidence.wasDeleted ? 'Tin nhắn đã bị xóa' : 'Tin nhắn còn tồn tại'}</span></div></div></section>}</div>;
 }
 
 function TicketDetail({ item }: { item: ReportCenterItem }) {
   const detail = itemDetail(item);
   const replies = Array.isArray(detail.replies) ? detail.replies : [];
-  return <div className="space-y-4"><div className="grid gap-3 md:grid-cols-2"><section className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.08] p-4"><DetailLabel icon={FiUser} color="text-sky-300">Người gửi</DetailLabel><p className="mt-3 font-black text-white">{detail.reporter_name || item.reporter?.name || 'Học viên'}</p><p className="mt-1 break-all text-xs text-slate-300">{detail.reporter_email || item.reporter?.email}</p></section><section className="rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.08] p-4"><DetailLabel icon={FiHash} color="text-indigo-300">Phân loại</DetailLabel><p className="mt-3 font-black text-white">{detail.category || item.type}</p><p className="mt-1 text-xs text-slate-400">Ticket #{detail.id || item.source_id} · {replies.length} phản hồi</p></section></div><section className="rounded-2xl border border-slate-700 bg-[#030817] p-4"><DetailLabel icon={FiMessageSquare}>Nội dung ban đầu</DetailLabel><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-100">{detail.content || item.summary || '(Chỉ có ảnh đính kèm)'}</p>{detail.image_url && <img src={detail.image_url} alt="Ảnh đính kèm" className="mt-4 max-h-80 rounded-xl border border-slate-700 object-contain" />}{detail.reference_url && <a href={detail.reference_url} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 text-xs font-black text-indigo-300 hover:text-indigo-200"><FiLink /> Mở trang phát sinh</a>}</section>{replies.length > 0 && <section><DetailLabel icon={FiMessageSquare}>Lịch sử trao đổi</DetailLabel><div className="mt-2 space-y-3">{replies.map((reply: DetailRecord) => <div key={reply.id} className={`flex ${reply.is_admin_reply ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[88%] rounded-2xl px-4 py-3 ${reply.is_admin_reply ? 'rounded-br-md bg-indigo-500 text-white' : 'rounded-bl-md border border-slate-700 bg-slate-900 text-slate-100'}`}><p className="text-[10px] font-black uppercase tracking-wide opacity-70">{reply.is_admin_reply ? 'Admin' : reply.sender_name || 'Người dùng'}</p>{reply.content && <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{reply.content}</p>}{reply.image_url && <img src={reply.image_url} alt="Đính kèm" className="mt-2 max-h-56 rounded-xl" />}<p className="mt-2 text-[10px] opacity-60">{formatDate(reply.created_at)}</p></div></div>)}</div></section>}</div>;
+  return <div className="space-y-4"><div className="grid gap-3 md:grid-cols-2"><section className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.08] p-4"><DetailLabel icon={FiUser} color="text-sky-300">Người gửi</DetailLabel><p className="mt-3 font-black text-white">{detail.reporter_name || item.reporter?.name || 'Học viên'}</p><p className="mt-1 break-all text-xs text-slate-300">{detail.reporter_email || item.reporter?.email}</p></section><section className="rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.08] p-4"><DetailLabel icon={FiHash} color="text-indigo-300">Phân loại</DetailLabel><p className="mt-3 font-black text-white">{detail.category || item.type}</p><p className="mt-1 text-xs text-slate-400">Ticket #{detail.id || item.source_id} · {replies.length} phản hồi</p></section></div><section className="rounded-2xl border border-slate-700 bg-[#030817] p-4"><DetailLabel icon={FiMessageSquare}>Nội dung ban đầu</DetailLabel><RichMathText className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-100" value={detail.content || item.summary || '(Chỉ có ảnh đính kèm)'} />{detail.image_url && <img src={detail.image_url} alt="Ảnh đính kèm" className="mt-4 max-h-80 rounded-xl border border-slate-700 object-contain" />}{detail.reference_url && <a href={detail.reference_url} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 text-xs font-black text-indigo-300 hover:text-indigo-200"><FiLink /> Mở trang phát sinh</a>}</section>{replies.length > 0 && <section><DetailLabel icon={FiMessageSquare}>Lịch sử trao đổi</DetailLabel><div className="mt-2 space-y-3">{replies.map((reply: DetailRecord) => <div key={reply.id} className={`flex ${reply.is_admin_reply ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[88%] rounded-2xl px-4 py-3 ${reply.is_admin_reply ? 'rounded-br-md bg-indigo-500 text-white' : 'rounded-bl-md border border-slate-700 bg-slate-900 text-slate-100'}`}><p className="text-[10px] font-black uppercase tracking-wide opacity-70">{reply.is_admin_reply ? 'Admin' : reply.sender_name || 'Người dùng'}</p>{reply.content && <RichMathText className="mt-1 whitespace-pre-wrap text-sm leading-6" value={reply.content || ''} />}{reply.image_url && <img src={reply.image_url} alt="Đính kèm" className="mt-2 max-h-56 rounded-xl" />}<p className="mt-2 text-[10px] opacity-60">{formatDate(reply.created_at)}</p></div></div>)}</div></section>}</div>;
 }
 
 function ContactDetail({ item }: { item: ReportCenterItem }) {
   const detail = itemDetail(item);
-  return <div className="space-y-4"><section className="rounded-2xl border border-violet-500/25 bg-violet-500/[0.08] p-4"><DetailLabel icon={FiMail} color="text-violet-300">Thông tin liên hệ</DetailLabel><div className="mt-3 grid gap-3 text-sm sm:grid-cols-2"><div><p className="text-[10px] font-bold uppercase text-slate-500">Họ tên</p><p className="mt-1 font-black text-white">{detail.name || item.reporter?.name}</p></div><div><p className="text-[10px] font-bold uppercase text-slate-500">Email</p><p className="mt-1 break-all font-bold text-sky-300">{detail.email || item.reporter?.email}</p></div><div><p className="text-[10px] font-bold uppercase text-slate-500">Điện thoại</p><p className="mt-1 font-bold text-white">{detail.phone || 'Không cung cấp'}</p></div><div><p className="text-[10px] font-bold uppercase text-slate-500">Trạng thái email</p><p className="mt-1 font-bold text-white">{detail.email_status || item.metadata?.emailStatus || 'Không rõ'}</p></div></div></section><section className="rounded-2xl border border-slate-700 bg-[#030817] p-4"><DetailLabel icon={FiMessageSquare}>Nội dung liên hệ</DetailLabel><h3 className="mt-3 text-base font-black text-white">{detail.subject || item.title}</h3><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-200">{detail.message || item.summary}</p></section>{detail.email_error && <section className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4"><DetailLabel icon={FiAlertTriangle} color="text-rose-300">Lỗi gửi email</DetailLabel><p className="mt-2 break-words text-xs leading-6 text-rose-100">{detail.email_error}</p></section>}</div>;
+  return <div className="space-y-4"><section className="rounded-2xl border border-violet-500/25 bg-violet-500/[0.08] p-4"><DetailLabel icon={FiMail} color="text-violet-300">Thông tin liên hệ</DetailLabel><div className="mt-3 grid gap-3 text-sm sm:grid-cols-2"><div><p className="text-[10px] font-bold uppercase text-slate-500">Họ tên</p><p className="mt-1 font-black text-white">{detail.name || item.reporter?.name}</p></div><div><p className="text-[10px] font-bold uppercase text-slate-500">Email</p><p className="mt-1 break-all font-bold text-sky-300">{detail.email || item.reporter?.email}</p></div><div><p className="text-[10px] font-bold uppercase text-slate-500">Điện thoại</p><p className="mt-1 font-bold text-white">{detail.phone || 'Không cung cấp'}</p></div><div><p className="text-[10px] font-bold uppercase text-slate-500">Trạng thái email</p><p className="mt-1 font-bold text-white">{detail.email_status || item.metadata?.emailStatus || 'Không rõ'}</p></div></div></section><section className="rounded-2xl border border-slate-700 bg-[#030817] p-4"><DetailLabel icon={FiMessageSquare}>Nội dung liên hệ</DetailLabel><h3 className="mt-3 text-base font-black text-white">{detail.subject || item.title}</h3><RichMathText className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-200" value={detail.message || item.summary || ''} /></section>{detail.email_error && <section className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4"><DetailLabel icon={FiAlertTriangle} color="text-rose-300">Lỗi gửi email</DetailLabel><p className="mt-2 break-words text-xs leading-6 text-rose-100">{detail.email_error}</p></section>}</div>;
 }
 
 function SourceDetail({ item }: { item: ReportCenterItem }) {
@@ -200,8 +208,9 @@ function AdminReportCenterContent() {
   const searchParams = useSearchParams();
   const user = useAuthStore((state) => state.user);
   const [source, setSource] = useState<SourceFilter>('all');
-  const [tabsOpen, setTabsOpen] = useState(true);
-  const [status, setStatus] = useState('');
+  const [revision, setRevision] = useState(0);
+  const detailRequest = useRef(0);
+  const [status, setStatus] = useState('active');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -209,11 +218,12 @@ function AdminReportCenterContent() {
   const [items, setItems] = useState<ReportCenterItem[]>([]);
   const [pagination, setPagination] = useState<ReportCenterPagination>(EMPTY_PAGINATION);
   const [selected, setSelected] = useState<ReportCenterItem | null>(null);
+  const [mailItem, setMailItem] = useState<ReportCenterItem | null>(null);
+  const [questionItem, setQuestionItem] = useState<ReportCenterItem | null>(null);
   const [selectedQuestionReport, setSelectedQuestionReport] = useState<QuestionReportDetail | null>(null);
   const [questionDetailLoading, setQuestionDetailLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [selectedAction, setSelectedAction] = useState('');
@@ -245,41 +255,37 @@ function AdminReportCenterContent() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const loadSummary = useCallback(async () => {
-    const next = await reportCenterApi.getSummary();
-    setSummary(next);
-  }, []);
-
-  const loadItems = useCallback(async () => {
+  useEffect(() => {
+    if (!canView) return;
+    let current = true;
     setLoading(true);
     setError('');
-    try {
-      const result = await reportCenterApi.getItems({
+    Promise.all([
+      reportCenterApi.getSummary(search || undefined),
+      reportCenterApi.getItems({
         source: source === 'all' ? undefined : source,
         status: status || undefined,
         search: search || undefined,
         page,
         limit: 20,
-      });
+      }),
+    ]).then(([counts, result]) => {
+      if (!current) return;
+      if (!result.items.length && page > 1) {
+        setPage(1);
+        return;
+      }
+      setSummary(counts);
       setItems(result.items);
       setPagination(result.pagination);
-    } catch (loadError: any) {
-      setItems([]);
-      setError(loadError.response?.data?.message || 'Không tải được danh sách báo cáo.');
-    } finally {
       setLoading(false);
-    }
-  }, [page, search, source, status]);
-
-  useEffect(() => {
-    if (!canView) return;
-    loadSummary().catch(() => setSummary(EMPTY_SUMMARY));
-  }, [canView, loadSummary]);
-
-  useEffect(() => {
-    if (!canView) return;
-    loadItems();
-  }, [canView, loadItems]);
+    }).catch((err) => {
+      if (!current) return;
+      setError(err.response?.data?.message || 'Không tải được danh sách báo cáo.');
+      setLoading(false);
+    });
+    return () => { current = false; };
+  }, [canView, page, search, source, status, revision]);
 
   const changeSource = (next: SourceFilter) => {
     setSource(next);
@@ -288,11 +294,7 @@ function AdminReportCenterContent() {
     router.replace(url, { scroll: false });
   };
 
-  const refresh = async () => {
-    setRefreshing(true);
-    await Promise.allSettled([loadSummary(), loadItems()]);
-    setRefreshing(false);
-  };
+  const refresh = () => setRevision(value => value + 1);
 
   const openDetail = async (item: ReportCenterItem) => {
     if (item.source === 'question') {
@@ -301,6 +303,7 @@ function AdminReportCenterContent() {
       setQuestionDetailLoading(true);
       try {
         const detail = await riskCenterApi.getQuestionReportDetail(Number(item.source_id));
+        setQuestionItem(item);
         setSelectedQuestionReport(detail);
       } catch (detailError: any) {
         setToast(detailError.response?.data?.message || 'Không tải được chi tiết báo lỗi đề.');
@@ -310,17 +313,18 @@ function AdminReportCenterContent() {
       return;
     }
 
+    const request = ++detailRequest.current;
     setSelected(item);
     setSelectedAction('');
     setActionNote('');
     setDetailLoading(true);
     try {
       const detail = await reportCenterApi.getItem(item.source, item.source_id);
-      setSelected({ ...item, ...detail });
+      if (request === detailRequest.current) setSelected({ ...item, ...detail, thanked_at: item.thanked_at });
     } catch (detailError: any) {
-      setToast(detailError.response?.data?.message || 'Không tải được chi tiết báo cáo.');
+      if (request === detailRequest.current) setToast(detailError.response?.data?.message || 'Không tải được chi tiết báo cáo.');
     } finally {
-      setDetailLoading(false);
+      if (request === detailRequest.current) setDetailLoading(false);
     }
   };
 
@@ -333,7 +337,7 @@ function AdminReportCenterContent() {
       }
       await reportCenterApi.action('question', id, action, String(body?.reason || ''));
     }
-    await Promise.all([loadSummary(), loadItems()]);
+    refresh();
   };
 
   const submitAction = async () => {
@@ -345,7 +349,7 @@ function AdminReportCenterContent() {
       setSelected(null);
       setSelectedAction('');
       setActionNote('');
-      await Promise.all([loadSummary(), loadItems()]);
+      refresh();
     } catch (actionError: any) {
       setToast(actionError.response?.data?.message || 'Không thể xử lý báo cáo này.');
     } finally {
@@ -359,9 +363,18 @@ function AdminReportCenterContent() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const activeTab = SOURCE_TABS.find((tab) => tab.key === source) || SOURCE_TABS[0];
-  const ActiveIcon = activeTab.icon;
-  const selectedDetail = selected ? itemDetail(selected) : {};
+  const count = (tab: SourceFilter, filter: string) =>
+    loading || error ? '–' : reportCount(summary, tab, filter);
+
+  function thankYouButton(item: ReportCenterItem) {
+    if (!canManage || !item.reporter?.email?.trim()) return null;
+    return (
+      <button onClick={() => setMailItem(item)}
+        className="relative mt-1 inline-flex items-center gap-1.5 rounded-lg bg-indigo-500/10 px-2 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300">
+        <FiMail />{item.thanked_at ? 'Đã cảm ơn' : 'Gửi cảm ơn'}
+      </button>
+    );
+  }
 
   if (user && !canView) {
     return (
@@ -374,75 +387,61 @@ function AdminReportCenterContent() {
   }
 
   return (
-    <AdminLayout title="Trung tâm báo cáo" description="Một nơi để tiếp nhận, phân loại và xử lý mọi phản ánh từ người dùng">
+    <AdminLayout title="Trung tâm báo cáo" description="Báo cáo mới nhất hiển thị trước. Chọn tất cả trạng thái để xem cả lịch sử.">
       <div className="relative mx-auto min-w-0 max-w-[1500px] space-y-5 overflow-x-hidden">
         {toast && <div className="fixed right-4 top-4 z-[80] rounded-xl bg-gray-950 px-4 py-3 text-sm font-bold text-white shadow-2xl">{toast}</div>}
 
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white shadow-xl shadow-slate-900/10">
-          <div className="grid gap-6 px-5 py-6 md:grid-cols-[1fr_auto] md:items-end md:px-7">
-            <div>
-              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-black uppercase tracking-[0.16em] text-indigo-100">
-                <FiActivity /> User Operations
-              </div>
-              <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Hộp thư xử lý tập trung</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Theo dõi báo cáo vi phạm, lỗi đề thi, góp ý, hỏi đáp và liên hệ ngoài hệ thống mà không phải chuyển qua nhiều trang admin.</p>
-            </div>
-            <button onClick={refresh} disabled={refreshing} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 text-sm font-black text-white transition hover:bg-white/15 disabled:opacity-50">
-              <FiRefreshCw className={refreshing ? 'animate-spin' : ''} /> Làm mới dữ liệu
+        <section aria-label="Lọc theo trạng thái" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[
+            { key: 'active', label: 'Cần xử lý', icon: FiInbox, color: 'text-indigo-500 dark:text-indigo-300' },
+            { key: 'pending', label: 'Chờ xử lý', icon: FiClock, color: 'text-amber-500' },
+            { key: 'in_progress', label: 'Đang xử lý', icon: FiActivity, color: 'text-sky-500' },
+            { key: 'completed', label: 'Đã hoàn tất', icon: FiCheckCircle, color: 'text-emerald-500' },
+          ].map(({ key, label, icon: Icon, color }) => (
+            <button key={key} aria-pressed={status === key} onClick={() => { setStatus(key); setPage(1); }}
+              className={`rounded-2xl border p-4 text-left transition sm:px-5 ${status === key
+                ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500 dark:bg-indigo-500/15'
+                : 'border-slate-200 bg-white hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-indigo-400'}`}>
+              <span className="flex items-center justify-between gap-1 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                {label}<Icon className={color} size={18} />
+              </span>
+              <span className="mt-2 block text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{count(source, key)}</span>
             </button>
-          </div>
-          <div className="grid grid-cols-2 border-t border-white/10 sm:grid-cols-4">
-            {[
-              { label: 'Tổng tiếp nhận', value: summary.total, icon: FiInbox },
-              { label: 'Chờ xử lý', value: summary.pending, icon: FiClock },
-              { label: 'Đang xử lý', value: summary.in_progress, icon: FiActivity },
-              { label: 'Đã hoàn tất', value: summary.resolved, icon: FiCheckCircle },
-            ].map((card) => {
-              const Icon = card.icon;
-              return <div key={card.label} className="border-r border-white/10 px-4 py-4 last:border-r-0"><div className="flex items-center gap-2 text-xs font-bold text-slate-400"><Icon />{card.label}</div><p className="mt-1 text-2xl font-black">{card.value}</p></div>;
-            })}
-          </div>
+          ))}
         </section>
 
-        <section className="rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <button type="button" onClick={() => setTabsOpen((value) => !value)} className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left sm:px-5">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><ActiveIcon size={19} /></div>
-              <div className="min-w-0"><p className="truncate text-sm font-black text-gray-900 dark:text-slate-100">{activeTab.label}</p><p className="truncate text-xs text-gray-500 dark:text-slate-400">{activeTab.description}</p></div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2 text-xs font-bold text-gray-500 dark:text-slate-400"><span>{sourceCount(summary, source)} mục</span>{tabsOpen ? <FiChevronUp /> : <FiChevronDown />}</div>
-          </button>
-          {tabsOpen && (
-            <div className="grid gap-2 border-t border-gray-100 bg-gray-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-              {SOURCE_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const active = source === tab.key;
-                return (
-                  <button key={tab.key} type="button" onClick={() => changeSource(tab.key)} className={`min-w-0 rounded-xl border p-3 text-left transition ${active ? 'border-indigo-300 bg-white shadow-sm ring-2 ring-indigo-100 dark:border-indigo-400/60 dark:bg-indigo-500/15 dark:ring-indigo-500/20' : 'border-transparent bg-transparent hover:border-gray-200 hover:bg-white dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800'}`}>
-                    <div className="flex items-center justify-between gap-2"><Icon className={active ? 'text-indigo-600 dark:text-indigo-300' : 'text-gray-400 dark:text-slate-500'} size={17} /><span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${active ? 'bg-indigo-600 text-white dark:bg-indigo-500' : 'bg-gray-200 text-gray-600 dark:bg-slate-700 dark:text-slate-300'}`}>{sourceCount(summary, tab.key)}</span></div>
-                    <p className={`mt-2 truncate text-xs font-black ${active ? 'text-indigo-800 dark:text-indigo-200' : 'text-gray-700 dark:text-slate-300'}`}>{tab.shortLabel}</p>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        <section className="min-w-0 rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <div className="flex flex-col gap-3 border-b border-gray-100 p-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative min-w-0 flex-1 sm:max-w-md">
-              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500" />
-              <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Tìm tên, email, nội dung, mã báo cáo..." className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-4 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:bg-slate-950 dark:focus:ring-indigo-500/20" />
-            </div>
-            <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className="h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-sm font-bold text-gray-700 outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 sm:w-auto">
+        <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+          <nav aria-label="Nguồn báo cáo" className="flex flex-wrap gap-1 border-b border-slate-200 p-3 dark:border-slate-700">
+            {SOURCE_TABS.map(({ key, label, shortLabel, icon: Icon }) => (
+              <button key={key} title={label} aria-pressed={source === key} onClick={() => changeSource(key)}
+                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition ${source === key
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
+                <Icon size={15} />{shortLabel}
+                <span className={`rounded-md px-1.5 text-xs tabular-nums ${source === key ? 'bg-white/20' : 'bg-slate-500/10'}`}>{count(key, status)}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4 dark:border-slate-800">
+            <label className="relative min-w-0 basis-full sm:flex-1">
+              <FiSearch className="absolute left-3 top-3 text-slate-400" />
+              <input type="search" aria-label="Tìm báo cáo" value={searchInput} onChange={event => setSearchInput(event.target.value)}
+                placeholder="Tìm mã báo cáo, tên, email, nội dung…"
+                className="h-10 w-full rounded-lg border border-slate-200 bg-transparent pl-10 pr-3 text-sm text-slate-900 focus:border-indigo-400 dark:border-slate-700 dark:text-slate-100" />
+            </label>
+            <select aria-label="Trạng thái" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}
+              className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:flex-none">
+              <option value="active">Cần xử lý</option>
+              <option value="completed">Đã hoàn tất</option>
               <option value="">Tất cả trạng thái</option>
-              <option value="pending">Chờ xử lý</option>
-              <option value="in_progress">Đang xử lý</option>
-              <option value="resolved">Đã xử lý</option>
-              <option value="ignored">Đã bỏ qua</option>
-              <option value="closed">Đã đóng</option>
-              <option value="archived">Đã lưu trữ</option>
+              {['pending', 'in_progress', 'escalated', 'resolved', 'ignored', 'closed', 'archived'].map(key =>
+                <option key={key} value={key}>{STATUS_META[key].label}</option>
+              )}
             </select>
+            <button aria-label="Làm mới báo cáo" title="Làm mới" onClick={refresh} disabled={loading}
+              className="rounded-lg border border-slate-200 p-3 text-slate-600 hover:text-indigo-500 dark:border-slate-700 dark:text-slate-300">
+              <FiRefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            </button>
           </div>
 
           {error ? (
@@ -452,30 +451,48 @@ function AdminReportCenterContent() {
           ) : items.length === 0 ? (
             <div className="px-6 py-20 text-center"><FiInbox className="mx-auto mb-3 text-gray-300 dark:text-slate-600" size={46} /><p className="font-black text-gray-700 dark:text-slate-200">Không có báo cáo phù hợp</p><p className="mt-1 text-sm text-gray-400 dark:text-slate-500">Thử đổi tab, trạng thái hoặc từ khóa tìm kiếm.</p></div>
           ) : (
-            <>
-              <div className="hidden overflow-x-auto lg:block">
-                <table className="w-full text-left text-sm">
-                  <thead><tr className="border-b border-gray-100 bg-gray-50/60 text-[10px] font-black uppercase tracking-wide text-gray-400 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-500"><th className="px-5 py-3">Nguồn</th><th className="px-5 py-3">Nội dung</th><th className="px-5 py-3">Người gửi / Đối tượng</th><th className="px-5 py-3">Trạng thái</th><th className="px-5 py-3 text-right">Tiếp nhận</th></tr></thead>
-                  <tbody>{items.map((item) => (
-                    <tr key={item.key || `${item.source}-${item.source_id}`} onClick={() => openDetail(item)} className="cursor-pointer border-b border-gray-50 transition hover:bg-indigo-50/30 dark:border-slate-800 dark:hover:bg-indigo-500/5">
-                      <td className="px-5 py-4 align-top"><SourceBadge source={item.source} />{item.priority && <div className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-black ${PRIORITY_META[item.priority]?.className || 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300'}`}>{PRIORITY_META[item.priority]?.label || item.priority}</div>}</td>
-                      <td className="max-w-lg px-5 py-4 align-top"><p className="font-black text-gray-900 dark:text-slate-100">{item.title}</p><p className="mt-1 line-clamp-2 text-xs leading-5 text-gray-500 dark:text-slate-400">{item.summary || 'Không có mô tả'}</p><p className="mt-2 text-[10px] font-bold uppercase tracking-wide text-gray-400 dark:text-slate-500">#{item.source_id} · {item.type?.replace(/_/g, ' ')}</p></td>
-                      <td className="px-5 py-4 align-top"><p className="max-w-[180px] truncate text-xs font-bold text-gray-800 dark:text-slate-200">{item.reporter?.name || item.reporter?.email || 'Khách chưa xác định'}</p><p className="mt-1 max-w-[180px] truncate text-[11px] text-gray-400 dark:text-slate-500">{item.target?.label || item.reporter?.email || 'Không có đối tượng'}</p></td>
-                      <td className="px-5 py-4 align-top"><StatusBadge status={item.status} />{item.assigned_to?.name && <p className="mt-2 max-w-[140px] truncate text-[10px] font-bold text-indigo-600 dark:text-indigo-300">{item.assigned_to.name}</p>}</td>
-                      <td className="whitespace-nowrap px-5 py-4 text-right align-top text-xs text-gray-400 dark:text-slate-500">{formatDate(item.created_at)}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="hidden grid-cols-[8rem_minmax(0,1fr)_9rem_8rem_8rem] gap-4 bg-slate-50 px-5 py-3 text-xs font-semibold text-slate-500 dark:bg-slate-950/50 dark:text-slate-400 xl:grid">
+                <span>Nguồn</span><span>Nội dung báo cáo</span><span>Người gửi</span><span>Trạng thái</span>
+                <span className="text-right">Mới nhất trước ↓</span>
               </div>
-
-              <div className="divide-y divide-gray-100 dark:divide-slate-800 lg:hidden">{items.map((item) => (
-                <button key={item.key || `${item.source}-${item.source_id}`} onClick={() => openDetail(item)} className="block min-w-0 w-full p-4 text-left hover:bg-gray-50 dark:hover:bg-slate-800/70">
-                  <div className="flex items-center justify-between gap-2"><SourceBadge source={item.source} /><StatusBadge status={item.status} /></div>
-                  <p className="mt-3 break-words font-black text-gray-900 dark:text-slate-100">{item.title}</p><p className="mt-1 line-clamp-2 break-words text-sm leading-5 text-gray-500 dark:text-slate-400">{item.summary || 'Không có mô tả'}</p>
-                  <div className="mt-3 flex items-center justify-between gap-3 text-xs text-gray-400 dark:text-slate-500"><span className="min-w-0 truncate">{item.reporter?.name || item.reporter?.email || 'Khách'}</span><span className="shrink-0">{formatDate(item.created_at)}</span></div>
-                </button>
-              ))}</div>
-            </>
+              {items.map(item => {
+                const question = item.source === 'question';
+                const priority = item.priority && PRIORITY_META[item.priority];
+                const description = question && item.summary?.trim() === item.type ? null : item.summary;
+                return (
+                  <article key={item.key} className="relative grid min-w-0 grid-cols-2 items-start gap-3 p-4 transition hover:bg-indigo-50/60 focus-within:ring-2 focus-within:ring-inset focus-within:ring-indigo-400 dark:hover:bg-indigo-500/10 xl:grid-cols-[8rem_minmax(0,1fr)_9rem_8rem_8rem] xl:gap-4 xl:p-5">
+                    <div className="flex flex-wrap items-center gap-2 xl:flex-col xl:items-start">
+                      <SourceBadge source={item.source} />
+                      {priority && <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${priority.className}`}>{priority.label}</span>}
+                    </div>
+                    <div className="col-span-2 min-w-0 space-y-1.5 break-words xl:col-span-1">
+                      <button onClick={() => openDetail(item)} className="block text-left text-[15px] font-bold text-slate-900 outline-none after:absolute after:inset-0 dark:text-slate-100">
+                        {item.title}
+                      </button>
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                        <span>#{item.source_id}</span>
+                        {question && <span className="text-indigo-600 dark:text-indigo-300">{questionReportLabel(item.type)}</span>}
+                      </div>
+                      {description && <RichMathText value={description} className="line-clamp-2 text-sm leading-6 text-slate-700 dark:text-slate-200" />}
+                      {item.target?.label && (question || item.source === 'forum') && (
+                        <RichMathText value={item.target.label} className="line-clamp-2 border-l-2 border-indigo-300 pl-3 text-sm leading-6 text-slate-600 dark:border-indigo-500/60 dark:text-slate-300 [&_.katex-display]:my-1" />
+                      )}
+                    </div>
+                    <div className="min-w-0 text-xs leading-5">
+                      <p className="truncate font-semibold text-slate-700 dark:text-slate-200">{item.reporter?.name || item.reporter?.email || 'Khách'}</p>
+                      {item.reporter?.name && <p className="truncate text-slate-500 dark:text-slate-400">{item.reporter.email}</p>}
+                      {thankYouButton(item)}
+                    </div>
+                    <div className="col-start-2 row-start-1 text-right xl:col-start-auto xl:row-start-auto xl:text-left">
+                      <StatusBadge status={item.status} />
+                      {item.assigned_to?.name && <p className="mt-2 truncate text-xs text-slate-500 dark:text-slate-400">{item.assigned_to.name}</p>}
+                    </div>
+                    <time dateTime={item.created_at} className="text-right text-xs leading-5 tabular-nums text-slate-500 dark:text-slate-400">{formatDate(item.created_at)}</time>
+                  </article>
+                );
+              })}
+            </div>
           )}
 
           {!loading && !error && pagination.total > 0 && (
@@ -488,7 +505,7 @@ function AdminReportCenterContent() {
 
         {selected && (
           <>
-            <button className="fixed inset-0 z-40 cursor-default bg-slate-950/75 backdrop-blur-sm" onClick={() => setSelected(null)} aria-label="Đóng chi tiết" />
+            <button className="fixed inset-0 z-40 cursor-default bg-slate-950/75 backdrop-blur-sm" onClick={() => { detailRequest.current++; setSelected(null); }} aria-label="Đóng chi tiết" />
             <aside className="fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-5xl flex-col overflow-x-hidden border-l border-slate-700 bg-[#081226] text-slate-100 shadow-2xl shadow-black/60">
               <header className="relative overflow-hidden border-b border-slate-700/80 bg-[#0d172b] px-5 py-5 sm:px-6">
                 <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(79,70,229,0.16),transparent_38%),radial-gradient(circle_at_top_right,rgba(14,165,233,0.10),transparent_32%)]" />
@@ -496,10 +513,10 @@ function AdminReportCenterContent() {
                   <div className="min-w-0 flex-1">
                     <div className="mb-2 flex flex-wrap items-center gap-2"><SourceBadge source={selected.source} /><StatusBadge status={selected.status} />{selected.priority && <span className={`rounded-full px-2.5 py-1 text-[11px] font-black ${PRIORITY_META[selected.priority]?.className || 'bg-slate-700 text-slate-200'}`}>{PRIORITY_META[selected.priority]?.label || selected.priority}</span>}</div>
                     <h2 className="text-xl font-black tracking-tight text-white">{selected.source === 'question' ? `Báo lỗi #${selected.source_id}` : selected.title}</h2>
-                    <p className="mt-1 truncate text-sm font-bold text-slate-300">{selected.source === 'question' ? `${selectedDetail.exam_title || selected.title} · Câu ${selectedDetail.question_number || selected.metadata?.questionNumber || '?'}` : selected.summary || `Mã ${selected.source} #${selected.source_id}`}</p>
+                    <RichMathText className="mt-1 line-clamp-2 text-sm text-slate-300" value={selected.summary || `#${selected.source_id}`} />
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-bold text-slate-500"><span>Tiếp nhận {formatDate(selected.created_at)}</span><span>Cập nhật {formatDate(selected.updated_at)}</span><span>{selected.assigned_to?.name ? `Phụ trách: ${selected.assigned_to.name}` : 'Chưa phân công'}</span></div>
                   </div>
-                  <button onClick={() => setSelected(null)} className="relative rounded-xl border border-slate-700 bg-slate-900/70 p-2.5 text-slate-400 transition hover:border-slate-500 hover:text-white"><FiX /></button>
+                  <button onClick={() => { detailRequest.current++; setSelected(null); }} className="relative rounded-xl border border-slate-700 bg-slate-900/70 p-2.5 text-slate-400 transition hover:border-slate-500 hover:text-white"><FiX /></button>
                 </div>
               </header>
 
@@ -509,6 +526,7 @@ function AdminReportCenterContent() {
               </div>
 
               <footer className="border-t border-slate-700/80 bg-[#0d172b] px-4 py-4 sm:px-6">
+                {!selectedAction && <div className="mb-2">{thankYouButton(selected)}</div>}
                 {canManage ? (
                   selectedAction ? (
                     <div className="space-y-3"><div className="flex items-center justify-between"><p className="text-sm font-black text-white">{ACTION_META[selectedAction]?.label}</p><button onClick={() => { setSelectedAction(''); setActionNote(''); }} className="text-xs font-bold text-slate-400 hover:text-white">Hủy</button></div><textarea value={actionNote} onChange={(event) => setActionNote(event.target.value)} rows={3} placeholder={ACTION_META[selectedAction]?.prompt} className="w-full resize-none rounded-xl border border-slate-700 bg-[#030817] px-4 py-3 text-sm text-slate-100 outline-none placeholder:text-slate-600 focus:border-indigo-400" /><button onClick={submitAction} disabled={actioning} className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-black disabled:opacity-50 ${ACTION_META[selectedAction]?.buttonClass}`}>{actioning ? <FiRefreshCw className="animate-spin" /> : <FiCheck />} Xác nhận thao tác</button></div>
@@ -532,12 +550,25 @@ function AdminReportCenterContent() {
         {selectedQuestionReport && (
           <QuestionReportDrawer
             detail={selectedQuestionReport}
+            thankYouButton={questionItem && thankYouButton(questionItem)}
             onClose={() => setSelectedQuestionReport(null)}
             onAction={handleQuestionAction}
-            canResolve={canManage}
+            canResolve={canManage && questionItem?.status !== 'archived'}
             canModerateExam={canManageRiskCenter}
             canOpenExam={canOpenExamAdmin}
           />
+        )}
+        {mailItem && (
+          <ReportThankYou item={mailItem} onClose={() => setMailItem(null)} onSent={() => {
+            const thanked_at = new Date().toISOString();
+            const markSent = (item: ReportCenterItem | null) =>
+              item?.key === mailItem.key ? { ...item, thanked_at } : item;
+            setSelected(markSent);
+            setQuestionItem(markSent);
+            setMailItem(null);
+            setToast('Đã gửi thư cảm ơn.');
+            refresh();
+          }} />
         )}
       </div>
     </AdminLayout>

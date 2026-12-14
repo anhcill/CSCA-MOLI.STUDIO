@@ -22,6 +22,8 @@ const SEVERITY_COLORS: Record<string, string> = {
   low: 'bg-gray-100 text-gray-600 border-gray-200 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300',
 };
 
+const REPORT_STATUS_LABELS: Record<string, string> = { open: 'Chờ xử lý', reviewing: 'Đang xử lý', escalated: 'Đã chuyển cấp', fixed: 'Đã sửa', ignored: 'Đã bỏ qua' };
+
 const STATUS_COLORS: Record<string, string> = {
   open: 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/35 dark:bg-red-500/15 dark:text-red-200',
   reviewing: 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/35 dark:bg-blue-500/15 dark:text-blue-200',
@@ -99,6 +101,7 @@ export interface QuestionReportDrawerProps {
   canResolve?: boolean;
   canModerateExam?: boolean;
   canOpenExam?: boolean;
+  thankYouButton?: React.ReactNode;
 }
 
 export default function QuestionReportDrawer({
@@ -108,12 +111,14 @@ export default function QuestionReportDrawer({
   canResolve = false,
   canModerateExam = false,
   canOpenExam = false,
+  thankYouButton,
 }: QuestionReportDrawerProps) {
   const [actionModal, setActionModal] = useState<{ action: string; title: string; requireAnswer?: boolean } | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [newCorrectAnswer, setNewCorrectAnswer] = useState('');
 
   if (!detail) return null;
+  const finished = ['fixed', 'ignored', 'archived'].includes(detail.status);
 
   const handleAction = async (reason: string) => {
     if (!actionModal) return;
@@ -148,8 +153,9 @@ export default function QuestionReportDrawer({
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Badge text={questionReportLabel(detail.report_type)} colorClass={SEVERITY_COLORS[detail.severity]} />
-              <Badge text={detail.status} colorClass={STATUS_COLORS[detail.status]} />
+              <Badge text={REPORT_STATUS_LABELS[detail.status] || detail.status} colorClass={STATUS_COLORS[detail.status]} />
               <span className="text-xs font-bold text-gray-400">Question ID #{detail.question_id}</span>
+              {thankYouButton}
             </div>
           </div>
           <button onClick={onClose} className="shrink-0 rounded-xl p-2 text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-800"><FiX size={18} /></button>
@@ -216,11 +222,12 @@ export default function QuestionReportDrawer({
           )}
 
           {(canResolve || canModerateExam) ? (
+            !canModerateExam && finished ? null :
             <div>
               <p className="mb-2 text-xs font-bold uppercase text-gray-400">Thao tác xử lý</p>
               <div className="flex flex-wrap gap-2">
-                {canResolve && <button onClick={() => setActionModal({ action: 'resolve', title: 'Đánh dấu đã sửa' })} className="inline-flex items-center gap-1.5 rounded-lg border border-green-200 px-3 py-1.5 text-xs font-bold text-green-700 hover:bg-green-50 dark:border-green-500/35 dark:text-green-300 dark:hover:bg-green-500/10"><FiCheck size={12} /> Đã sửa</button>}
-                {canResolve && <button onClick={() => setActionModal({ action: 'ignore', title: 'Bỏ qua báo lỗi' })} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"><FiX size={12} /> Bỏ qua</button>}
+                {canResolve && !finished && <button onClick={() => setActionModal({ action: 'resolve', title: 'Đánh dấu đã sửa' })} className="inline-flex items-center gap-1.5 rounded-lg border border-green-200 px-3 py-1.5 text-xs font-bold text-green-700 hover:bg-green-50 dark:border-green-500/35 dark:text-green-300 dark:hover:bg-green-500/10"><FiCheck size={12} /> Đã sửa</button>}
+                {canResolve && !finished && <button onClick={() => setActionModal({ action: 'ignore', title: 'Bỏ qua báo lỗi' })} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"><FiX size={12} /> Bỏ qua</button>}
                 {canModerateExam && <button onClick={() => setActionModal({ action: 'hide-question', title: 'Ẩn câu hỏi' })} className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 px-3 py-1.5 text-xs font-bold text-orange-700 hover:bg-orange-50 dark:border-orange-500/35 dark:text-orange-300 dark:hover:bg-orange-500/10"><FiAlertTriangle size={12} /> Ẩn câu</button>}
                 {canModerateExam && <button onClick={() => setActionModal({ action: 'hide-exam', title: 'Ẩn đề thi' })} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 dark:border-red-500/35 dark:text-red-300 dark:hover:bg-red-500/10"><FiShield size={12} /> Ẩn đề</button>}
                 {canModerateExam && <button onClick={() => setActionModal({ action: 'regrade-affected-attempts', title: 'Chấm lại bài bị ảnh hưởng', requireAnswer: true })} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-50 dark:border-violet-500/35 dark:text-violet-300 dark:hover:bg-violet-500/10"><FiRefreshCw size={12} /> Chấm lại</button>}
@@ -234,7 +241,7 @@ export default function QuestionReportDrawer({
             <div>
               <p className="mb-2 text-xs font-bold uppercase text-gray-400">Báo lỗi cùng câu ({detail.relatedReports.length})</p>
               <div className="max-h-44 space-y-2 overflow-y-auto pr-1">{detail.relatedReports.map((report) => (
-                <div key={report.id} className="min-w-0 rounded-xl bg-gray-50 p-3 text-xs text-gray-600 dark:bg-slate-800 dark:text-slate-300"><div className="mb-1 flex items-center justify-between gap-2"><Badge text={questionReportLabel(report.report_type)} colorClass={STATUS_COLORS[report.status]} /><span className="shrink-0 text-gray-400 dark:text-slate-500">{timeAgo(report.created_at)}</span></div><p className="break-words">{questionReportDescription(report.report_type, report.description)}</p></div>
+                <div key={report.id} className="min-w-0 rounded-xl bg-gray-50 p-3 text-xs text-gray-600 dark:bg-slate-800 dark:text-slate-300"><div className="mb-1 flex items-center justify-between gap-2"><Badge text={questionReportLabel(report.report_type)} colorClass={STATUS_COLORS[report.status]} /><span className="shrink-0 text-gray-400 dark:text-slate-500">{timeAgo(report.created_at)}</span></div><RichMathText className="break-words" value={questionReportDescription(report.report_type, report.description)} /></div>
               ))}</div>
             </div>
           )}

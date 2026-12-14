@@ -1,5 +1,7 @@
 const db = require('../config/database');
 const questionReportWorkflow = require('../services/questionReportWorkflowService');
+const emailService = require('../services/emailService');
+const auditLog = require('../utils/auditLog');
 
 const VALID_SOURCES = new Set(['forum', 'question', 'feedback', 'qa', 'contact']);
 
@@ -63,14 +65,15 @@ const ITEMS_CTE = `
       END END,
       qr.status::text,
       qr.severity::text,
-      COALESCE(e.title, 'Đề thi') || ' · Câu ' || COALESCE(q.question_number::text, qr.question_id::text),
+      COALESCE(NULLIF(e.title, ''), 'Đề #' || qr.exam_id, 'Đề thi') ||
+        COALESCE(' · Câu ' || q.question_number, ' · Mã câu #' || qr.question_id),
       COALESCE(qr.description, qr.report_type),
       qr.reporter_id,
       reporter.full_name::text,
       reporter.email::text,
       'question',
       qr.question_id,
-      COALESCE(q.question_text, 'Câu #' || qr.question_id),
+      COALESCE(NULLIF(q.question_text, ''), NULLIF(q.question_text_cn, ''), 'Câu #' || qr.question_id),
       '/admin/exams/' || qr.exam_id || '?questionId=' || qr.question_id,
       qr.resolved_by,
       assignee.full_name::text,
@@ -191,17 +194,22 @@ const toItem = (row) => ({
   } : null,
   created_at: row.created_at,
   updated_at: row.updated_at,
+  thanked_at: row.thanked_at || null,
   metadata: row.metadata || {},
 });
 
-exports.getSummary = async (_req, res) => {
+const SEARCH_FILTER = `($1 = '' OR CONCAT_WS(' ', '#' || source_id, title, summary, reporter_name, reporter_email, target_label) ILIKE '%' || $1 || '%')`;
+const searchTerm = req => String(req.query?.search || '').trim().slice(0, 200);
+
+exports.getSummary = async (req, res) => {
   try {
     const result = await db.query(`${ITEMS_CTE}
       SELECT source, status, COUNT(*)::int AS count
       FROM report_center_items
+      WHERE ${SEARCH_FILTER}
       GROUP BY source, status
       ORDER BY source, status
-    `);
+    `, [searchTerm(req)]);
     const sources = {};
     const statuses = {};
     let total = 0;
@@ -220,6 +228,7 @@ exports.getSummary = async (_req, res) => {
         ignored: statuses.ignored || 0,
         sources,
         statuses,
+        counts: result.rows,
       },
     });
   } catch (error) {
@@ -231,7 +240,7 @@ exports.getItems = async (req, res) => {
   try {
     const source = String(req.query.source || '').trim();
     const status = String(req.query.status || '').trim();
-    const search = String(req.query.search || '').trim().slice(0, 200);
+    const search = searchTerm(req);
     if (source && !VALID_SOURCES.has(source)) {
       return res.status(400).json({ success: false, message: 'Nguồn báo cáo không hợp lệ.' });
     }
@@ -240,16 +249,19 @@ exports.getItems = async (req, res) => {
     const offset = (page - 1) * limit;
 
     const result = await db.query(`${ITEMS_CTE}
-      SELECT *, COUNT(*) OVER()::int AS total_count
+      SELECT *, COUNT(*) OVER()::int AS total_count,
+        (SELECT MAX(a.created_at) FROM admin_audit_logs a
+         WHERE a.action = 'report_thanks_sent' AND a.entity_type = 'report_' || source
+           AND a.entity_id = source_id) AS thanked_at
       FROM report_center_items
-      WHERE ($1 = '' OR source = $1)
-        AND ($2 = '' OR status = $2 OR raw_status = $2)
-        AND ($3 = '' OR CONCAT_WS(' ', title, summary, reporter_name, reporter_email, target_label) ILIKE '%' || $3 || '%')
-      ORDER BY
-        CASE priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END,
-        updated_at DESC
+      WHERE ${SEARCH_FILTER}
+        AND ($2 = '' OR source = $2)
+        AND ($3 = '' OR status = $3
+          OR ($3 = 'completed' AND status IN ('resolved', 'closed'))
+          OR ($3 = 'active' AND status IN ('pending', 'in_progress', 'escalated')))
+      ORDER BY created_at DESC NULLS LAST, source_id DESC, source ASC
       LIMIT $4 OFFSET $5
-    `, [source, status, search, limit, offset]);
+    `, [search, source, status, limit, offset]);
 
     const total = result.rows[0]?.total_count || 0;
     res.json({
@@ -340,6 +352,39 @@ async function getSourceDetail(source, id) {
   }
   return null;
 }
+
+const sendingThanks = new Set();
+exports.sendThankYou = async (req, res) => {
+  const { source, id } = req.params;
+  const { subject, message, expectedEmail } = req.body || {};
+  if (!VALID_SOURCES.has(source) || !/^[1-9]\d*$/.test(id)
+      || typeof subject !== 'string' || !subject.trim() || subject.length > 200 || /[\r\n]/.test(subject)
+      || typeof message !== 'string' || !message.trim() || message.length > 4000) {
+    return res.status(400).json({ success: false, message: 'Kiểm tra lại báo cáo, tiêu đề và nội dung thư.' });
+  }
+  const key = `${source}:${id}`;
+  if (sendingThanks.has(key)) return res.status(409).json({ success: false, message: 'Thư đang được gửi.' });
+  sendingThanks.add(key);
+  try {
+    const { rows } = await db.query(`${ITEMS_CTE}
+      SELECT reporter_email FROM report_center_items WHERE source = $1 AND source_id = $2
+    `, [source, id]);
+    if (!rows.length) return res.status(404).json({ success: false, message: 'Không tìm thấy báo cáo.' });
+    const email = rows[0].reporter_email?.trim();
+    if (!email || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email) || email !== expectedEmail) {
+      return res.status(409).json({ success: false, message: 'Email không hợp lệ hoặc đã thay đổi. Hãy tải lại báo cáo.' });
+    }
+    await emailService.sendReportThanks({ email, subject: subject.trim(), message: message.trim() });
+    await auditLog.log({
+      adminId: req.user.id, action: 'report_thanks_sent', entityType: `report_${source}`, entityId: id,
+    });
+    return res.json({ success: true });
+  } catch {
+    return res.status(502).json({ success: false, message: 'Chưa xác nhận được việc gửi thư. Kiểm tra dịch vụ email trước khi gửi lại.' });
+  } finally {
+    sendingThanks.delete(key);
+  }
+};
 
 exports.getItemDetail = async (req, res) => {
   try {
@@ -442,7 +487,7 @@ exports.actionItem = async (req, res) => {
           WHERE id = $1 AND category = ANY($4::text[]) AND deleted_at IS NULL RETURNING *
         `, [id, req.user.id, note, categories]);
       } else {
-        const status = action === 'reopen' ? 'pending' : action === 'resolve' || action === 'close' ? 'closed' : 'closed';
+        const status = action === 'reopen' ? 'pending' : 'closed';
         result = await client.query(`
           UPDATE support_tickets
           SET status = $2, admin_note = COALESCE($3, admin_note),

@@ -7,6 +7,10 @@ jest.mock('../questionReportWorkflowService', () => ({
   ignore: jest.fn(),
 }));
 
+jest.mock('../emailService', () => ({ sendReportThanks: jest.fn() }));
+jest.mock('../../utils/auditLog', () => ({ log: jest.fn() }));
+const emailService = require('../emailService');
+const auditLog = require('../../utils/auditLog');
 const db = require('../../config/database');
 const questionReportWorkflow = require('../questionReportWorkflowService');
 const controller = require('../../controllers/adminReportCenterController');
@@ -20,6 +24,62 @@ function responseMock() {
 
 describe('admin report center controller', () => {
   afterEach(() => jest.clearAllMocks());
+
+  const mailRequest = {
+    params: { source: 'question', id: '10' }, user: { id: 1 },
+    body: { expectedEmail: 'student@example.com', subject: 'Cảm ơn 💌', message: 'Câu 7 · Đề A' },
+  };
+
+  test('sends only to the recorded reporter and logs the successful send', async () => {
+    db.query.mockResolvedValueOnce({ rows: [{ reporter_email: 'student@example.com' }] });
+    const res = responseMock();
+    await controller.sendThankYou(mailRequest, res);
+    expect(emailService.sendReportThanks).toHaveBeenCalledWith({
+      email: 'student@example.com', subject: 'Cảm ơn 💌', message: 'Câu 7 · Đề A',
+    });
+    expect(auditLog.log).toHaveBeenCalledWith(expect.objectContaining({ entityType: 'report_question', entityId: '10' }));
+    expect(res.json).toHaveBeenCalledWith({ success: true });
+  });
+
+  test('rejects a changed recipient', async () => {
+    db.query.mockResolvedValueOnce({ rows: [{ reporter_email: 'different@example.com' }] });
+    const res = responseMock();
+    await controller.sendThankYou(mailRequest, res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(emailService.sendReportThanks).not.toHaveBeenCalled();
+  });
+
+  test('mail failure does not mark the report as thanked', async () => {
+    db.query.mockResolvedValueOnce({ rows: [{ reporter_email: 'student@example.com' }] });
+    emailService.sendReportThanks.mockRejectedValueOnce(new Error('unavailable'));
+    const res = responseMock();
+    await controller.sendThankYou(mailRequest, res);
+    expect(res.status).toHaveBeenCalledWith(502);
+    expect(auditLog.log).not.toHaveBeenCalled();
+  });
+
+  test('preserves counts per source and normalized status for the current search', async () => {
+    const rows = [
+      { source: 'question', status: 'pending', count: 1 },
+      { source: 'question', status: 'resolved', count: 11 },
+      { source: 'qa', status: 'closed', count: 2 },
+    ];
+    db.query.mockResolvedValueOnce({ rows });
+    const res = responseMock();
+    await controller.getSummary({ query: { search: '  #10 ' } }, res);
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining('ILIKE'), ['#10']);
+    expect(res.json.mock.calls[0][0].data).toMatchObject({ total: 14, pending: 1, counts: rows });
+  });
+
+  test('filters active work before paginating newest submissions first', async () => {
+    db.query.mockResolvedValueOnce({ rows: [] });
+    await controller.getItems({ query: { status: 'active', source: 'question', page: 2 } }, responseMock());
+    const [sql, params] = db.query.mock.calls[0];
+    expect(params).toEqual(['', 'question', 'active', 20, 20]);
+    expect(sql).toContain("status IN ('pending', 'in_progress', 'escalated')");
+    expect(sql).not.toContain('OR raw_status =');
+    expect(sql).toMatch(/ORDER BY created_at DESC NULLS LAST, source_id DESC, source ASC\s+LIMIT/);
+  });
 
   test('returns normalized paginated items', async () => {
     db.query.mockResolvedValue({

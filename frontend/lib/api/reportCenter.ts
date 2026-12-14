@@ -39,6 +39,7 @@ export interface ReportCenterItem {
   assigned_to?: ReportCenterPerson | null;
   created_at: string;
   updated_at?: string | null;
+  thanked_at?: string | null;
   metadata?: Record<string, unknown> | null;
   replies?: Array<Record<string, unknown>>;
   history?: Array<Record<string, unknown>>;
@@ -46,6 +47,7 @@ export interface ReportCenterItem {
 }
 
 export interface ReportCenterSummary {
+  counts: Array<{ source: ReportSource; status: string; count: number }>;
   total: number;
   pending: number;
   in_progress: number;
@@ -92,6 +94,7 @@ function normalizeSummary(payload: any): ReportCenterSummary {
   const byStatus = value.by_status || value.byStatus || value.statuses || {};
 
   return {
+    counts: value.counts || [],
     total: Number(value.total || 0),
     pending: Number(value.pending ?? byStatus.pending ?? byStatus.open ?? 0),
     in_progress: Number(value.in_progress ?? value.inProgress ?? byStatus.in_progress ?? byStatus.reviewing ?? 0),
@@ -121,8 +124,14 @@ function normalizePagination(payload: any, itemCount: number): ReportCenterPagin
 }
 
 export const reportCenterApi = {
-  async getSummary(): Promise<ReportCenterSummary> {
-    const response = await api.get('/admin/report-center/summary');
+  async sendThankYou(item: ReportCenterItem, subject: string, message: string) {
+    await api.post(`/admin/report-center/items/${item.source}/${item.source_id}/thank-you`, {
+      expectedEmail: item.reporter?.email?.trim(), subject, message,
+    });
+  },
+
+  async getSummary(search?: string): Promise<ReportCenterSummary> {
+    const response = await api.get('/admin/report-center/summary', { params: { search } });
     return normalizeSummary(response);
   },
 
