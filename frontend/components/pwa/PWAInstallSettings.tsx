@@ -286,14 +286,14 @@ export default function PWAInstallSettings() {
             </div>
             <div>
               <p className="text-sm font-black text-gray-900">Cài app CSCA Moly</p>
-              <p className="mt-1 text-xs font-semibold leading-5 text-gray-500">
+              <p className="mt-1 text-xs font-semibold leading-5 text-gray-600 dark:text-slate-300">
                 Thêm web vào màn hình chính để mở nhanh như app trên PC, Android và iPhone.
               </p>
-              <div className="mt-2 grid gap-1 text-[11px] font-bold text-gray-500 sm:grid-cols-3">
+              <div className="mt-2 grid gap-1 text-[11px] font-bold text-gray-600 dark:text-slate-300 sm:grid-cols-3">
                 <button
                   type="button"
                   onClick={() => installApp('pc')}
-                  className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-left hover:bg-indigo-50 hover:text-indigo-700"
+                  className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-left hover:bg-indigo-50 dark:hover:bg-slate-700 hover:text-indigo-700 dark:hover:text-indigo-200"
                 >
                   <FiMonitor size={12} />
                   PC: biểu tượng cài app
@@ -301,7 +301,7 @@ export default function PWAInstallSettings() {
                 <button
                   type="button"
                   onClick={() => installApp('android')}
-                  className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-left hover:bg-indigo-50 hover:text-indigo-700"
+                  className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-left hover:bg-indigo-50 dark:hover:bg-slate-700 hover:text-indigo-700 dark:hover:text-indigo-200"
                 >
                   <FiSmartphone size={12} />
                   Android: Cài đặt ứng dụng
@@ -309,7 +309,7 @@ export default function PWAInstallSettings() {
                 <button
                   type="button"
                   onClick={() => installApp('iphone')}
-                  className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-left hover:bg-indigo-50 hover:text-indigo-700"
+                  className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-left hover:bg-indigo-50 dark:hover:bg-slate-700 hover:text-indigo-700 dark:hover:text-indigo-200"
                 >
                   <FiShare2 size={12} />
                   iPhone: Chia sẻ
@@ -323,7 +323,7 @@ export default function PWAInstallSettings() {
               type="button"
               onClick={() => installApp()}
               disabled={busy || installed}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-75"
             >
               {busy ? <FiRefreshCw className="animate-spin" size={14} /> : installed ? <FiCheckCircle size={14} /> : <FiDownload size={14} />}
               {installed ? 'Đã cài' : 'Cài ngay'}
@@ -332,7 +332,7 @@ export default function PWAInstallSettings() {
               <button
                 type="button"
                 onClick={resetInstallState}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2 text-xs font-black text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-slate-700"
               >
                 <FiRefreshCw size={14} />
                 Đã gỡ? Cài lại
@@ -351,7 +351,7 @@ export default function PWAInstallSettings() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-xs font-black text-gray-900">Cần gỡ app hoặc cài lại?</p>
-              <p className="mt-0.5 text-[11px] font-semibold leading-5 text-gray-500">
+              <p className="mt-0.5 text-[11px] font-semibold leading-5 text-gray-600 dark:text-slate-300">
                 Xem hướng dẫn gỡ trên PC, Android, iPhone. Web không thể tự gỡ app thay người dùng.
               </p>
             </div>
@@ -359,21 +359,21 @@ export default function PWAInstallSettings() {
               <button
                 type="button"
                 onClick={() => openUninstallGuide('pc')}
-                className="rounded-xl border border-gray-200 px-3 py-2 text-[11px] font-black text-gray-700 hover:bg-gray-50"
+                className="rounded-xl border border-gray-200 px-3 py-2 text-[11px] font-black text-gray-700 hover:bg-gray-50 dark:hover:bg-slate-700"
               >
                 Gỡ PC
               </button>
               <button
                 type="button"
                 onClick={() => openUninstallGuide('android')}
-                className="rounded-xl border border-gray-200 px-3 py-2 text-[11px] font-black text-gray-700 hover:bg-gray-50"
+                className="rounded-xl border border-gray-200 px-3 py-2 text-[11px] font-black text-gray-700 hover:bg-gray-50 dark:hover:bg-slate-700"
               >
                 Gỡ Android
               </button>
               <button
                 type="button"
                 onClick={() => openUninstallGuide('iphone')}
-                className="rounded-xl border border-gray-200 px-3 py-2 text-[11px] font-black text-gray-700 hover:bg-gray-50"
+                className="rounded-xl border border-gray-200 px-3 py-2 text-[11px] font-black text-gray-700 hover:bg-gray-50 dark:hover:bg-slate-700"
               >
                 Gỡ iPhone
               </button>
@@ -427,7 +427,7 @@ export default function PWAInstallSettings() {
               <button
                 type="button"
                 onClick={() => setGuide(null)}
-                className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"
+                className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700"
               >
                 Đã hiểu
               </button>
@@ -482,7 +482,7 @@ export default function PWAInstallSettings() {
               <button
                 type="button"
                 onClick={resetInstallState}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border border-indigo-200 px-4 py-3 text-sm font-black text-indigo-700 hover:bg-indigo-50"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border border-indigo-200 px-4 py-3 text-sm font-black text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-slate-700"
               >
                 <FiRefreshCw size={15} />
                 Đã gỡ? Cài lại
@@ -490,7 +490,7 @@ export default function PWAInstallSettings() {
               <button
                 type="button"
                 onClick={() => setUninstallGuide(null)}
-                className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"
+                className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700"
               >
                 Đóng
               </button>

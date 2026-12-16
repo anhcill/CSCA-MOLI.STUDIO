@@ -3,7 +3,9 @@ const router = express.Router();
 const multer = require("multer");
 const { cloudinary, uploadStream } = require("../config/cloudinary");
 const userController = require("../controllers/userController");
-const { authenticate } = require("../middleware/authMiddleware");
+const { authenticate, optionalAuth } = require("../middleware/authMiddleware");
+
+router.use("/privacy", require("./privacy"));
 
 // Multer memory storage for avatar upload
 const upload = multer({
@@ -46,8 +48,9 @@ router.post(
   },
 );
 
+const { visibleProfile } = require("../middleware/profilePrivacy");
 // GET  /api/users/:id/stats
-router.get("/:id/stats", userController.getUserStats);
+router.get("/:id/stats", optionalAuth, visibleProfile, userController.getUserStats);
 
 // POST /api/users/:id/avatar
 router.post("/:id/avatar", authenticate, userController.updateAvatar);
@@ -72,7 +75,7 @@ router.get("/quests", authenticate, userController.getDailyQuests);
 router.post("/quests/:id/claim", authenticate, userController.claimQuest);
 
 // GET  /api/users/:id
-router.get("/:id", userController.getUserById);
+router.get("/:id", optionalAuth, visibleProfile, userController.getUserById);
 
 // PUT  /api/users/:id
 router.put("/:id", authenticate, userController.updateProfile);

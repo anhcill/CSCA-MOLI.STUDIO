@@ -7,6 +7,7 @@ export interface RegisterData {
   password: string;
   full_name?: string;
   acceptedTerms: boolean;
+  ageConfirmed: boolean;
 }
 
 export interface LoginData {
@@ -177,7 +178,7 @@ export const refreshToken = async (refreshToken: string): Promise<{ success: boo
  * Google OAuth authentication
  */
 export const googleAuth = async (
-  auth: string | { credential?: string; accessToken?: string; acceptedTerms?: boolean }
+  auth: string | { credential?: string; accessToken?: string; acceptedTerms?: boolean; intent?: 'register'; ageConfirmed?: boolean }
 ): Promise<AuthResponse> => {
   const payload = typeof auth === 'string' ? { credential: auth } : auth;
   const response = await axios.post('/auth/google', payload);

@@ -7,6 +7,7 @@ import VirtualStudyRoom from '@/components/study-station/VirtualStudyRoom';
 import {
   FiArrowLeft,
   FiVolume2,
+  FiVolumeX,
   FiShare2,
   FiBookmark,
   FiPlus,
@@ -40,6 +41,7 @@ import {
   getStationChats,
   sendStationChat,
   getStationVideos,
+  resolveStationVideoApi,
   createStationVideoApi,
   likeStationVideoApi,
   deleteStationVideoApi,
@@ -47,8 +49,17 @@ import {
   getStudyLeaderboardApi,
   type StationVideoDTO,
   type StudyLeaderboardData,
+  type ResolvedTikTokVideo,
 } from '@/lib/api/studyStation';
 import { RICH_MOTIVATION_QUOTES } from '@/lib/data/motivationQuotes';
+import {
+  initSocket,
+  isConnected as isSocketConnected,
+  joinStudyStationLobby,
+  leaveStudyStationLobby,
+  onSocketConnectionChange,
+  onStudyStationChatMessage,
+} from '@/lib/socket';
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
 interface MotivationVideo {
@@ -363,7 +374,10 @@ export default function TramDongLucPage() {
     loadLeaderboard();
   }, [loadLeaderboard]);
 
-  // Fetch real chats from SQL database
+  const viewModeRef = useRef<'room' | 'reels'>(viewMode);
+  viewModeRef.current = viewMode;
+
+  // Fetch real chats once + receive live updates via Socket.IO (fallback poll only when offline/guest on reels tab)
   useEffect(() => {
     let isMounted = true;
     const loadStationChats = async () => {
@@ -389,10 +403,64 @@ export default function TramDongLucPage() {
     };
 
     loadStationChats();
-    const interval = setInterval(loadStationChats, 5000);
+
+    if (user?.id) {
+      initSocket();
+      joinStudyStationLobby();
+    }
+
+    const unsubscribeConn = onSocketConnectionChange((connected) => {
+      if (connected && isMounted && viewModeRef.current === 'reels') {
+        loadStationChats();
+      }
+    });
+
+    const unsubscribeChat = onStudyStationChatMessage((incoming) => {
+      if (!isMounted || !incoming?.id) return;
+      const incomingId = String(incoming.id);
+      const isMe = user?.id ? Number(incoming.userId) === Number(user.id) : false;
+      const formatted = {
+        id: incomingId,
+        sender: incoming.sender,
+        badge: incoming.badge,
+        badgeColor: incoming.badgeColor,
+        text: incoming.text,
+        time: formatTimeAgo(incoming.createdAt || new Date().toISOString()),
+        isMe,
+      };
+      setChatMessages((prev) => {
+        if (prev.some((m) => m.id === incomingId)) return prev;
+        // Replace matching optimistic temp message if this is our own message
+        if (isMe) {
+          const tempIdx = prev.findIndex(
+            (m) => m.id.startsWith('temp-') && m.text === formatted.text
+          );
+          if (tempIdx !== -1) {
+            const next = [...prev];
+            next[tempIdx] = formatted;
+            return next;
+          }
+        }
+        return [...prev.slice(-99), formatted];
+      });
+    });
+
+    // Fallback polling ONLY when Socket.IO is disconnected, tab is visible, and user is viewing Reels chat
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (viewModeRef.current !== 'reels') return;
+      if (isSocketConnected()) return;
+      loadStationChats();
+    }, 30000);
+
     return () => {
       isMounted = false;
       clearInterval(interval);
+      unsubscribeConn();
+      unsubscribeChat();
+      if (user?.id) {
+        leaveStudyStationLobby();
+      }
     };
   }, [user?.id]);
 
@@ -612,11 +680,16 @@ export default function TramDongLucPage() {
       });
 
       if (saved) {
-        setChatMessages((prev) =>
-          prev.map((m) =>
+        const savedId = String(saved.id);
+        setChatMessages((prev) => {
+          const alreadyHasSaved = prev.some((m) => m.id === savedId);
+          if (alreadyHasSaved) {
+            return prev.filter((m) => m.id !== tempId);
+          }
+          return prev.map((m) =>
             m.id === tempId
               ? {
-                  id: saved.id,
+                  id: savedId,
                   sender: saved.sender,
                   badge: saved.badge,
                   badgeColor: saved.badgeColor,
@@ -625,8 +698,8 @@ export default function TramDongLucPage() {
                   isMe: true,
                 }
               : m
-          )
-        );
+          );
+        });
       }
     } catch (err) {
       console.error('Lỗi lưu tin nhắn vào database:', err);
@@ -639,6 +712,10 @@ export default function TramDongLucPage() {
   const [inputTitle, setInputTitle] = useState<string>('');
   const [inputMessage, setInputMessage] = useState<string>('');
   const [inputCategory, setInputCategory] = useState<MotivationVideo['category']>('discipline');
+  const [resolvedTikTok, setResolvedTikTok] = useState<ResolvedTikTokVideo | null>(null);
+  const [isResolvingVideo, setIsResolvingVideo] = useState<boolean>(false);
+  const [resolveVideoError, setResolveVideoError] = useState<string | null>(null);
+  const [isSubmittingVideo, setIsSubmittingVideo] = useState<boolean>(false);
 
   // Ambient Sound Generator (Web Audio API - 0 data transfer!)
   const [activeSound, setActiveSound] = useState<'none' | 'rain' | 'ocean' | 'cafe' | 'lofi'>(
@@ -657,8 +734,59 @@ export default function TramDongLucPage() {
     setQuoteIndex(Math.floor(Math.random() * MOTIVATION_QUOTES.length));
   }, []);
 
-  // Iframe loading indicator with fast fallback so it never blocks the user
+  // Iframe loading indicator & TikTok auto-sound control
   const [iframeLoading, setIframeLoading] = useState<boolean>(true);
+  const [isReelsMuted, setIsReelsMuted] = useState<boolean>(false);
+  const [browserBlockedSound, setBrowserBlockedSound] = useState<boolean>(false);
+  const tiktokIframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  const sendTikTokCommand = useCallback((type: 'unMute' | 'mute' | 'play' | 'pause') => {
+    try {
+      const targetWin = tiktokIframeRef.current?.contentWindow;
+      if (!targetWin) return;
+      targetWin.postMessage({ type, 'x-tiktok-player': true }, 'https://www.tiktok.com');
+    } catch {}
+  }, []);
+
+  const syncTikTokAudio = useCallback(
+    (forceUnmute = false) => {
+      const shouldMute = forceUnmute ? false : isReelsMuted;
+      if (forceUnmute) {
+        setIsReelsMuted(false);
+        setBrowserBlockedSound(false);
+      }
+      sendTikTokCommand(shouldMute ? 'mute' : 'unMute');
+      sendTikTokCommand('play');
+    },
+    [isReelsMuted, sendTikTokCommand]
+  );
+
+  // Listen to TikTok Player v1 postMessage events to auto-unmute immediately on ready
+  useEffect(() => {
+    if (viewMode !== 'reels') return;
+    const handleTikTokMessage = (event: MessageEvent) => {
+      if (!event.origin.includes('tiktok.com')) return;
+      const data = event.data;
+      if (!data || !data['x-tiktok-player']) return;
+
+      if (data.type === 'onPlayerReady') {
+        setIframeLoading(false);
+        if (!isReelsMuted) {
+          sendTikTokCommand('unMute');
+          sendTikTokCommand('play');
+        }
+      } else if (data.type === 'onMute') {
+        const actuallyMuted = Boolean(data.value);
+        if (actuallyMuted && !isReelsMuted) {
+          setBrowserBlockedSound(true);
+        } else if (!actuallyMuted) {
+          setBrowserBlockedSound(false);
+        }
+      }
+    };
+    window.addEventListener('message', handleTikTokMessage);
+    return () => window.removeEventListener('message', handleTikTokMessage);
+  }, [viewMode, isReelsMuted, sendTikTokCommand]);
 
   // Filtered videos based on category & strictly deduplicated by ID
   const filteredVideos = useMemo(() => {
@@ -851,92 +979,192 @@ export default function TramDongLucPage() {
     showToast('🗑️ Đã xóa video khỏi danh sách Trạm Động Lực');
   };
 
-  // ─── EXTRACT TIKTOK VIDEO ID & SAVE TO POSTGRESQL ─────────────────────────
+  // ─── AUTO-RESOLVE ANY TIKTOK LINK (FULL, VT/VM SHORT, /t/, SHARE TEXT, ID) ──
   const extractTikTokId = (raw: string): string | null => {
     const trimmed = raw.trim();
     if (!trimmed) return null;
     if (/^\d{10,25}$/.test(trimmed)) return trimmed;
-    const match = trimmed.match(/\/video\/(\d{10,25})/);
+    const match = trimmed.match(/\/(?:video|photo|v)\/(\d{10,25})/i);
     if (match?.[1]) return match[1];
     const numMatch = trimmed.match(/(\d{15,25})/);
     if (numMatch?.[1]) return numMatch[1];
     return null;
   };
 
+  // Auto-resolve & auto-fill title/creator/category whenever the user pastes any TikTok link
+  useEffect(() => {
+    const raw = inputUrl.trim();
+    if (!showAddModal || !raw) {
+      setResolvedTikTok(null);
+      setResolveVideoError(null);
+      setIsResolvingVideo(false);
+      return;
+    }
+
+    const looksLikeTikTok = /tiktok\.com/i.test(raw) || /^\d{10,25}$/.test(raw);
+    if (!looksLikeTikTok) {
+      setResolvedTikTok(null);
+      setResolveVideoError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setIsResolvingVideo(true);
+    setResolveVideoError(null);
+
+    const timer = setTimeout(async () => {
+      try {
+        const info = await resolveStationVideoApi(raw);
+        if (cancelled) return;
+        setResolvedTikTok(info);
+        setResolveVideoError(null);
+        setInputTitle((prev) => (prev.trim() ? prev : info.title || ''));
+        if (['discipline', 'exam', 'scholarship', 'tips'].includes(info.category)) {
+          setInputCategory(info.category as MotivationVideo['category']);
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        const localId = extractTikTokId(raw);
+        if (localId) {
+          setResolvedTikTok({
+            id: localId,
+            canonicalUrl: raw,
+            title: '',
+            creator: '',
+            creatorHandle: '',
+            category: 'discipline',
+          });
+          setResolveVideoError(null);
+        } else {
+          setResolvedTikTok(null);
+          setResolveVideoError(
+            err?.response?.data?.message || err?.message || 'Không nhận diện được link TikTok này'
+          );
+        }
+      } finally {
+        if (!cancelled) setIsResolvingVideo(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [inputUrl, showAddModal]);
+
   const handleAddVideo = async (e: React.FormEvent) => {
     e.preventDefault();
-    const videoId = extractTikTokId(inputUrl);
-    if (!videoId) {
-      showToast('⚠️ Vui lòng nhập link video TikTok hợp lệ!');
+    if (isSubmittingVideo) return;
+
+    const trimmedUrl = inputUrl.trim();
+    if (!trimmedUrl) {
+      showToast('⚠️ Vui lòng dán link hoặc ID video TikTok!');
       return;
     }
 
-    const existingIndex = videos.findIndex((v) => v.id === videoId);
-    if (existingIndex !== -1) {
-      setSelectedCategory('all');
-      setCurrentIndex(existingIndex);
-      setShowAddModal(false);
-      showToast('✨ Video này đã có trong danh sách! Đã chuyển đến video.');
-      return;
-    }
-
-    const creatorName = user?.full_name || user?.username || 'Bạn chia sẻ';
-    const creatorHandle = user?.username ? `@${user.username}` : '@ban_chia_se';
-
-    const newVid: MotivationVideo = {
-      id: videoId,
-      title: inputTitle.trim() || 'Video Động Lực Học Tập',
-      creator: creatorName,
-      creatorHandle,
-      category: inputCategory,
-      tags: ['#dongluc', '#custom', '#csca'],
-      likes: 1,
-      message: inputMessage.trim() || 'Hãy tập trung 100% vào mục tiêu của bạn hôm nay!',
-      originalUrl: inputUrl.trim(),
-      isCustom: true,
-      createdBy: user?.id ?? null,
-    };
-
-    const updatedVideos = [newVid, ...videos.filter((v) => v.id !== videoId)];
-    setVideos(updatedVideos);
-
+    setIsSubmittingVideo(true);
     try {
-      const stored = localStorage.getItem('moly:dongluc_custom_videos');
-      const parsed = stored ? JSON.parse(stored) : [];
-      const filteredParsed = Array.isArray(parsed)
-        ? parsed.filter((v: { id?: string }) => v?.id !== videoId)
-        : [];
-      localStorage.setItem(
-        'moly:dongluc_custom_videos',
-        JSON.stringify([newVid, ...filteredParsed])
-      );
-    } catch {}
+      let info = resolvedTikTok;
+      let videoId = info?.id || extractTikTokId(trimmedUrl);
 
-    setInputUrl('');
-    setInputTitle('');
-    setInputMessage('');
-    setShowAddModal(false);
-    setSelectedCategory('all');
-    setCurrentIndex(0);
-    showToast('🎉 Đã chia sẻ video TikTok lên Trạm Động Lực cộng đồng!');
-
-    try {
-      const savedDto = await createStationVideoApi({
-        id: newVid.id,
-        title: newVid.title,
-        creator: newVid.creator,
-        creatorHandle: newVid.creatorHandle,
-        category: newVid.category,
-        tags: newVid.tags,
-        message: newVid.message,
-        originalUrl: newVid.originalUrl,
-      });
-      if (savedDto) {
-        const mapped = mapDtoToMotivationVideo(savedDto);
-        setVideos((prev) => prev.map((v) => (v.id === mapped.id ? { ...mapped, isCustom: true } : v)));
+      // If user pasted a short link (vt.tiktok.com / vm.tiktok.com / /t/...) and clicked Submit immediately
+      if (!videoId) {
+        try {
+          info = await resolveStationVideoApi(trimmedUrl);
+          videoId = info.id;
+        } catch (resolveErr: any) {
+          const errMsg =
+            resolveErr?.response?.data?.message ||
+            resolveErr?.message ||
+            'Không nhận diện được link TikTok. Hãy kiểm tra lại link chia sẻ nhé!';
+          setResolveVideoError(errMsg);
+          showToast(`⚠️ ${errMsg}`);
+          return;
+        }
       }
-    } catch (err) {
-      console.error('createStationVideoApi error:', err);
+
+      const existingIndex = videos.findIndex((v) => v.id === videoId);
+      if (existingIndex !== -1) {
+        setSelectedCategory('all');
+        setCurrentIndex(existingIndex);
+        setShowAddModal(false);
+        setInputUrl('');
+        setInputTitle('');
+        setInputMessage('');
+        setResolvedTikTok(null);
+        showToast('✨ Video này đã có trong danh sách! Đã chuyển đến video.');
+        return;
+      }
+
+      const creatorName =
+        info?.creator || user?.full_name || user?.username || 'Bạn chia sẻ';
+      const creatorHandle =
+        info?.creatorHandle || (user?.username ? `@${user.username}` : '@ban_chia_se');
+      const finalTitle =
+        inputTitle.trim() || info?.title || 'Video Động Lực Học Tập CSCA';
+      const finalUrl = info?.canonicalUrl || trimmedUrl;
+
+      const newVid: MotivationVideo = {
+        id: videoId,
+        title: finalTitle,
+        creator: creatorName,
+        creatorHandle,
+        category: inputCategory,
+        tags: ['#dongluc', '#custom', '#csca'],
+        likes: 1,
+        message: inputMessage.trim() || 'Hãy tập trung 100% vào mục tiêu của bạn hôm nay!',
+        originalUrl: finalUrl,
+        isCustom: true,
+        createdBy: user?.id ?? null,
+      };
+
+      const updatedVideos = [newVid, ...videos.filter((v) => v.id !== videoId)];
+      setVideos(updatedVideos);
+
+      try {
+        const stored = localStorage.getItem('moly:dongluc_custom_videos');
+        const parsed = stored ? JSON.parse(stored) : [];
+        const filteredParsed = Array.isArray(parsed)
+          ? parsed.filter((v: { id?: string }) => v?.id !== videoId)
+          : [];
+        localStorage.setItem(
+          'moly:dongluc_custom_videos',
+          JSON.stringify([newVid, ...filteredParsed])
+        );
+      } catch {}
+
+      setInputUrl('');
+      setInputTitle('');
+      setInputMessage('');
+      setResolvedTikTok(null);
+      setResolveVideoError(null);
+      setShowAddModal(false);
+      setSelectedCategory('all');
+      setCurrentIndex(0);
+      showToast('🎉 Đã chia sẻ video TikTok lên Trạm Động Lực cộng đồng!');
+
+      try {
+        const savedDto = await createStationVideoApi({
+          id: newVid.id,
+          title: newVid.title,
+          creator: newVid.creator,
+          creatorHandle: newVid.creatorHandle,
+          category: newVid.category,
+          tags: newVid.tags,
+          message: newVid.message,
+          originalUrl: newVid.originalUrl,
+        });
+        if (savedDto) {
+          const mapped = mapDtoToMotivationVideo(savedDto);
+          setVideos((prev) =>
+            prev.map((v) => (v.id === mapped.id ? { ...mapped, isCustom: true } : v))
+          );
+        }
+      } catch (err) {
+        console.error('createStationVideoApi error:', err);
+      }
+    } finally {
+      setIsSubmittingVideo(false);
     }
   };
 
@@ -1082,6 +1310,9 @@ export default function TramDongLucPage() {
 
         const filter = ctx.createBiquadFilter();
 
+        let oceanLfo: OscillatorNode | null = null;
+        let oceanLfoGain: GainNode | null = null;
+
         if (type === 'rain') {
           filter.type = 'lowpass';
           filter.frequency.setValueAtTime(800, ctx.currentTime);
@@ -1089,12 +1320,14 @@ export default function TramDongLucPage() {
           filter.type = 'bandpass';
           filter.frequency.setValueAtTime(450, ctx.currentTime);
           filter.Q.setValueAtTime(1.5, ctx.currentTime);
-          const lfo = ctx.createOscillator();
-          const lfoGain = ctx.createGain();
-          lfo.frequency.setValueAtTime(0.12, ctx.currentTime);
-          lfoGain.gain.setValueAtTime(0.18, ctx.currentTime);
-          lfo.connect(lfoGain.gain);
-          lfo.start();
+          oceanLfo = ctx.createOscillator();
+          oceanLfoGain = ctx.createGain();
+          oceanLfo.type = 'sine';
+          oceanLfo.frequency.setValueAtTime(0.12, ctx.currentTime);
+          oceanLfoGain.gain.setValueAtTime(180, ctx.currentTime);
+          oceanLfo.connect(oceanLfoGain);
+          oceanLfoGain.connect(filter.frequency);
+          oceanLfo.start();
         } else {
           filter.type = 'lowpass';
           filter.frequency.setValueAtTime(500, ctx.currentTime);
@@ -1113,6 +1346,17 @@ export default function TramDongLucPage() {
               whiteNoise.stop();
               whiteNoise.disconnect();
             } catch {}
+            if (oceanLfo) {
+              try {
+                oceanLfo.stop();
+                oceanLfo.disconnect();
+              } catch {}
+            }
+            if (oceanLfoGain) {
+              try {
+                oceanLfoGain.disconnect();
+              } catch {}
+            }
           },
         };
       }
@@ -1188,102 +1432,95 @@ export default function TramDongLucPage() {
       )}
 
       {/* Main Container */}
-      <main className="mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-5">
-        {/* Top Navigation & View Mode Switcher */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4 pt-1">
-          {/* Brand & Back Button */}
-          <div className="flex items-center gap-3">
+      <main className="mx-auto max-w-[1520px] px-3 py-3 sm:px-6 sm:py-4">
+        {/* Top Navigation Bar — Clean, single-row studio header */}
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
+          {/* Left: Back + Brand */}
+          <div className="flex items-center gap-2.5">
             <Link
               href="/"
-              className="group inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 backdrop-blur-md transition-all hover:bg-white/10 hover:text-white hover:border-violet-500/30 active:scale-95 shadow-sm"
+              className="group inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-300 transition-all hover:bg-white/10 hover:text-white active:scale-95"
               title="Quay về trang chủ Moly"
             >
               <FiArrowLeft className="text-xs text-violet-400 transition-transform group-hover:-translate-x-0.5" />
-              <span>Về trang chủ</span>
+              <span className="hidden sm:inline">Trang chủ</span>
             </Link>
 
-            <div className="hidden h-5 w-px bg-white/15 sm:block" />
+            <div className="h-4 w-px bg-white/10" />
 
-            <div className="flex flex-col justify-center">
-              <div className="flex items-center gap-2">
-                <span className="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 text-[10px] sm:text-[11px] font-black text-white shadow-sm shadow-violet-500/25">
-                  m
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 text-[11px] font-black text-white shadow-sm shadow-violet-500/25">
+                m
+              </span>
+              <h1 className="text-sm sm:text-base font-black tracking-tight">
+                <span className="bg-gradient-to-r from-violet-400 via-pink-400 to-amber-300 bg-clip-text text-transparent">
+                  Trạm Động Lực
                 </span>
-                <h1 className="text-base sm:text-lg font-black tracking-tight leading-tight">
-                  <span className="bg-gradient-to-r from-violet-400 via-pink-400 to-amber-300 bg-clip-text text-transparent">
-                    Trạm Động Lực
-                  </span>
-                </h1>
-              </div>
-
-              <div className="flex items-center gap-2 mt-1">
-                <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wide text-violet-300 ring-1 ring-violet-500/30">
-                  {viewMode === 'room' ? 'Phòng Học & Cam' : 'TikTok Reels'}
-                </span>
-
-                <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-amber-300/90">
-                  <FaFire className="text-orange-500 text-[10px] sm:text-xs" /> Đồng hành đỗ CSCA
-                </span>
-              </div>
+              </h1>
             </div>
           </div>
 
-          {/* View Mode Switcher: 2 SEPARATE DISTINCT MODES */}
-          <div className="flex items-center rounded-2xl border border-white/15 bg-white/5 p-1 backdrop-blur-md">
+          {/* Center: Clean 2-Mode Segmented Control */}
+          <div className="flex items-center rounded-xl border border-white/10 bg-slate-900/90 p-1">
             <button
               type="button"
               onClick={() => setViewMode('room')}
-              className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-black transition-all ${
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
                 viewMode === 'room'
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30'
-                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm shadow-emerald-600/30'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
-              <FiVideo className="text-sm" />
-              <span>Phòng Tự Học Bật Cam</span>
+              <FiVideo className="text-xs" />
+              <span>Phòng Tự Học</span>
             </button>
 
             <button
               type="button"
               onClick={() => setViewMode('reels')}
-              className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-black transition-all ${
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
                 viewMode === 'reels'
-                  ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-600/30'
-                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+                  ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-sm shadow-violet-600/30'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
-              <FiFilm className="text-sm" />
-              <span>Lướt TikTok Động Lực</span>
+              <FiFilm className="text-xs" />
+              <span>TikTok Động Lực</span>
             </button>
           </div>
 
-          {/* Quick Action Buttons + Leaderboard + Ambient Sound Mixer */}
+          {/* Right: Compact Utility Bar (Countdown Goal + Sound + Leaderboard) */}
           <div className="relative flex flex-wrap items-center gap-2">
-            {/* 🏆 BXH Tự Học Button */}
+            {/* Compact Goal & Exam Countdown Chip */}
             <button
               type="button"
               onClick={() => {
-                loadLeaderboard();
-                setShowLeaderboardModal(true);
+                setEditDreamUni(dreamGoal.dreamUni);
+                setEditTargetScore(dreamGoal.targetScore);
+                setEditExamDate(dreamGoal.examDate);
+                setShowDreamModal(true);
               }}
-              className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-300 transition-all hover:bg-amber-500/25 hover:text-amber-200 shadow-sm"
-              title="Bảng xếp hạng Chiến Thần Tự Học"
+              className="flex items-center gap-2 rounded-xl border border-violet-500/25 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200 transition-all hover:bg-violet-500/20 hover:text-white"
+              title={`Mục tiêu: ${dreamGoal.dreamUni} (${dreamGoal.targetScore}) — Bấm để chỉnh sửa`}
             >
-              <FaTrophy className="text-xs sm:text-sm text-amber-400" />
-              <span>🏆 BXH Tự Học</span>
+              <FaGraduationCap className="text-sm text-amber-400 shrink-0" />
+              <span className="hidden md:inline max-w-[260px] xl:max-w-[360px] whitespace-nowrap truncate">{dreamGoal.dreamUni}</span>
+              <span className="rounded-md bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-300">
+                Còn {daysUntilExam} ngày
+              </span>
             </button>
 
-            {/* Ambient Sound Mixer Toggle (4 Modes: Rain, Ocean, Cafe, Lofi) */}
+            {/* Ambient Sound Mixer Toggle */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setShowSoundMenu((prev) => !prev)}
-                className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all ${
                   activeSound !== 'none'
-                    ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-300 shadow-sm shadow-emerald-500/20'
-                    : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
                 }`}
-                title="Bộ trộn âm thanh tập trung (Mưa, Sóng biển, Cafe, Giai điệu Lofi)"
+                title="Âm thanh tập trung (Mưa, Sóng biển, Cafe, Lofi)"
               >
                 {activeSound !== 'none' ? (
                   <FiVolume2 className="text-sm text-emerald-400 animate-pulse" />
@@ -1292,7 +1529,7 @@ export default function TramDongLucPage() {
                 )}
                 <span className="hidden sm:inline">
                   {activeSound === 'none'
-                    ? 'Âm thanh nền'
+                    ? 'Âm thanh'
                     : AMBIENT_SOUNDS.find((s) => s.key === activeSound)?.label}
                 </span>
               </button>
@@ -1301,7 +1538,7 @@ export default function TramDongLucPage() {
                 <div className="absolute right-0 top-full mt-2 z-[140] w-72 rounded-2xl border border-white/15 bg-slate-900/95 p-3.5 shadow-2xl backdrop-blur-xl">
                   <div className="flex items-center justify-between mb-2.5">
                     <span className="text-xs font-extrabold text-white">
-                      🎧 Bộ Trộn Âm Thanh Tập Trung
+                      🎧 Âm Thanh Tập Trung
                     </span>
                     {activeSound !== 'none' && (
                       <button
@@ -1352,368 +1589,208 @@ export default function TramDongLucPage() {
               )}
             </div>
 
-            {viewMode === 'reels' ? (
+            {/* Leaderboard Button */}
+            <button
+              type="button"
+              onClick={() => {
+                loadLeaderboard();
+                setShowLeaderboardModal(true);
+              }}
+              className="flex items-center gap-1.5 rounded-xl border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-300 transition-all hover:bg-amber-500/20"
+              title="Bảng xếp hạng Chiến Thần Tự Học"
+            >
+              <FaTrophy className="text-xs text-amber-400" />
+              <span className="hidden sm:inline">BXH</span>
+            </button>
+
+            {viewMode === 'reels' && (
               <button
                 type="button"
                 onClick={() => setShowAddModal(true)}
-                className="flex items-center gap-1.5 rounded-xl border border-violet-500/30 bg-violet-600/20 px-3.5 py-2 text-xs font-bold text-violet-200 backdrop-blur-sm transition-all hover:bg-violet-600 hover:text-white shadow-sm"
+                className="flex items-center gap-1 rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-bold text-white transition-all hover:bg-violet-500"
               >
-                <FiPlus className="text-base" />
-                <span>Dán link TikTok</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowNoteDrawer(true)}
-                className="flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-600/20 px-3.5 py-2 text-xs font-bold text-emerald-200 backdrop-blur-sm transition-all hover:bg-emerald-600 hover:text-white shadow-sm"
-              >
-                <FiZap className="text-base" />
-                <span>
-                  Checklist ({completedTasksCount}/{totalTasksCount})
-                </span>
+                <FiPlus className="text-sm" />
+                <span>Dán TikTok</span>
               </button>
             )}
           </div>
-        </div>
+        </header>
 
-        {/* ─── 🎯 WIDGET: ĐẾM NGƯỢC NGÀY THI CSCA & TRƯỜNG ĐẠI HỌC MƠ ƯỚC ───── */}
-        <div className="mb-6 rounded-2xl border border-violet-500/25 bg-gradient-to-r from-violet-950/60 via-slate-900/90 to-indigo-950/60 px-4 py-3 shadow-lg backdrop-blur-md">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3 sm:gap-5">
-              {/* Dream University & Target Score */}
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 border border-amber-500/30 text-amber-300">
-                  <FaGraduationCap className="text-lg" />
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-black text-white">
-                    <span>🎓 Mục tiêu: {dreamGoal.dreamUni}</span>
-                    <span className="text-slate-500">•</span>
-                    <span className="rounded-lg bg-amber-500/15 px-2 py-0.5 text-[11px] font-extrabold text-amber-300 border border-amber-500/30">
-                      Điểm: {dreamGoal.targetScore}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    Mỗi chu kỳ Pomodoro hôm nay đưa bạn tiến gần hơn tới cánh cổng trường mơ ước!
-                  </p>
-                </div>
-              </div>
-
-              <div className="hidden md:block h-7 w-px bg-white/10" />
-
-              {/* Exam Countdown Pill */}
-              <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5">
-                <span className="text-xs font-extrabold text-rose-300">
-                  ⏳ Còn <strong className="text-sm text-white">{daysUntilExam}</strong> ngày tới kỳ thi CSCA
-                </span>
-                <span className="text-[10px] text-rose-200/70 hidden sm:inline">
-                  ({dreamGoal.examDate})
-                </span>
-              </div>
-            </div>
-
-            {/* Right Actions: Today Focus Stats + Edit Dream Goal Button */}
-            <div className="flex items-center gap-2.5">
-              <div className="hidden sm:flex items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-bold text-emerald-300">
-                <FiClock className="text-xs" />
-                <span>Hôm nay: {myStats.todayMinutes} phút tập trung</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setEditDreamUni(dreamGoal.dreamUni);
-                  setEditTargetScore(dreamGoal.targetScore);
-                  setEditExamDate(dreamGoal.examDate);
-                  setShowDreamModal(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/30 bg-violet-500/15 px-3 py-1.5 text-xs font-bold text-violet-200 transition-all hover:bg-violet-600 hover:text-white active:scale-95"
-              >
-                <FiEdit3 className="text-xs" />
-                <span>Chỉnh sửa mục tiêu</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* ─── VIEW MODE: PHÒNG TỰ HỌC BẬT CAM ───────────────────────────────── */}
+        {/* ─── VIEW MODE: PHÒNG TỰ HỌC (UNIFIED 2-COLUMN FOCUS STUDIO) ────────── */}
         {viewMode === 'room' && (
-          <div className="space-y-6">
-            {/* 1. ĐỒNG HỒ LẬT POMODORO TRUNG TÂM */}
-            <div className="mx-auto w-full max-w-3xl flex flex-col items-center">
+          <div className="grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[370px_minmax(0,1fr)] gap-5 items-start">
+            {/* LEFT FOCUS RAIL: Fixed clean width (320-370px) so Clock + Study Room always sit side-by-side */}
+            <aside className="w-full max-w-md mx-auto md:max-w-none md:mx-0 md:sticky md:top-4 space-y-4">
+              {/* 1. Flip Clock Pomodoro (always visible alongside Study Room!) */}
               <FlipClock
-                isCompact={false}
-                studyGoal={
-                  studyNote ||
-                  (studyTasks.length > 0
-                    ? `Hoàn thành ${completedTasksCount}/${totalTasksCount} nhiệm vụ (${taskProgressPercent}%)`
-                    : '')
-                }
-                onEditGoal={() => setShowNoteDrawer(true)}
-                quote={MOTIVATION_QUOTES[quoteIndex]}
-                onNextQuote={() =>
-                  setQuoteIndex((prev) => (prev + 1) % MOTIVATION_QUOTES.length)
-                }
+                variant="studio"
                 onSessionComplete={handlePomodoroSessionComplete}
                 className="w-full"
               />
-            </div>
 
-            {/* 1.5. CHECKLIST MỤC TIÊU CA HỌC & BẢNG XẾP HẠNG CHIẾN THẦN TỰ HỌC */}
-            <div className="mx-auto w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Left 7 Cols: Interactive Study To-Do List with Progress Bar */}
-              <div className="lg:col-span-7 rounded-3xl border border-white/15 bg-slate-900/80 p-5 shadow-xl backdrop-blur-md flex flex-col justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400">
-                        <FiCheck className="text-base" />
-                      </span>
-                      <div>
-                        <h3 className="text-sm font-black text-white">
-                          Checklist Mục Tiêu Ca Học Hôm Nay
-                        </h3>
-                        <p className="text-[11px] text-slate-400">
-                          Tích chọn từng nhiệm vụ ngay khi hoàn thành để duy trì hưng phấn
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-xs font-extrabold text-emerald-300">
-                        {completedTasksCount}/{totalTasksCount} nhiệm vụ • {taskProgressPercent}%
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowNoteDrawer(true)}
-                        className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-violet-300 hover:bg-white/10 hover:text-white"
-                      >
-                        Lời hứa ↗
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Sleek Progress Bar */}
-                  <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-violet-500 transition-all duration-500"
-                      style={{ width: `${taskProgressPercent}%` }}
-                    />
-                  </div>
-
-                  {/* Quick-Add Preset Chips */}
-                  <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                    {PRESET_TASK_CHIPS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => handleAddStudyTask(preset)}
-                        className="rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-bold text-slate-300 transition-all hover:border-emerald-500/40 hover:bg-emerald-500/15 hover:text-emerald-200 active:scale-95"
-                      >
-                        + {preset}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Task Items List */}
-                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1 hide-scrollbar">
-                    {studyTasks.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-white/15 py-6 text-center text-xs text-slate-400">
-                        Chưa có nhiệm vụ nào. Hãy bấm chip gợi ý phía trên hoặc nhập mục tiêu mới!
-                      </div>
-                    ) : (
-                      studyTasks.map((task) => (
-                        <div
-                          key={task.id}
-                          className={`group flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 transition-all ${
-                            task.done
-                              ? 'border-emerald-500/30 bg-emerald-500/10 text-slate-400'
-                              : 'border-white/10 bg-white/[0.03] text-white hover:border-white/20'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleToggleTask(task.id)}
-                            className="flex flex-1 items-center gap-3 text-left"
-                          >
-                            <span
-                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition-all ${
-                                task.done
-                                  ? 'border-emerald-500 bg-emerald-500 text-slate-950'
-                                  : 'border-white/25 bg-slate-900 hover:border-violet-400'
-                              }`}
-                            >
-                              {task.done && <FiCheck className="text-xs stroke-[3]" />}
-                            </span>
-                            <span
-                              className={`text-xs font-semibold ${
-                                task.done ? 'line-through text-slate-400' : 'text-slate-100'
-                              }`}
-                            >
-                              {task.text}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteStudyTask(task.id)}
-                            className="opacity-60 group-hover:opacity-100 rounded-lg p-1 text-slate-400 hover:bg-rose-500/20 hover:text-rose-400 transition-all"
-                            title="Xóa nhiệm vụ"
-                          >
-                            <FiTrash2 className="text-xs" />
-                          </button>
-                        </div>
-                      ))
+              {/* 2. Slim Quote & Daily Focus Strip */}
+              <div className="rounded-2xl border border-white/10 bg-slate-900/75 px-4 py-3 shadow-xl shadow-black/30 backdrop-blur-xl">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    {MOTIVATION_QUOTES[quoteIndex]?.originalChinese && (
+                      <p className="text-[11px] font-bold text-amber-300/90 mb-0.5">
+                        {MOTIVATION_QUOTES[quoteIndex].originalChinese}
+                      </p>
                     )}
+                    <p className="text-xs italic text-slate-200 leading-relaxed">
+                      &ldquo;{MOTIVATION_QUOTES[quoteIndex]?.text}&rdquo;
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQuoteIndex((prev) => (prev + 1) % MOTIVATION_QUOTES.length)
+                    }
+                    className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
+                    title="Đổi câu động lực khác"
+                  >
+                    <FiRefreshCw className="text-xs" />
+                  </button>
+                </div>
+
+                <div className="mt-2.5 flex items-center justify-between border-t border-white/10 pt-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 text-slate-400">
+                    <FiClock className="text-emerald-400 text-xs" />
+                    <span>
+                      Tập trung hôm nay: <strong className="text-emerald-300">{myStats.todayMinutes}p</strong>
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      loadLeaderboard();
+                      setShowLeaderboardModal(true);
+                    }}
+                    className="font-bold text-amber-300 hover:text-amber-200 transition-colors"
+                  >
+                    BXH Tự học →
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. Compact Checklist Card */}
+              <div className="rounded-3xl border border-white/10 bg-slate-900/75 p-4 shadow-2xl shadow-black/40 backdrop-blur-xl">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+                      <FiCheck className="text-xs stroke-[3]" />
+                    </span>
+                    <h3 className="text-xs font-extrabold text-white tracking-wide">
+                      Mục tiêu buổi học
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold text-emerald-300">
+                      {completedTasksCount}/{totalTasksCount}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowNoteDrawer(true)}
+                      className="rounded-lg bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-violet-300 hover:bg-white/10 hover:text-white transition-colors"
+                      title="Mở gợi ý nhanh & Lời hứa kỷ luật"
+                    >
+                      Lời hứa ↗
+                    </button>
                   </div>
                 </div>
 
-                {/* Add Custom Task Input */}
+                {/* Progress Bar */}
+                <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-violet-500 transition-all duration-500"
+                    style={{ width: `${taskProgressPercent}%` }}
+                  />
+                </div>
+
+                {/* Task List */}
+                <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5 hide-scrollbar">
+                  {studyTasks.length === 0 ? (
+                    <p className="py-4 text-center text-[11px] text-slate-400">
+                      Chưa có nhiệm vụ. Nhập mục tiêu đầu tiên bên dưới nhé!
+                    </p>
+                  ) : (
+                    studyTasks.map((task) => (
+                      <div
+                        key={task.id}
+                        className={`group flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 transition-all ${
+                          task.done
+                            ? 'border-emerald-500/20 bg-emerald-500/5 text-slate-500'
+                            : 'border-white/5 bg-white/[0.03] text-slate-100 hover:border-white/15 hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTask(task.id)}
+                          className="flex flex-1 items-center gap-2.5 text-left min-w-0"
+                        >
+                          <span
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-md border transition-all ${
+                              task.done
+                                ? 'border-emerald-500 bg-emerald-500 text-slate-950'
+                                : 'border-white/20 bg-slate-950 hover:border-violet-400'
+                            }`}
+                          >
+                            {task.done && <FiCheck className="text-[10px] stroke-[3]" />}
+                          </span>
+                          <span
+                            className={`text-xs font-medium truncate ${
+                              task.done ? 'line-through text-slate-500' : 'text-slate-200'
+                            }`}
+                          >
+                            {task.text}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStudyTask(task.id)}
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded-md p-1 text-slate-500 hover:text-rose-400 transition-all"
+                          title="Xóa nhiệm vụ"
+                        >
+                          <FiTrash2 className="text-[11px]" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {/* Inline Add Task */}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     handleAddStudyTask();
                   }}
-                  className="mt-3.5 flex items-center gap-2 pt-3 border-t border-white/10"
+                  className="mt-2.5 flex items-center gap-1.5 pt-2.5 border-t border-white/10"
                 >
                   <input
                     type="text"
                     value={newTaskInput}
                     onChange={(e) => setNewTaskInput(e.target.value)}
-                    placeholder="Nhập thêm mục tiêu buổi học (VD: Làm 20 câu Đọc hiểu)..."
-                    className="flex-1 rounded-xl border border-white/10 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                    placeholder="Thêm mục tiêu mới..."
+                    className="flex-1 rounded-xl border border-white/10 bg-slate-950/80 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500/60 focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!newTaskInput.trim()}
-                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition-all hover:bg-emerald-500 disabled:opacity-40"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white transition-all hover:bg-emerald-500 disabled:opacity-35"
+                    title="Thêm nhiệm vụ"
                   >
                     <FiPlus className="text-sm" />
-                    <span>Thêm</span>
                   </button>
                 </form>
               </div>
+            </aside>
 
-              {/* Right 5 Cols: Bảng Xếp Hạng Chiến Thần Tự Học Card */}
-              <div className="lg:col-span-5 rounded-3xl border border-white/15 bg-slate-900/80 p-5 shadow-xl backdrop-blur-md flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400">
-                        <FaTrophy className="text-sm" />
-                      </span>
-                      <div>
-                        <h3 className="text-sm font-black text-white">
-                          BXH Chiến Thần Tự Học
-                        </h3>
-                        <p className="text-[11px] text-slate-400">
-                          Tự động cộng điểm khi hoàn thành Pomodoro
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Period Toggle */}
-                    <div className="flex rounded-xl border border-white/10 bg-slate-950 p-0.5 text-[10px] font-bold">
-                      <button
-                        type="button"
-                        onClick={() => setLeaderboardPeriod('today')}
-                        className={`rounded-lg px-2.5 py-1 transition-all ${
-                          leaderboardPeriod === 'today'
-                            ? 'bg-amber-500 text-slate-950 font-black'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        Hôm nay
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setLeaderboardPeriod('week')}
-                        className={`rounded-lg px-2.5 py-1 transition-all ${
-                          leaderboardPeriod === 'week'
-                            ? 'bg-amber-500 text-slate-950 font-black'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        7 ngày qua
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Top 4 Leaderboard List */}
-                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1 hide-scrollbar">
-                    {isLoadingLeaderboard && activeLeaderboardRows.length === 0 ? (
-                      <div className="flex items-center justify-center py-8 text-xs text-slate-400 gap-2">
-                        <FiRefreshCw className="animate-spin text-amber-400" />
-                        <span>Đang tải bảng vàng chăm chỉ...</span>
-                      </div>
-                    ) : activeLeaderboardRows.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-white/15 py-6 px-4 text-center text-xs text-slate-400">
-                        Chưa có phiên học nào được ghi nhận. Hoàn thành 1 chu kỳ Pomodoro để giành Top 1 ngay hôm nay!
-                      </div>
-                    ) : (
-                      activeLeaderboardRows.slice(0, 4).map((item, idx) => (
-                        <div
-                          key={`${item.userName}-${idx}`}
-                          className="flex items-center justify-between gap-2.5 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-black ${
-                                idx === 0
-                                  ? 'bg-amber-400 text-slate-950'
-                                  : idx === 1
-                                  ? 'bg-slate-300 text-slate-950'
-                                  : idx === 2
-                                  ? 'bg-amber-700 text-white'
-                                  : 'bg-white/10 text-slate-300'
-                              }`}
-                            >
-                              {idx + 1}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-white truncate">
-                                {item.userName}
-                              </p>
-                              <p className="text-[10px] text-violet-300 truncate">
-                                🎓 {item.dreamUniversity || 'ĐH Mơ Ước CSCA'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            <span className="text-xs font-black text-amber-300">
-                              {item.totalMinutes} phút
-                            </span>
-                            <p className="text-[10px] text-slate-400">
-                              {item.sessionsCount} ca học
-                            </p>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                {/* My Stats Footer & Open Full Leaderboard Modal */}
-                <div className="mt-3.5 flex items-center justify-between border-t border-white/10 pt-3 text-xs">
-                  <div className="text-[11px] text-slate-300">
-                    Của bạn:{' '}
-                    <strong className="text-emerald-400">{myStats.todayMinutes}p</strong> hôm nay •{' '}
-                    <strong className="text-violet-300">{myStats.weekMinutes}p</strong> tuần này
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowLeaderboardModal(true)}
-                    className="text-[11px] font-bold text-amber-300 hover:text-amber-200 underline underline-offset-2"
-                  >
-                    Xem đầy đủ ↗
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* 2. PHÒNG TỰ HỌC BẬT CAM (STUDY TOGETHER) */}
-            <VirtualStudyRoom />
+            {/* RIGHT MAIN STAGE: Virtual Study Room (Camera & Friends) */}
+            <section className="min-w-0 w-full">
+              <VirtualStudyRoom />
+            </section>
           </div>
         )}
 
@@ -1913,16 +1990,35 @@ export default function TramDongLucPage() {
                         {/* TikTok player loads directly from TikTok without proxying video through Railway. */}
                         {currentVideo && (
                           <iframe
+                            ref={tiktokIframeRef}
                             key={currentVideo.id}
-                            src={`https://www.tiktok.com/player/v1/${currentVideo.id}?autoplay=1&loop=1&music_info=1&description=1`}
+                            src={`https://www.tiktok.com/player/v1/${currentVideo.id}?autoplay=1&loop=1&music_info=1&description=1&controls=1&force_muted=0`}
                             title={currentVideo.title}
-                            onLoad={() => setIframeLoading(false)}
+                            onLoad={() => {
+                              setIframeLoading(false);
+                              if (!isReelsMuted) {
+                                setTimeout(() => syncTikTokAudio(false), 350);
+                                setTimeout(() => syncTikTokAudio(false), 1100);
+                              }
+                            }}
                             className="w-[325px] h-full border-none block"
                             scrolling="no"
                             referrerPolicy="strict-origin-when-cross-origin"
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                             allowFullScreen
                           />
+                        )}
+
+                        {/* One-tap unmute pill if browser autoplay policy muted initial load */}
+                        {browserBlockedSound && !iframeLoading && (
+                          <button
+                            type="button"
+                            onClick={() => syncTikTokAudio(true)}
+                            className="absolute top-3 left-3 z-30 flex items-center gap-1.5 rounded-full border border-violet-400/40 bg-slate-950/85 px-3 py-1.5 text-[11px] font-bold text-white shadow-lg backdrop-blur-md hover:bg-violet-600 transition-all"
+                          >
+                            <FiVolume2 className="text-sm text-emerald-400" />
+                            <span>Chạm để bật tiếng</span>
+                          </button>
                         )}
                       </div>
 
@@ -1956,6 +2052,35 @@ export default function TramDongLucPage() {
                           </button>
 
                           <div className="my-0.5 h-px w-6 bg-white/10" />
+
+                          {/* Sound Mute / Unmute Button */}
+                          <div className="flex flex-col items-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextMuted = !isReelsMuted;
+                                setIsReelsMuted(nextMuted);
+                                setBrowserBlockedSound(false);
+                                sendTikTokCommand(nextMuted ? 'mute' : 'unMute');
+                                if (!nextMuted) sendTikTokCommand('play');
+                              }}
+                              className={`flex h-11 w-11 items-center justify-center rounded-2xl border transition-all active:scale-75 ${
+                                !isReelsMuted && !browserBlockedSound
+                                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 shadow-lg shadow-emerald-500/20'
+                                  : 'border-white/15 bg-slate-900/90 text-slate-300 hover:bg-white/10 hover:text-white'
+                              }`}
+                              title={isReelsMuted ? 'Bật âm thanh video' : 'Tắt âm thanh video'}
+                            >
+                              {isReelsMuted || browserBlockedSound ? (
+                                <FiVolumeX className="text-lg text-rose-400" />
+                              ) : (
+                                <FiVolume2 className="text-lg" />
+                              )}
+                            </button>
+                            <span className="mt-1 text-[10px] font-bold text-slate-400">
+                              {isReelsMuted || browserBlockedSound ? 'Đang tắt' : 'Có tiếng'}
+                            </span>
+                          </div>
 
                           {/* Like / Heart Button */}
                           <div className="flex flex-col items-center">
@@ -2405,19 +2530,36 @@ export default function TramDongLucPage() {
             <form onSubmit={handleAddVideo} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-300">
-                  Link video TikTok hoặc ID video:
+                  Dán bất kỳ link TikTok nào (link rút gọn, link web, caption chia sẻ hoặc ID):
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="https://www.tiktok.com/@user/video/739..."
+                  placeholder="https://vt.tiktok.com/... hoặc https://www.tiktok.com/@user/video/..."
                   value={inputUrl}
                   onChange={(e) => setInputUrl(e.target.value)}
                   className="mt-1.5 w-full rounded-2xl border border-white/15 bg-slate-950 px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:border-violet-500 focus:outline-none"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Hỗ trợ link web TikTok hoặc chuỗi số ID video.
-                </p>
+                {isResolvingVideo ? (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-violet-300">
+                    <FiRefreshCw className="animate-spin text-xs" />
+                    <span>Đang tự động nhận diện link & lấy thông tin video...</span>
+                  </p>
+                ) : resolveVideoError ? (
+                  <p className="mt-1.5 text-[11px] text-rose-400">⚠️ {resolveVideoError}</p>
+                ) : resolvedTikTok ? (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-400 font-semibold">
+                    <FiCheck className="text-xs" />
+                    <span>
+                      Đã nhận diện video #{resolvedTikTok.id}
+                      {resolvedTikTok.creatorHandle ? ` • ${resolvedTikTok.creatorHandle}` : ''}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Hỗ trợ đủ loại: vt.tiktok.com, vm.tiktok.com, tiktok.com/t/..., link đầy đủ, văn bản copy từ app TikTok hoặc ID số.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -2472,9 +2614,10 @@ export default function TramDongLucPage() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-violet-600/30 hover:brightness-110"
+                  disabled={isSubmittingVideo || isResolvingVideo}
+                  className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-violet-600/30 hover:brightness-110 disabled:opacity-50"
                 >
-                  Chia sẻ lên Trạm
+                  {isSubmittingVideo ? 'Đang xử lý...' : 'Chia sẻ lên Trạm'}
                 </button>
               </div>
             </form>

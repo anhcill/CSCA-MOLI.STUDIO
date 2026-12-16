@@ -40,7 +40,6 @@ exports.getPosts = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi khi tải bài viết",
-      error: error.message,
     });
   }
 };
@@ -66,11 +65,6 @@ exports.getPost = async (req, res) => {
 // Create new post
 exports.createPost = async (req, res) => {
   try {
-    console.log("Create post request:", {
-      user: req.user,
-      body: req.body,
-      headers: req.headers.authorization ? "Token present" : "No token",
-    });
 
     const { content, image_url } = req.body;
     const userId = req.user.id;
@@ -98,7 +92,6 @@ exports.createPost = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi khi tạo bài viết",
-      error: error.message,
     });
   }
 };
@@ -136,7 +129,6 @@ exports.createAnnouncement = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Lỗi khi đăng thông báo",
-      error: error.message,
     });
   }
 };
@@ -159,8 +151,8 @@ exports.getModerationPosts = async (req, res) => {
     let totalWhereClause = "";
     if (search) {
       params.push(`%${search}%`);
-      whereClause = `WHERE p.content ILIKE $${params.length} OR u.full_name ILIKE $${params.length} OR u.email ILIKE $${params.length}`;
-      totalWhereClause = "WHERE p.content ILIKE $1 OR u.full_name ILIKE $1 OR u.email ILIKE $1";
+      whereClause = `WHERE p.content ILIKE $${params.length} OR u.full_name ILIKE $${params.length}`;
+      totalWhereClause = "WHERE p.content ILIKE $1 OR u.full_name ILIKE $1";
     }
 
     const dataQuery = `
@@ -172,8 +164,7 @@ exports.getModerationPosts = async (req, res) => {
         p.post_type,
         p.is_official,
         p.created_at,
-        u.full_name AS author_name,
-        u.email AS author_email,
+        CASE WHEN u.under16 THEN 'Học viên' ELSE u.full_name END AS author_name,
         COUNT(DISTINCT pl.id)::int AS like_count,
         COUNT(DISTINCT pc.id)::int AS comment_count
       FROM posts p
@@ -214,7 +205,6 @@ exports.getModerationPosts = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Lỗi khi tải danh sách moderation",
-      error: error.message,
     });
   }
 };
@@ -224,20 +214,11 @@ exports.deletePost = async (req, res) => {
   try {
     const postId = req.params.id;
     const userId = req.user.id;
-    const isLegacyAdmin = req.user.role === "admin";
-    let canModerateForum = isLegacyAdmin;
-    if (!canModerateForum) {
-      try {
-        canModerateForum = await hasAnyPermission(userId, [
-          "forum.manage",
-          "system.manage",
-        ]);
-      } catch (authzError) {
-        logger.warn("RBAC check failed, falling back to owner-only delete", {
-          userId,
-          error: authzError.message,
-        });
-      }
+    let canModerateForum = false;
+    try {
+      canModerateForum = await hasAnyPermission(userId, ["forum.manage", "system.manage"]);
+    } catch {
+      logger.warn("Forum permissions unavailable, owner-only deletion");
     }
 
     let deletedPost;
@@ -269,7 +250,6 @@ exports.deletePost = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi khi xóa bài viết",
-      error: error.message,
     });
   }
 };
@@ -314,7 +294,6 @@ exports.updatePost = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi khi cập nhật bài viết",
-      error: error.message,
     });
   }
 };
@@ -351,7 +330,6 @@ exports.likePost = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi khi thích bài viết",
-      error: error.message,
     });
   }
 };
@@ -375,7 +353,6 @@ exports.unlikePost = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi khi bỏ thích bài viết",
-      error: error.message,
     });
   }
 };
@@ -396,7 +373,6 @@ exports.getComments = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi khi tải bình luận",
-      error: error.message,
     });
   }
 };
@@ -447,7 +423,6 @@ exports.addComment = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi khi thêm bình luận",
-      error: error.message,
     });
   }
 };
@@ -470,7 +445,6 @@ exports.likeComment = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi khi thích bình luận",
-      error: error.message,
     });
   }
 };
@@ -493,7 +467,6 @@ exports.unlikeComment = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi khi bỏ thích bình luận",
-      error: error.message,
     });
   }
 };

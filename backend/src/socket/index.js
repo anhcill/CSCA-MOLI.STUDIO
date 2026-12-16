@@ -3,6 +3,16 @@ const jwt = require('jsonwebtoken');
 const db = require('../config/database');
 const { ADMIN_ROOM } = require('./riskCenterRealtime');
 const DeviceSessionService = require('../services/deviceSessionService');
+const {
+  STUDY_STATION_LOBBY_ROOM,
+  normalizeRoomCode,
+  getStudyRoomSocketName,
+  upsertParticipant,
+  removeParticipant,
+  broadcastRoomParticipants,
+  broadcastParticipantUpdated,
+  broadcastRoomsUpdated,
+} = require('../services/studyStationPresence');
 
 const ADMIN_PRESENCE_ROOM = 'admin:presence';
 
@@ -227,9 +237,158 @@ function initSocket(httpServer) {
       socket.to(roomName).emit('user_stopped_typing', { userId, partnerId });
     });
 
+    // ─── Study Station realtime rooms & presence ─────────────────────────
+    const leaveCurrentStudyRoom = (explicitRoomCode, explicitPeerId) => {
+      const current = socket.data.studyRoom;
+      const targetCode = normalizeRoomCode(explicitRoomCode || current?.roomCode);
+      const targetPeerId = String(explicitPeerId || current?.peerId || `user-${userId}`).slice(0, 80);
+      if (!targetCode) return;
+
+      socket.leave(getStudyRoomSocketName(targetCode));
+      if (current && current.roomCode === targetCode) {
+        socket.data.studyRoom = null;
+      }
+
+      const result = removeParticipant(targetCode, targetPeerId);
+      if (result.countChanged) {
+        db.query('UPDATE study_rooms SET member_count = $1 WHERE UPPER(code) = $2', [
+          result.memberCount,
+          targetCode,
+        ]).catch(() => {});
+        broadcastRoomsUpdated(io, { roomCode: targetCode, memberCount: result.memberCount });
+      }
+      broadcastRoomParticipants(io, targetCode, result.participants);
+    };
+
+    socket.on('study_station:join_lobby', () => {
+      socket.join(STUDY_STATION_LOBBY_ROOM);
+    });
+
+    socket.on('study_station:leave_lobby', () => {
+      socket.leave(STUDY_STATION_LOBBY_ROOM);
+    });
+
+    socket.on('study_room:join', (payload = {}, ack) => {
+      const roomCode = normalizeRoomCode(payload?.roomCode);
+      if (!roomCode) {
+        if (typeof ack === 'function') ack({ ok: false, message: 'Mã phòng không hợp lệ' });
+        return;
+      }
+
+      const peerId = String(payload?.peerId || `user-${userId}`).trim().slice(0, 80);
+      if (socket.data.studyRoom && socket.data.studyRoom.roomCode !== roomCode) {
+        leaveCurrentStudyRoom(socket.data.studyRoom.roomCode, socket.data.studyRoom.peerId);
+      }
+
+      socket.join(getStudyRoomSocketName(roomCode));
+      socket.data.studyRoom = { roomCode, peerId };
+
+      const result = upsertParticipant(roomCode, {
+        peerId,
+        userId,
+        name: payload?.name || socket.user?.email?.split('@')[0] || 'Sĩ tử CSCA',
+        avatar: payload?.avatar || null,
+        isCameraOn: Boolean(payload?.isCameraOn),
+        isMicOn: Boolean(payload?.isMicOn),
+        statusText: payload?.statusText || 'Đang tập trung học',
+        isHost: Boolean(payload?.isHost),
+        cameraFrame: payload?.cameraFrame || null,
+      });
+
+      if (result.countChanged) {
+        db.query('UPDATE study_rooms SET member_count = $1 WHERE UPPER(code) = $2', [
+          result.memberCount,
+          roomCode,
+        ]).catch(() => {});
+        broadcastRoomsUpdated(io, { roomCode, memberCount: result.memberCount });
+      }
+      broadcastRoomParticipants(io, roomCode, result.participants);
+
+      if (typeof ack === 'function') {
+        ack({
+          ok: true,
+          roomCode,
+          memberCount: result.memberCount,
+          participants: result.participants,
+        });
+      }
+    });
+
+    socket.on('study_room:presence', (payload = {}, ack) => {
+      const roomCode = normalizeRoomCode(payload?.roomCode || socket.data.studyRoom?.roomCode);
+      if (!roomCode) {
+        if (typeof ack === 'function') ack({ ok: false });
+        return;
+      }
+
+      const peerId = String(payload?.peerId || socket.data.studyRoom?.peerId || `user-${userId}`).trim().slice(0, 80);
+      const isCameraOn = Boolean(payload?.isCameraOn);
+      const isMicOn = Boolean(payload?.isMicOn);
+      const statusText = String(payload?.statusText || 'Đang tập trung học').trim().slice(0, 100);
+      const prevMeta = socket.data.studyRoomMeta;
+      const now = Date.now();
+      const stateChanged =
+        !prevMeta ||
+        prevMeta.roomCode !== roomCode ||
+        prevMeta.isCameraOn !== isCameraOn ||
+        prevMeta.isMicOn !== isMicOn ||
+        prevMeta.statusText !== statusText;
+
+      // Throttle routine heartbeats per socket (min 2.5s) while allowing instant state toggles
+      if (!stateChanged && prevMeta && now - prevMeta.lastSentAt < 2500) {
+        if (typeof ack === 'function') ack({ ok: true, throttled: true });
+        return;
+      }
+
+      if (!socket.data.studyRoom || socket.data.studyRoom.roomCode !== roomCode) {
+        socket.join(getStudyRoomSocketName(roomCode));
+        socket.data.studyRoom = { roomCode, peerId };
+      }
+      socket.data.studyRoomMeta = { roomCode, isCameraOn, isMicOn, statusText, lastSentAt: now };
+
+      const result = upsertParticipant(roomCode, {
+        peerId,
+        userId,
+        name: payload?.name || socket.user?.email?.split('@')[0] || 'Sĩ tử CSCA',
+        avatar: payload?.avatar || null,
+        isCameraOn,
+        isMicOn,
+        statusText,
+        isHost: Boolean(payload?.isHost),
+        cameraFrame: payload?.cameraFrame || null,
+      });
+
+      if (result.countChanged) {
+        db.query('UPDATE study_rooms SET member_count = $1 WHERE UPPER(code) = $2', [
+          result.memberCount,
+          roomCode,
+        ]).catch(() => {});
+        broadcastRoomsUpdated(io, { roomCode, memberCount: result.memberCount });
+        broadcastRoomParticipants(io, roomCode, result.participants);
+      } else {
+        // Delta broadcast: only send this single participant's update instead of all N camera frames
+        broadcastParticipantUpdated(io, roomCode, result.participant, result.memberCount, socket.id);
+      }
+
+      if (typeof ack === 'function') {
+        ack({
+          ok: true,
+          roomCode,
+          memberCount: result.memberCount,
+        });
+      }
+    });
+
+    socket.on('study_room:leave', (payload = {}) => {
+      leaveCurrentStudyRoom(payload?.roomCode, payload?.peerId);
+    });
+
     // ─── Disconnect ───────────────────────────────────────────────────────
     socket.on('disconnect', (reason) => {
       console.log(`[Socket] User ${userId} disconnected: ${reason}`);
+      if (socket.data.studyRoom) {
+        leaveCurrentStudyRoom(socket.data.studyRoom.roomCode, socket.data.studyRoom.peerId);
+      }
       notifyPresenceChanged(io);
     });
 

@@ -1,4 +1,17 @@
 const db = require('../config/database');
+const { getIO } = require('../socket/singleton');
+const { resolveTikTokInput } = require('../utils/tiktokResolver');
+const {
+  STUDY_STATION_LOBBY_ROOM,
+  getStudyRoomSocketName,
+  getActiveParticipants,
+  upsertParticipant,
+  removeParticipant,
+  clearRoomParticipants,
+  broadcastRoomParticipants,
+  broadcastParticipantUpdated,
+  broadcastRoomsUpdated,
+} = require('../services/studyStationPresence');
 
 let tablesEnsured = false;
 
@@ -253,26 +266,72 @@ async function getStationVideos(req, res) {
 }
 
 /**
+ * POST /api/study-station/videos/resolve
+ * Tự động giải mọi loại link TikTok (vt.tiktok.com, vm.tiktok.com, /t/..., link dài, văn bản chia sẻ, ID)
+ * và tự lấy tiêu đề + tên kênh qua TikTok oEmbed.
+ */
+async function resolveStationVideo(req, res) {
+  try {
+    const rawUrl = String(req.body?.url || req.body?.input || '').trim();
+    if (!rawUrl) {
+      return res.status(400).json({ success: false, message: 'Vui lòng dán link hoặc ID video TikTok' });
+    }
+    const resolved = await resolveTikTokInput(rawUrl);
+    return res.json({
+      success: true,
+      data: resolved,
+    });
+  } catch (err) {
+    console.warn('resolveStationVideo error:', err.message);
+    return res.status(400).json({
+      success: false,
+      message: err.message || 'Không thể nhận diện link TikTok này',
+    });
+  }
+}
+
+/**
  * POST /api/study-station/videos
  * Chia sẻ video TikTok mới lên Trạm Động Lực (lưu dùng chung cho toàn bộ học viên)
  */
 async function createStationVideo(req, res) {
   try {
     await ensureTablesExist();
-    const id = String(req.body.id || '').trim();
-    const title = String(req.body.title || '').trim();
-    if (!id || !title) {
-      return res.status(400).json({ success: false, message: 'Mã video và tiêu đề không được để trống' });
+    let id = String(req.body.id || '').trim();
+    let title = String(req.body.title || '').trim();
+    let originalUrl = req.body.originalUrl ? String(req.body.originalUrl).trim() : null;
+    let resolvedMeta = null;
+
+    if (!id && originalUrl) {
+      try {
+        resolvedMeta = await resolveTikTokInput(originalUrl);
+        id = resolvedMeta.id;
+        originalUrl = resolvedMeta.canonicalUrl || originalUrl;
+        if (!title && resolvedMeta.title) title = resolvedMeta.title;
+      } catch (resolveErr) {
+        return res.status(400).json({
+          success: false,
+          message: resolveErr.message || 'Không thể nhận diện mã video từ link TikTok này',
+        });
+      }
+    }
+
+    if (!title) {
+      title = 'Video Động Lực Học Tập CSCA';
+    }
+    if (!id) {
+      return res.status(400).json({ success: false, message: 'Mã video không được để trống' });
     }
 
     const user = req.user || null;
     const creator = String(
-      req.body.creator || (user ? user.full_name || user.username : '') || 'Chiến Binh CSCA'
+      req.body.creator || resolvedMeta?.creator || (user ? user.full_name || user.username : '') || 'Chiến Binh CSCA'
     )
       .trim()
       .slice(0, 80);
     const creatorHandle = String(
       req.body.creatorHandle ||
+        resolvedMeta?.creatorHandle ||
         (user?.username ? `@${user.username}` : '@csca.motivation')
     )
       .trim()
@@ -280,7 +339,7 @@ async function createStationVideo(req, res) {
     const validCategories = ['discipline', 'exam', 'tips', 'scholarship'];
     const category = validCategories.includes(req.body.category)
       ? req.body.category
-      : 'discipline';
+      : (resolvedMeta?.category || 'discipline');
     const tags = Array.isArray(req.body.tags)
       ? req.body.tags.slice(0, 6).map((t) => String(t))
       : ['#dongluc', '#csca', '#studywithme'];
@@ -290,7 +349,6 @@ async function createStationVideo(req, res) {
     )
       .trim()
       .slice(0, 400);
-    const originalUrl = req.body.originalUrl ? String(req.body.originalUrl).trim() : null;
     const createdBy = user ? user.id : null;
 
     const { rows } = await db.query(
@@ -677,20 +735,26 @@ async function createStationChat(req, res) {
     ]);
 
     const created = rows[0];
+    const formattedChat = {
+      id: String(created.id),
+      userId: created.user_id,
+      sender: created.sender_name,
+      avatar: created.sender_avatar,
+      badge: created.badge,
+      badgeColor: created.badge_color,
+      text: created.text,
+      videoId: created.video_id,
+      createdAt: created.created_at,
+    };
+
+    const io = getIO();
+    if (io) {
+      io.to(STUDY_STATION_LOBBY_ROOM).emit('study_station:chat_message', formattedChat);
+    }
 
     res.status(201).json({
       success: true,
-      data: {
-        id: String(created.id),
-        userId: created.user_id,
-        sender: created.sender_name,
-        avatar: created.sender_avatar,
-        badge: created.badge,
-        badgeColor: created.badge_color,
-        text: created.text,
-        videoId: created.video_id,
-        createdAt: created.created_at,
-      },
+      data: formattedChat,
     });
   } catch (err) {
     console.error('createStationChat error:', err);
@@ -698,29 +762,7 @@ async function createStationChat(req, res) {
   }
 }
 
-// ── In-memory real-time presence tracking per room code ─────────────────────
-// Map<roomCode, Map<peerId, { peerId, userId, name, avatar, isCameraOn, isMicOn, statusText, isHost, cameraFrame, lastSeen }>>
-const roomParticipantsMap = new Map();
-const PRESENCE_TTL_MS = 40 * 1000; // 40s heartbeat TTL
-
-function getActiveParticipants(roomCode) {
-  const code = String(roomCode || '').trim().toUpperCase();
-  const roomMap = roomParticipantsMap.get(code);
-  if (!roomMap) return [];
-  const now = Date.now();
-  const active = [];
-  for (const [peerId, p] of roomMap.entries()) {
-    if (now - p.lastSeen > PRESENCE_TTL_MS) {
-      roomMap.delete(peerId);
-    } else {
-      active.push(p);
-    }
-  }
-  if (roomMap.size === 0) {
-    roomParticipantsMap.delete(code);
-  }
-  return active;
-}
+// Presence state is shared via ../services/studyStationPresence (used by HTTP + Socket.IO)
 
 /**
  * GET /api/study-station/rooms
@@ -901,23 +943,26 @@ async function createStudyRoom(req, res) {
     `, [code, `Phòng học "${name}" đã mở. Chúc các bạn có buổi tự học thật tập trung và hiệu quả!`]);
 
     const created = rows[0];
+    const formattedRoom = {
+      id: created.id,
+      code: created.code,
+      name: created.name,
+      hostId: created.host_id,
+      hostName: created.host_name,
+      hostAvatar: created.host_avatar,
+      subject: created.subject,
+      goal: created.goal,
+      memberCount: created.member_count,
+      maxMembers: created.max_members,
+      isPrivate: created.is_private,
+      createdAt: new Date(created.created_at).getTime(),
+    };
+
+    broadcastRoomsUpdated(getIO(), { action: 'created', roomCode: created.code });
 
     res.status(201).json({
       success: true,
-      data: {
-        id: created.id,
-        code: created.code,
-        name: created.name,
-        hostId: created.host_id,
-        hostName: created.host_name,
-        hostAvatar: created.host_avatar,
-        subject: created.subject,
-        goal: created.goal,
-        memberCount: created.member_count,
-        maxMembers: created.max_members,
-        isPrivate: created.is_private,
-        createdAt: new Date(created.created_at).getTime(),
-      },
+      data: formattedRoom,
     });
   } catch (err) {
     console.error('createStudyRoom error:', err);
@@ -946,20 +991,7 @@ async function syncRoomPresence(req, res) {
     const isMicOn = Boolean(req.body.isMicOn);
     const statusText = String(req.body.statusText || 'Đang tập trung học').trim().slice(0, 100);
     const isHost = Boolean(req.body.isHost);
-    const rawFrame = req.body.cameraFrame;
-    const cameraFrame =
-      isCameraOn &&
-      typeof rawFrame === 'string' &&
-      rawFrame.startsWith('data:image/') &&
-      rawFrame.length <= 60000
-        ? rawFrame
-        : null;
-
-    if (!roomParticipantsMap.has(rawCode)) {
-      roomParticipantsMap.set(rawCode, new Map());
-    }
-    const roomMap = roomParticipantsMap.get(rawCode);
-    roomMap.set(peerId, {
+    const result = upsertParticipant(rawCode, {
       peerId,
       userId: user ? user.id : null,
       name,
@@ -968,23 +1000,27 @@ async function syncRoomPresence(req, res) {
       isMicOn,
       statusText,
       isHost,
-      cameraFrame,
-      lastSeen: Date.now(),
+      cameraFrame: req.body.cameraFrame,
     });
 
-    const activePeers = getActiveParticipants(rawCode);
-    // Update DB member_count asynchronously
-    db.query('UPDATE study_rooms SET member_count = $1 WHERE UPPER(code) = $2', [
-      activePeers.length,
-      rawCode,
-    ]).catch(() => {});
+    const io = getIO();
+    if (result.countChanged) {
+      db.query('UPDATE study_rooms SET member_count = $1 WHERE UPPER(code) = $2', [
+        result.memberCount,
+        rawCode,
+      ]).catch(() => {});
+      broadcastRoomsUpdated(io, { roomCode: rawCode, memberCount: result.memberCount });
+      broadcastRoomParticipants(io, rawCode, result.participants);
+    } else {
+      broadcastParticipantUpdated(io, rawCode, result.participant, result.memberCount);
+    }
 
     res.json({
       success: true,
       data: {
         roomCode: rawCode,
-        memberCount: activePeers.length,
-        participants: activePeers,
+        memberCount: result.memberCount,
+        participants: result.participants,
       },
     });
   } catch (err) {
@@ -1003,22 +1039,22 @@ async function leaveStudyRoom(req, res) {
     const user = req.user || null;
     const peerId = String(req.body?.peerId || (user ? `user-${user.id}` : '')).slice(0, 80);
 
-    const roomMap = roomParticipantsMap.get(rawCode);
-    if (roomMap && peerId) {
-      roomMap.delete(peerId);
+    const result = removeParticipant(rawCode, peerId);
+    const io = getIO();
+    if (result.countChanged) {
+      await db.query('UPDATE study_rooms SET member_count = $1 WHERE UPPER(code) = $2', [
+        result.memberCount,
+        rawCode,
+      ]).catch(() => {});
+      broadcastRoomsUpdated(io, { roomCode: rawCode, memberCount: result.memberCount });
     }
-
-    const activePeers = getActiveParticipants(rawCode);
-    await db.query('UPDATE study_rooms SET member_count = $1 WHERE UPPER(code) = $2', [
-      activePeers.length,
-      rawCode,
-    ]).catch(() => {});
+    broadcastRoomParticipants(io, rawCode, result.participants);
 
     res.json({
       success: true,
       data: {
         roomCode: rawCode,
-        memberCount: activePeers.length,
+        memberCount: result.memberCount,
       },
     });
   } catch (err) {
@@ -1054,9 +1090,15 @@ async function deleteStudyRoom(req, res) {
       return res.status(403).json({ success: false, message: 'Chỉ chủ phòng hoặc Admin mới có quyền đóng phòng này' });
     }
 
-    roomParticipantsMap.delete(rawCode);
+    clearRoomParticipants(rawCode);
     await db.query('DELETE FROM study_room_messages WHERE UPPER(room_code) = $1', [rawCode]);
     await db.query('DELETE FROM study_rooms WHERE UPPER(code) = $1', [rawCode]);
+
+    const io = getIO();
+    if (io) {
+      io.to(getStudyRoomSocketName(rawCode)).emit('study_room:closed', { roomCode: rawCode });
+      broadcastRoomsUpdated(io, { action: 'deleted', roomCode: rawCode });
+    }
 
     res.json({
       success: true,
@@ -1176,20 +1218,26 @@ async function createRoomMessage(req, res) {
     const created = rows[0];
     const dt = new Date(created.created_at);
     const timeStr = `${dt.getHours().toString().padStart(2, '0')}:${dt.getMinutes().toString().padStart(2, '0')}`;
+    const formattedMsg = {
+      id: String(created.id),
+      roomCode: created.room_code,
+      userId: created.user_id,
+      sender: created.sender_name,
+      avatar: created.sender_avatar,
+      text: created.text,
+      messageType: created.message_type,
+      time: timeStr,
+      createdAt: created.created_at,
+    };
+
+    const io = getIO();
+    if (io) {
+      io.to(getStudyRoomSocketName(rawCode)).emit('study_room:message', formattedMsg);
+    }
 
     res.status(201).json({
       success: true,
-      data: {
-        id: String(created.id),
-        roomCode: created.room_code,
-        userId: created.user_id,
-        sender: created.sender_name,
-        avatar: created.sender_avatar,
-        text: created.text,
-        messageType: created.message_type,
-        time: timeStr,
-        createdAt: created.created_at,
-      },
+      data: formattedMsg,
     });
   } catch (err) {
     console.error('createRoomMessage error:', err);
@@ -1199,6 +1247,7 @@ async function createRoomMessage(req, res) {
 
 module.exports = {
   getStationVideos,
+  resolveStationVideo,
   createStationVideo,
   likeStationVideo,
   deleteStationVideo,

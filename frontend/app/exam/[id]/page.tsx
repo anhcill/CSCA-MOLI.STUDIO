@@ -953,11 +953,25 @@ export default function ExamPage() {
       }
       // Redirect to result page
       router.push(getResultHref(submittingAttemptId));
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error submitting exam:', error);
       submitInFlightRef.current = false;
       setSubmitting(false);
-      alert('Đã có lỗi xảy ra mạng lúc Nộp. Đừng hoảng loạn, thử ấn nộp lại.');
+
+      const status = error?.response?.status;
+      const serverMessage = error?.response?.data?.message;
+
+      if (status === 429) {
+        alert('Hệ thống đang có nhiều người nộp bài cùng lúc. Đáp án của bạn vẫn được giữ nguyên — vui lòng chờ vài giây rồi ấn Nộp bài lại.');
+      } else if (status === 401) {
+        alert('Phiên đăng nhập vừa hết hạn. Đáp án của bạn vẫn được lưu — vui lòng đăng nhập lại rồi nộp bài.');
+      } else if (typeof status === 'number' && status >= 500) {
+        alert('Máy chủ đang bận xử lý tạm thời. Đừng hoảng loạn, đáp án vẫn an toàn — hãy thử ấn Nộp bài lại sau vài giây.');
+      } else if (serverMessage) {
+        alert(`${serverMessage} Đáp án của bạn vẫn được giữ nguyên, hãy thử ấn nộp lại.`);
+      } else {
+        alert('Đã có lỗi mạng lúc Nộp. Đừng hoảng loạn, đáp án vẫn được giữ trên máy — thử ấn nộp lại.');
+      }
     }
   };
 

@@ -38,6 +38,22 @@ import {
   getRoomMessages,
   sendRoomMessage,
 } from '@/lib/api/studyStation';
+import {
+  initSocket,
+  isConnected as isSocketConnected,
+  joinStudyStationLobby,
+  leaveStudyStationLobby,
+  joinStudyRoomSocket,
+  syncStudyRoomPresenceSocket,
+  leaveStudyRoomSocket,
+  onSocketConnectionChange,
+  onStudyStationRoomsUpdated,
+  onStudyRoomMessage,
+  onStudyRoomParticipants,
+  onStudyRoomParticipantUpdated,
+  onStudyRoomClosed,
+  type StudyRoomParticipantsEvent,
+} from '@/lib/socket';
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
 export interface StudyRoom {
@@ -130,6 +146,7 @@ export default function VirtualStudyRoom() {
   const [isMirrored, setIsMirrored] = useState<boolean>(true);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [myStatusText, setMyStatusText] = useState<string>('🎯 Đang bấm giờ giải đề CSCA');
+  const [statusDraft, setStatusDraft] = useState<string>('🎯 Đang bấm giờ giải đề CSCA');
   const [isEditingStatus, setIsEditingStatus] = useState<boolean>(false);
   const [myStudyMinutes, setMyStudyMinutes] = useState<number>(0);
 
@@ -139,12 +156,13 @@ export default function VirtualStudyRoom() {
 
   const captureVideoFrame = useCallback((): string | null => {
     try {
+      if (typeof document !== 'undefined' && document.hidden) return null;
       const video = localVideoRef.current;
       if (!video || !isCameraOn || video.readyState < 2) return null;
       if (!captureCanvasRef.current && typeof document !== 'undefined') {
         const canvas = document.createElement('canvas');
-        canvas.width = 240;
-        canvas.height = 135;
+        canvas.width = 200;
+        canvas.height = 112;
         captureCanvasRef.current = canvas;
       }
       const canvas = captureCanvasRef.current;
@@ -152,7 +170,7 @@ export default function VirtualStudyRoom() {
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL('image/jpeg', 0.4);
+      return canvas.toDataURL('image/jpeg', 0.35);
     } catch {
       return null;
     }
@@ -213,11 +231,56 @@ export default function VirtualStudyRoom() {
     }
   }, []);
 
+  const isInActiveRoom = Boolean(activeRoom?.code);
+  const isInActiveRoomRef = useRef<boolean>(isInActiveRoom);
+  isInActiveRoomRef.current = isInActiveRoom;
+
+  // Load room list once + refresh via Socket.IO lobby events (fallback poll only when not inside a room & socket offline)
   useEffect(() => {
     fetchRooms(true);
-    const interval = setInterval(() => fetchRooms(true), 8000);
-    return () => clearInterval(interval);
-  }, [fetchRooms]);
+
+    if (user?.id) {
+      initSocket();
+      joinStudyStationLobby();
+    }
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (isInActiveRoomRef.current) return;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        fetchRooms(true);
+      }, 400);
+    };
+
+    const unsubscribeConn = onSocketConnectionChange((connected) => {
+      if (connected) {
+        scheduleRefresh();
+      }
+    });
+
+    const unsubscribeRooms = onStudyStationRoomsUpdated(() => {
+      scheduleRefresh();
+    });
+
+    // Fallback poll only when outside an active room, tab is visible, and Socket.IO is disconnected
+    const interval = setInterval(() => {
+      if (isInActiveRoomRef.current) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (isSocketConnected()) return;
+      fetchRooms(true);
+    }, 30000);
+
+    return () => {
+      clearInterval(interval);
+      if (debounceTimer) clearTimeout(debounceTimer);
+      unsubscribeConn();
+      unsubscribeRooms();
+      if (user?.id) {
+        leaveStudyStationLobby();
+      }
+    };
+  }, [fetchRooms, user?.id]);
 
   // Ensure video stream attaches reliably whenever <video> mounts or camera state changes
   useEffect(() => {
@@ -502,7 +565,10 @@ export default function VirtualStudyRoom() {
     setPeers([]);
     setFullscreenTile(null);
     if (codeToLeave) {
-      await leaveStudyRoomApi(codeToLeave, myPeerId);
+      const sentViaSocket = leaveStudyRoomSocket(codeToLeave, myPeerId);
+      if (!sentViaSocket) {
+        await leaveStudyRoomApi(codeToLeave, myPeerId);
+      }
       fetchRooms(true);
     }
   };
@@ -525,83 +591,234 @@ export default function VirtualStudyRoom() {
     }
   };
 
-  // ─── REAL-TIME PRESENCE HEARTBEAT & ROOM MESSAGES POLLING ───────────────────
+  // ─── REAL-TIME SOCKET.IO PRESENCE & ROOM CHAT (WITH LOW-FREQ HTTP FALLBACK) ──
+  const activeRoomCode = activeRoom?.code || null;
+  const activeRoomHostId = activeRoom?.hostId ?? null;
+  const activeRoomHostName = activeRoom?.hostName ?? '';
+
+  const applyParticipantsSnapshot = useCallback(
+    (participants: StudyRoomParticipantsEvent['participants'], memberCount: number) => {
+      const otherPeers: RoomParticipant[] = participants
+        .filter((p) => p.peerId !== myPeerId)
+        .map((p) => ({
+          id: p.peerId,
+          userId: p.userId,
+          name: p.name,
+          avatar: p.avatar,
+          isMe: false,
+          isHost: p.isHost,
+          isCameraOn: p.isCameraOn,
+          isMicOn: p.isMicOn,
+          cameraFrame: p.cameraFrame || null,
+          studyDurationMinutes: 1,
+          statusText: p.statusText || 'Đang tập trung học',
+        }));
+      setPeers(otherPeers);
+      setActiveRoom((prev) =>
+        prev ? { ...prev, memberCount: Math.max(1, memberCount) } : prev
+      );
+    },
+    [myPeerId]
+  );
+
+  // 1) Load room messages once & subscribe to real-time room events (chat, participants, close)
   useEffect(() => {
-    if (!activeRoom?.code) return;
+    if (!activeRoomCode) return;
     let isMounted = true;
-    const roomCode = activeRoom.code;
-    const isHostUser =
-      (user?.id && activeRoom.hostId && Number(user.id) === Number(activeRoom.hostId)) ||
-      activeRoom.hostName === myDisplayName;
+    const roomCode = activeRoomCode.toUpperCase();
 
-    const syncPresenceAndMessages = async () => {
+    const loadRoomMessagesOnce = async () => {
       try {
-        const frameSnapshot = isCameraOn ? captureVideoFrame() : null;
-        const [presenceRes, roomMsgs] = await Promise.all([
-          syncRoomPresenceApi(roomCode, {
-            peerId: myPeerId,
-            name: myDisplayName,
-            avatar: user?.avatar || null,
-            isCameraOn,
-            isMicOn,
-            statusText: myStatusText,
-            isHost: Boolean(isHostUser),
-            cameraFrame: frameSnapshot,
-          }),
-          getRoomMessages(roomCode),
-        ]);
-
-        if (!isMounted) return;
-
-        if (presenceRes?.participants) {
-          const otherPeers: RoomParticipant[] = presenceRes.participants
-            .filter((p) => p.peerId !== myPeerId)
-            .map((p) => ({
-              id: p.peerId,
-              userId: p.userId,
-              name: p.name,
-              avatar: p.avatar,
-              isMe: false,
-              isHost: p.isHost,
-              isCameraOn: p.isCameraOn,
-              isMicOn: p.isMicOn,
-              cameraFrame: p.cameraFrame || null,
-              studyDurationMinutes: 1,
-              statusText: p.statusText || 'Đang tập trung học',
-            }));
-          setPeers(otherPeers);
-          setActiveRoom((prev) =>
-            prev ? { ...prev, memberCount: Math.max(1, presenceRes.memberCount) } : prev
-          );
-        }
-
-        if (roomMsgs.length > 0) {
-          setMessages(
-            roomMsgs.map((m) => ({
-              id: m.id,
-              sender:
-                user?.id && m.userId === user.id ? `${m.sender} (Bạn)` : m.sender,
-              text: m.text,
-              time: m.time,
-              isSystem: m.messageType === 'system',
-            }))
-          );
-        }
+        const roomMsgs = await getRoomMessages(roomCode);
+        if (!isMounted || roomMsgs.length === 0) return;
+        setMessages(
+          roomMsgs.map((m) => ({
+            id: String(m.id),
+            sender: user?.id && m.userId === user.id ? `${m.sender} (Bạn)` : m.sender,
+            text: m.text,
+            time: m.time,
+            isSystem: m.messageType === 'system',
+          }))
+        );
       } catch (err) {
-        console.error('Lỗi đồng bộ phòng học:', err);
+        console.error('Lỗi tải tin nhắn phòng học:', err);
       }
     };
 
-    syncPresenceAndMessages();
-    const interval = setInterval(syncPresenceAndMessages, 3500);
+    loadRoomMessagesOnce();
+
+    const unsubscribeMessage = onStudyRoomMessage((incoming) => {
+      if (!isMounted || !incoming?.id) return;
+      if (String(incoming.roomCode || '').toUpperCase() !== roomCode) return;
+      const incomingId = String(incoming.id);
+      const isMe = Boolean(user?.id && Number(incoming.userId) === Number(user.id));
+      const formatted: RoomChatMessage = {
+        id: incomingId,
+        sender: isMe ? `${incoming.sender} (Bạn)` : incoming.sender,
+        text: incoming.text,
+        time: incoming.time || 'Vừa xong',
+        isSystem: incoming.messageType === 'system',
+      };
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === incomingId)) return prev;
+        if (isMe) {
+          const tempIdx = prev.findIndex(
+            (m) => m.id.startsWith('msg-') && m.text === formatted.text
+          );
+          if (tempIdx !== -1) {
+            const next = [...prev];
+            next[tempIdx] = formatted;
+            return next;
+          }
+        }
+        return [...prev.slice(-149), formatted];
+      });
+    });
+
+    const unsubscribeParticipants = onStudyRoomParticipants((data) => {
+      if (!isMounted) return;
+      if (String(data.roomCode || '').toUpperCase() !== roomCode) return;
+      applyParticipantsSnapshot(data.participants || [], data.memberCount || 1);
+    });
+
+    const unsubscribeParticipantUpdated = onStudyRoomParticipantUpdated((data) => {
+      if (!isMounted || !data?.participant) return;
+      if (String(data.roomCode || '').toUpperCase() !== roomCode) return;
+      const p = data.participant;
+      if (p.peerId === myPeerId) return;
+      const mappedPeer: RoomParticipant = {
+        id: p.peerId,
+        userId: p.userId,
+        name: p.name,
+        avatar: p.avatar,
+        isMe: false,
+        isHost: p.isHost,
+        isCameraOn: p.isCameraOn,
+        isMicOn: p.isMicOn,
+        cameraFrame: p.cameraFrame || null,
+        studyDurationMinutes: 1,
+        statusText: p.statusText || 'Đang tập trung học',
+      };
+      setPeers((prev) => {
+        const idx = prev.findIndex((item) => item.id === mappedPeer.id);
+        if (idx === -1) return [...prev, mappedPeer];
+        const next = [...prev];
+        next[idx] = mappedPeer;
+        return next;
+      });
+      if (typeof data.memberCount === 'number') {
+        setActiveRoom((prev) =>
+          prev ? { ...prev, memberCount: Math.max(1, data.memberCount) } : prev
+        );
+      }
+    });
+
+    const unsubscribeClosed = onStudyRoomClosed((data) => {
+      if (!isMounted) return;
+      if (String(data.roomCode || '').toUpperCase() !== roomCode) return;
+      stopCamera();
+      setActiveRoom(null);
+      setPeers([]);
+      setFullscreenTile(null);
+      showNotice('ℹ️ Phòng học này vừa được chủ phòng đóng lại.');
+      fetchRooms(true);
+    });
+
+    // Fallback message poll ONLY when Socket.IO is disconnected and tab is visible
+    const fallbackMsgInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (isSocketConnected()) return;
+      loadRoomMessagesOnce();
+    }, 15000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(fallbackMsgInterval);
+      unsubscribeMessage();
+      unsubscribeParticipants();
+      unsubscribeParticipantUpdated();
+      unsubscribeClosed();
+    };
+  }, [activeRoomCode, user?.id, myPeerId, applyParticipantsSnapshot, stopCamera, showNotice, fetchRooms]);
+
+  // 2) Presence sync: WebSocket primary (0 HTTP calls), HTTP fallback only when disconnected/guest
+  useEffect(() => {
+    if (!activeRoomCode) return;
+    let isMounted = true;
+    const roomCode = activeRoomCode.toUpperCase();
+    const isHostUser =
+      Boolean(user?.id && activeRoomHostId && Number(user.id) === Number(activeRoomHostId)) ||
+      activeRoomHostName === myDisplayName;
+
+    if (user?.id) {
+      initSocket();
+    }
+
+    const buildPresencePayload = () => ({
+      roomCode,
+      peerId: myPeerId,
+      name: myDisplayName,
+      avatar: user?.avatar || null,
+      isCameraOn,
+      isMicOn,
+      statusText: myStatusText,
+      isHost: Boolean(isHostUser),
+      cameraFrame: isCameraOn ? captureVideoFrame() : null,
+    });
+
+    const pushPresence = async (isInitialJoin = false) => {
+      if (!isMounted) return;
+      const payload = buildPresencePayload();
+
+      if (isSocketConnected()) {
+        const ackHandler = (res: { ok?: boolean; memberCount?: number; participants?: StudyRoomParticipantsEvent['participants'] }) => {
+          if (isMounted && res?.ok && Array.isArray(res.participants)) {
+            applyParticipantsSnapshot(res.participants, res.memberCount || 1);
+          }
+        };
+        if (isInitialJoin) {
+          joinStudyRoomSocket(payload, ackHandler);
+        } else {
+          syncStudyRoomPresenceSocket(payload, ackHandler);
+        }
+        return;
+      }
+
+      // Guest or socket temporarily offline -> HTTP fallback (skip when tab hidden unless initial join)
+      if (!isInitialJoin && typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const presenceRes = await syncRoomPresenceApi(roomCode, payload);
+        if (isMounted && presenceRes?.participants) {
+          applyParticipantsSnapshot(presenceRes.participants, presenceRes.memberCount);
+        }
+      } catch (err) {
+        console.error('Lỗi đồng bộ trạng thái phòng học:', err);
+      }
+    };
+
+    pushPresence(true);
+
+    const unsubscribeConn = onSocketConnectionChange((connected) => {
+      if (connected && isMounted) {
+        pushPresence(true);
+      }
+    });
+
+    // Camera ON: 6s delta snapshot cadence. Camera OFF: 15s lightweight keepalive.
+    const heartbeatMs = isCameraOn ? 6000 : 15000;
+    const interval = setInterval(() => {
+      pushPresence(false);
+    }, heartbeatMs);
+
     return () => {
       isMounted = false;
       clearInterval(interval);
+      unsubscribeConn();
     };
   }, [
-    activeRoom?.code,
-    activeRoom?.hostId,
-    activeRoom?.hostName,
+    activeRoomCode,
+    activeRoomHostId,
+    activeRoomHostName,
     myPeerId,
     myDisplayName,
     user?.id,
@@ -610,7 +827,23 @@ export default function VirtualStudyRoom() {
     isMicOn,
     myStatusText,
     captureVideoFrame,
+    applyParticipantsSnapshot,
   ]);
+
+  // 3) Cleanly leave room if component unmounts while inside an active room
+  const activeRoomCodeRef = useRef<string | null>(null);
+  activeRoomCodeRef.current = activeRoomCode;
+  useEffect(() => {
+    return () => {
+      const code = activeRoomCodeRef.current;
+      if (code) {
+        const sentViaSocket = leaveStudyRoomSocket(code, myPeerId);
+        if (!sentViaSocket) {
+          leaveStudyRoomApi(code, myPeerId);
+        }
+      }
+    };
+  }, [myPeerId]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -640,11 +873,24 @@ export default function VirtualStudyRoom() {
     }, 50);
 
     try {
-      await sendRoomMessage(activeRoom.code, {
+      const saved = await sendRoomMessage(activeRoom.code, {
         text: textToSend,
         messageType: 'text',
         senderName: myDisplayName,
       });
+      if (saved?.id) {
+        const savedId = String(saved.id);
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === savedId)) {
+            return prev.filter((m) => m.id !== tempId);
+          }
+          return prev.map((m) =>
+            m.id === tempId
+              ? { id: savedId, sender: `${saved.sender} (Bạn)`, text: saved.text, time: saved.time }
+              : m
+          );
+        });
+      }
     } catch (err) {
       console.error('Lỗi lưu tin nhắn phòng học:', err);
     }
@@ -658,10 +904,11 @@ export default function VirtualStudyRoom() {
       .toString()
       .padStart(2, '0')}`;
 
+    const tempCheerId = `msg-${Date.now()}`;
     setMessages((prev) => [
       ...prev,
       {
-        id: `msg-${Date.now()}`,
+        id: tempCheerId,
         sender: `${myDisplayName} (Bạn)`,
         text: emojiText,
         time: timeStr,
@@ -673,11 +920,24 @@ export default function VirtualStudyRoom() {
     }, 50);
 
     try {
-      await sendRoomMessage(activeRoom.code, {
+      const saved = await sendRoomMessage(activeRoom.code, {
         text: emojiText,
         messageType: 'cheer',
         senderName: myDisplayName,
       });
+      if (saved?.id) {
+        const savedId = String(saved.id);
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === savedId)) {
+            return prev.filter((m) => m.id !== tempCheerId);
+          }
+          return prev.map((m) =>
+            m.id === tempCheerId
+              ? { id: savedId, sender: `${saved.sender} (Bạn)`, text: saved.text, time: saved.time }
+              : m
+          );
+        });
+      }
     } catch {}
   };
 
@@ -712,7 +972,7 @@ export default function VirtualStudyRoom() {
     const totalMembers = 1 + peers.length;
 
     return (
-      <div className="rounded-3xl border border-violet-500/30 bg-slate-950/95 p-4 sm:p-6 shadow-[0_20px_70px_-15px_rgba(124,58,237,0.3)] backdrop-blur-xl">
+      <div className="rounded-3xl border border-white/10 bg-slate-900/75 p-4 sm:p-5 shadow-2xl shadow-black/40 backdrop-blur-xl">
         {/* Toast notification */}
         {roomToast && (
           <div className="fixed bottom-6 left-1/2 z-[180] -translate-x-1/2 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-2xl">
@@ -720,145 +980,166 @@ export default function VirtualStudyRoom() {
           </div>
         )}
 
-        {/* Room Top Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-600/30">
-              <FiVideo className="text-xl" />
+        {/* Room Top Header — Clean single-row layout */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-600/25">
+              <FiVideo className="text-lg" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-400 ring-1 ring-emerald-500/40">
+                <h3 className="text-sm sm:text-base font-extrabold text-white truncate">
+                  {activeRoom.name}
+                </h3>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-500/30">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  LIVE • {totalMembers}/{activeRoom.maxMembers} thành viên
+                  {totalMembers}/{activeRoom.maxMembers}
                 </span>
-                <span className="rounded-full bg-violet-500/20 px-2.5 py-0.5 text-[10px] font-bold text-violet-300">
+                <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-300">
                   {activeRoom.subject}
                 </span>
                 {activeRoom.isPrivate && (
-                  <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 ring-1 ring-amber-500/30">
-                    🔒 Phòng kín
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                    🔒 Kín
                   </span>
                 )}
               </div>
-              <h3 className="mt-1 text-base sm:text-lg font-extrabold text-white">
-                {activeRoom.name}
-              </h3>
               {activeRoom.goal && (
-                <p className="text-xs text-slate-400">🎯 Mục tiêu: {activeRoom.goal}</p>
+                <p className="mt-0.5 text-xs text-slate-400 truncate">🎯 {activeRoom.goal}</p>
               )}
             </div>
           </div>
 
-          {/* Room Code & Invite Controls */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs">
-              <span className="text-slate-400">Mã phòng:</span>
-              <span className="font-mono font-black text-violet-300 tracking-wider">
-                {activeRoom.code}
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyRoomCode}
-                className="ml-1 rounded-lg bg-white/10 p-1 text-slate-200 hover:bg-violet-600 hover:text-white transition-colors"
-                title="Sao chép mã phòng"
-              >
-                {copiedCode ? (
-                  <FiCheck className="text-emerald-400" />
-                ) : (
-                  <FiCopy className="text-xs" />
-                )}
-              </button>
-            </div>
+          {/* Room Code & Controls */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopyRoomCode}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs hover:bg-white/10 transition-colors"
+              title="Bấm để sao chép mã phòng"
+            >
+              <span className="font-mono font-bold text-violet-300">{activeRoom.code}</span>
+              {copiedCode ? (
+                <FiCheck className="text-emerald-400 text-xs" />
+              ) : (
+                <FiCopy className="text-slate-400 text-xs" />
+              )}
+            </button>
 
             <button
               type="button"
               onClick={handleCopyInviteLink}
-              className="flex items-center gap-1.5 rounded-xl border border-violet-500/30 bg-violet-600/20 px-3 py-2 text-xs font-bold text-violet-200 hover:bg-violet-600 hover:text-white transition-all"
+              className="flex items-center gap-1.5 rounded-xl border border-violet-500/30 bg-violet-600/20 px-3 py-1.5 text-xs font-bold text-violet-200 hover:bg-violet-600 hover:text-white transition-all"
             >
               {copiedLink ? <FiCheck className="text-emerald-300" /> : <FiShare2 />}
-              <span>{copiedLink ? 'Đã chép link mời!' : 'Mời bạn học'}</span>
+              <span>{copiedLink ? 'Đã chép' : 'Mời'}</span>
             </button>
 
             {canManageRoom(activeRoom) && (
               <button
                 type="button"
                 onClick={() => handleDeleteRoom(activeRoom)}
-                className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-600 hover:text-white transition-all"
+                className="flex items-center gap-1 rounded-xl border border-rose-500/25 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-600 hover:text-white transition-all"
                 title="Đóng và xóa phòng học này"
               >
-                <FiTrash2 />
-                <span className="hidden sm:inline">Đóng phòng</span>
+                <FiTrash2 className="text-xs" />
               </button>
             )}
 
             <button
               type="button"
               onClick={handleLeaveRoom}
-              className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-rose-600 hover:text-white transition-all"
+              className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-rose-600 hover:text-white transition-all"
             >
-              <FiLogOut />
+              <FiLogOut className="text-xs" />
               <span>Rời phòng</span>
             </button>
           </div>
         </div>
 
-        {/* Status Bar: Edit current user study status */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold text-slate-400">Trạng thái của bạn:</span>
-            {isEditingStatus ? (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={myStatusText}
-                  onChange={(e) => setMyStatusText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') setIsEditingStatus(false);
-                  }}
-                  maxLength={80}
-                  className="rounded-xl border border-violet-500/50 bg-slate-900 px-2.5 py-1 text-xs text-white focus:outline-none"
-                  autoFocus
-                />
+        {/* Clean 1-line Status Bar (presets appear cleanly only while editing) */}
+        <div className="mt-3 rounded-2xl border border-white/5 bg-slate-950/60 px-3.5 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-slate-400 shrink-0">Trạng thái:</span>
+              {isEditingStatus ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={statusDraft}
+                    onChange={(e) => setStatusDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        const clean = statusDraft.trim() || myStatusText;
+                        setMyStatusText(clean);
+                        setStatusDraft(clean);
+                        setIsEditingStatus(false);
+                      } else if (e.key === 'Escape') {
+                        setStatusDraft(myStatusText);
+                        setIsEditingStatus(false);
+                      }
+                    }}
+                    maxLength={80}
+                    className="rounded-xl border border-violet-500/50 bg-slate-900 px-2.5 py-1 text-xs text-white focus:outline-none w-52 sm:w-64"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = statusDraft.trim() || myStatusText;
+                      setMyStatusText(clean);
+                      setStatusDraft(clean);
+                      setIsEditingStatus(false);
+                    }}
+                    className="rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                  >
+                    Xong
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => setIsEditingStatus(false)}
-                  className="rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                  onClick={() => {
+                    setStatusDraft(myStatusText);
+                    setIsEditingStatus(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/5 px-2.5 py-1 text-xs font-semibold text-violet-200 hover:bg-white/10 transition-colors truncate"
                 >
-                  Lưu
+                  <span className="truncate">{myStatusText}</span>
+                  <FiEdit3 className="text-[11px] text-slate-400 shrink-0" />
                 </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsEditingStatus(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500/15 px-2.5 py-1 text-xs font-bold text-violet-300 hover:bg-violet-500/25 transition-colors"
-              >
-                <span>{myStatusText}</span>
-                <FiEdit3 className="text-[11px]" />
-              </button>
+              )}
+            </div>
+
+            {!isEditingStatus && (
+              <span className="hidden sm:inline text-[11px] text-slate-500">
+                Bấm vào trạng thái để đổi nhanh
+              </span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
-            {STATUS_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => {
-                  setMyStatusText(preset);
-                  setIsEditingStatus(false);
-                }}
-                className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold transition-all ${
-                  myStatusText === preset
-                    ? 'bg-violet-600 text-white'
-                    : 'bg-white/5 text-slate-400 hover:bg-white/10 hover:text-slate-200'
-                }`}
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
+          {isEditingStatus && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/5">
+              {STATUS_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setMyStatusText(preset);
+                    setStatusDraft(preset);
+                    setIsEditingStatus(false);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                    myStatusText === preset
+                      ? 'bg-violet-600 text-white'
+                      : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Camera Error Notice */}
@@ -876,39 +1157,37 @@ export default function VirtualStudyRoom() {
         )}
 
         {/* Main Room Workspace: Camera Grid + Chat Sidebar */}
-        <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="mt-4 grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
           {/* LEFT/CENTER: Video Grid */}
-          <div className={`${showChatPanel ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-4`}>
+          <div className={`${showChatPanel ? 'xl:col-span-8' : 'xl:col-span-12'} space-y-3.5 min-w-0`}>
             <div
-              className={`grid gap-4 ${
-                fullscreenTile
-                  ? 'grid-cols-1'
-                  : peers.length === 0
-                  ? 'grid-cols-1 sm:grid-cols-2'
-                  : 'grid-cols-1 sm:grid-cols-2'
+              className={`grid gap-3.5 ${
+                fullscreenTile ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
               }`}
             >
               {/* 1. LOCAL USER VIDEO CARD (YOU) */}
               {(!fullscreenTile || fullscreenTile === 'me') && (
                 <div
-                  className={`relative overflow-hidden rounded-2xl border-2 ${
-                    isCameraOn ? 'border-emerald-500/60' : 'border-violet-500/40'
-                  } bg-slate-900 aspect-video shadow-xl group`}
+                  className={`relative overflow-hidden rounded-2xl border ${
+                    isCameraOn ? 'border-emerald-500/50' : 'border-violet-500/30'
+                  } bg-slate-950/90 ${
+                    fullscreenTile === 'me' ? 'aspect-video min-h-[340px]' : 'min-h-[248px]'
+                  } shadow-xl group flex flex-col`}
                 >
                   <video
                     ref={localVideoRef}
                     autoPlay
                     playsInline
                     muted
-                    className={`w-full h-full object-cover ${
+                    className={`absolute inset-0 w-full h-full object-cover ${
                       isMirrored ? 'scale-x-[-1]' : ''
                     } ${isCameraOn ? 'block' : 'hidden'}`}
                   />
 
-                  {/* Fallback Avatar when Camera is Off */}
+                  {/* Fallback Avatar Card when Camera is Off — Clean, zero overlapping overlays */}
                   {!isCameraOn && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-violet-950/40 to-slate-900 p-4 text-center">
-                      <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-2xl font-black text-white shadow-xl shadow-violet-600/30 ring-4 ring-white/10 overflow-hidden">
+                    <div className="relative flex-1 flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-violet-950/35 to-slate-950 px-5 py-6 text-center">
+                      <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-xl font-black text-white shadow-lg shadow-violet-600/30 ring-2 ring-white/15 overflow-hidden">
                         {user?.avatar ? (
                           <img
                             src={user.avatar}
@@ -918,26 +1197,44 @@ export default function VirtualStudyRoom() {
                         ) : (
                           myDisplayName.charAt(0).toUpperCase()
                         )}
-                        <span className="absolute bottom-0 right-0 h-4 w-4 rounded-full bg-emerald-400 ring-2 ring-slate-900" />
+                        <span className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full bg-emerald-400 ring-2 ring-slate-900" />
                       </div>
-                      <p className="mt-3 text-sm font-bold text-white">{myDisplayName} (Bạn)</p>
-                      <p className="mt-0.5 text-xs text-violet-300">{myStatusText}</p>
+                      <p className="mt-3 text-sm font-bold text-white max-w-full truncate">
+                        {myDisplayName} (Bạn)
+                      </p>
+                      <p className="mt-1 text-xs text-violet-300/90 max-w-full truncate px-2">
+                        {myStatusText} • {myStudyMinutes}p
+                      </p>
                       <button
                         type="button"
                         onClick={toggleCamera}
-                        className="mt-3 flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-lg shadow-emerald-600/30 hover:bg-emerald-500 transition-all"
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-600/25 hover:bg-emerald-500 transition-all active:scale-95"
                       >
-                        <FiVideo /> Bật Camera học cùng mọi người
+                        <FiVideo className="text-sm" />
+                        <span>Bật Camera</span>
                       </button>
                     </div>
                   )}
 
-                  {/* Top Overlay Badges */}
-                  <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-md">
-                      <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                      {myDisplayName} (Bạn)
-                    </span>
+                  {/* Top Controls: only show name badge over live video; always keep top-right controls clean */}
+                  <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none z-10">
+                    {isCameraOn ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md max-w-[60%] truncate">
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="truncate">{myDisplayName} (Bạn)</span>
+                      </span>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md ${
+                          isMicOn
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-rose-500/20 text-rose-300'
+                        }`}
+                      >
+                        {isMicOn ? <FiMic className="text-[11px]" /> : <FiMicOff className="text-[11px]" />}
+                        <span>{isMicOn ? 'Mic bật' : 'Tắt mic'}</span>
+                      </span>
+                    )}
 
                     <div className="flex items-center gap-1.5 pointer-events-auto">
                       {isCameraOn && (
@@ -955,7 +1252,7 @@ export default function VirtualStudyRoom() {
                         onClick={() =>
                           setFullscreenTile(fullscreenTile === 'me' ? null : 'me')
                         }
-                        className="rounded-lg bg-black/60 p-1.5 text-white hover:bg-black/80 backdrop-blur-md"
+                        className="rounded-lg bg-black/50 p-1.5 text-slate-200 hover:bg-black/80 hover:text-white backdrop-blur-md transition-colors"
                         title="Phóng to / Thu nhỏ"
                       >
                         {fullscreenTile === 'me' ? (
@@ -967,75 +1264,82 @@ export default function VirtualStudyRoom() {
                     </div>
                   </div>
 
-                  {/* Bottom Overlay Info */}
-                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none">
-                    <span className="rounded-lg bg-black/60 px-2.5 py-1 text-[11px] text-emerald-300 font-medium backdrop-blur-md truncate max-w-[75%]">
-                      {myStatusText} • {myStudyMinutes} phút
-                    </span>
-                    <span
-                      className={`rounded-full p-1.5 backdrop-blur-md ${
-                        isMicOn ? 'bg-emerald-600/80 text-white' : 'bg-rose-600/80 text-white'
-                      }`}
-                    >
-                      {isMicOn ? (
-                        <FiMic className="text-xs" />
-                      ) : (
-                        <FiMicOff className="text-xs" />
-                      )}
-                    </span>
-                  </div>
+                  {/* Bottom Overlay Info — ONLY over live video so it never collides with Avatar card buttons */}
+                  {isCameraOn && (
+                    <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none z-10">
+                      <span className="rounded-lg bg-black/60 px-2.5 py-1 text-[11px] text-emerald-300 font-medium backdrop-blur-md truncate">
+                        {myStatusText} • {myStudyMinutes}p
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full p-1.5 backdrop-blur-md ${
+                          isMicOn ? 'bg-emerald-600/85 text-white' : 'bg-rose-600/85 text-white'
+                        }`}
+                      >
+                        {isMicOn ? (
+                          <FiMic className="text-xs" />
+                        ) : (
+                          <FiMicOff className="text-xs" />
+                        )}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
               {/* 2. REAL PEER CARDS (OR INVITE CARD WHEN ALONE) */}
               {peers.length === 0 && !fullscreenTile ? (
-                <div className="relative overflow-hidden rounded-2xl border border-dashed border-violet-500/30 bg-gradient-to-br from-slate-900/90 via-violet-950/20 to-slate-900/90 aspect-video flex flex-col items-center justify-center p-5 text-center">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-500/15 border border-violet-500/30 text-violet-300 mb-3">
-                    <FiUsers className="text-2xl" />
+                <div className="relative rounded-2xl border border-dashed border-violet-500/30 bg-gradient-to-br from-slate-900/90 via-violet-950/20 to-slate-950/90 min-h-[248px] flex flex-col items-center justify-center px-5 py-6 text-center">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-violet-500/15 border border-violet-500/25 text-violet-300 mb-3">
+                    <FiUsers className="text-lg" />
                   </div>
-                  <h4 className="text-sm font-extrabold text-white">
-                    Đang chờ bạn học tham gia cùng bạn
+                  <h4 className="text-sm font-extrabold text-white leading-snug">
+                    Đang chờ bạn học tham gia
                   </h4>
-                  <p className="mt-1 text-xs text-slate-400 max-w-xs leading-relaxed">
-                    Chia sẻ mã phòng{' '}
+                  <p className="mt-1.5 text-xs text-slate-400 max-w-[240px] leading-relaxed">
+                    Gửi mã{' '}
                     <strong className="font-mono text-violet-300">{activeRoom.code}</strong> hoặc
-                    gửi link mời để bạn bè cùng vào bật cam học chung!
+                    link mời để bạn bè cùng vào học chung.
                   </p>
-                  <div className="mt-3.5 flex items-center gap-2">
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
                       onClick={handleCopyRoomCode}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10 transition-all"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10 transition-all whitespace-nowrap"
                     >
-                      <FiCopy /> Chép mã {activeRoom.code}
+                      <FiCopy className="text-xs" />
+                      <span>Chép mã</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleCopyInviteLink}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-lg shadow-violet-600/30 hover:bg-violet-500 transition-all"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-violet-600/25 hover:bg-violet-500 transition-all whitespace-nowrap"
                     >
-                      <FiShare2 /> Sao chép link mời
+                      <FiShare2 className="text-xs" />
+                      <span>Link mời</span>
                     </button>
                   </div>
                 </div>
               ) : (
                 peers.map((peer) => {
                   if (fullscreenTile && fullscreenTile !== peer.id) return null;
+                  const hasLiveFrame = Boolean(peer.isCameraOn && peer.cameraFrame);
                   return (
                     <div
                       key={peer.id}
                       className={`relative overflow-hidden rounded-2xl border ${
                         peer.isCameraOn ? 'border-emerald-500/50' : 'border-white/10'
-                      } bg-slate-900 aspect-video shadow-xl`}
+                      } bg-slate-950/90 ${
+                        fullscreenTile === peer.id ? 'aspect-video min-h-[340px]' : 'min-h-[248px]'
+                      } shadow-xl flex flex-col`}
                     >
-                      {peer.isCameraOn && peer.cameraFrame ? (
+                      {hasLiveFrame ? (
                         <img
-                          src={peer.cameraFrame}
+                          src={peer.cameraFrame!}
                           alt={peer.name}
-                          className="w-full h-full object-cover transition-opacity duration-300"
+                          className="absolute inset-0 w-full h-full object-cover transition-opacity duration-300"
                         />
                       ) : (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-indigo-950/50 to-slate-950 p-4 text-center">
+                        <div className="relative flex-1 flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-indigo-950/40 to-slate-950 px-5 py-6 text-center">
                           <div className="relative">
                             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-xl font-black text-white shadow-lg overflow-hidden ring-2 ring-white/15">
                               {peer.avatar ? (
@@ -1048,43 +1352,54 @@ export default function VirtualStudyRoom() {
                                 peer.name.charAt(0).toUpperCase()
                               )}
                             </div>
-                            <span className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 ring-2 ring-slate-900" />
+                            <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 ring-2 ring-slate-900" />
                           </div>
 
-                          <p className="mt-2.5 text-sm font-extrabold text-white flex items-center gap-1.5">
-                            <span>{peer.name}</span>
+                          <p className="mt-3 text-sm font-extrabold text-white flex items-center justify-center gap-1.5 max-w-full">
+                            <span className="truncate">{peer.name}</span>
                             {peer.isHost && (
-                              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300 border border-amber-500/30">
+                              <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300 border border-amber-500/30">
                                 Chủ phòng
                               </span>
                             )}
                           </p>
-                          <p className="mt-1 text-xs text-violet-300 font-medium">
+                          <p className="mt-1 text-xs text-violet-300/90 font-medium max-w-full truncate px-2">
                             {peer.statusText}
                           </p>
                         </div>
                       )}
 
                       {/* Top Overlay */}
-                      <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-md">
-                            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                            {peer.name}
-                          </span>
-                          {peer.isCameraOn && (
-                            <span className="rounded-full bg-emerald-500/90 px-2 py-0.5 text-[10px] font-black text-white shadow-sm">
-                              📹 LIVE CAM
+                      <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between z-10 pointer-events-none">
+                        {hasLiveFrame ? (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md truncate">
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 animate-pulse" />
+                              <span className="truncate">{peer.name}</span>
                             </span>
-                          )}
-                        </div>
+                            <span className="shrink-0 rounded-full bg-emerald-500/90 px-2 py-0.5 text-[10px] font-black text-white">
+                              LIVE
+                            </span>
+                          </div>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md ${
+                              peer.isMicOn
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-rose-500/20 text-rose-300'
+                            }`}
+                          >
+                            {peer.isMicOn ? <FiMic className="text-[11px]" /> : <FiMicOff className="text-[11px]" />}
+                            <span>{peer.isMicOn ? 'Mic bật' : 'Tắt mic'}</span>
+                          </span>
+                        )}
 
                         <button
                           type="button"
                           onClick={() =>
                             setFullscreenTile(fullscreenTile === peer.id ? null : peer.id)
                           }
-                          className="rounded-lg bg-black/60 p-1.5 text-white hover:bg-black/80 backdrop-blur-md"
+                          className="pointer-events-auto rounded-lg bg-black/50 p-1.5 text-slate-200 hover:bg-black/80 hover:text-white backdrop-blur-md transition-colors"
                         >
                           {fullscreenTile === peer.id ? (
                             <FiMinimize2 className="text-xs" />
@@ -1094,25 +1409,27 @@ export default function VirtualStudyRoom() {
                         </button>
                       </div>
 
-                      {/* Bottom Overlay */}
-                      <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between">
-                        <span className="rounded-lg bg-black/60 px-2.5 py-1 text-[11px] text-amber-300 font-medium backdrop-blur-md truncate max-w-[75%]">
-                          {peer.isCameraOn ? `📹 ${peer.statusText}` : '🎧 Chế độ Tập trung'}
-                        </span>
-                        <span
-                          className={`rounded-full p-1.5 backdrop-blur-md ${
-                            peer.isMicOn
-                              ? 'bg-emerald-600/80 text-white'
-                              : 'bg-rose-600/80 text-white'
-                          }`}
-                        >
-                          {peer.isMicOn ? (
-                            <FiMic className="text-xs" />
-                          ) : (
-                            <FiMicOff className="text-xs" />
-                          )}
-                        </span>
-                      </div>
+                      {/* Bottom Overlay — ONLY over live camera frame */}
+                      {hasLiveFrame && (
+                        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 z-10 pointer-events-none">
+                          <span className="rounded-lg bg-black/60 px-2.5 py-1 text-[11px] text-amber-300 font-medium backdrop-blur-md truncate">
+                            {peer.statusText}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full p-1.5 backdrop-blur-md ${
+                              peer.isMicOn
+                                ? 'bg-emerald-600/85 text-white'
+                                : 'bg-rose-600/85 text-white'
+                            }`}
+                          >
+                            {peer.isMicOn ? (
+                              <FiMic className="text-xs" />
+                            ) : (
+                              <FiMicOff className="text-xs" />
+                            )}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -1120,60 +1437,60 @@ export default function VirtualStudyRoom() {
             </div>
 
             {/* Bottom Media Control Dock */}
-            <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-white/10 bg-slate-900/90 p-3 shadow-inner">
+            <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/10 bg-slate-950/70 p-2.5">
               <button
                 type="button"
                 onClick={toggleCamera}
-                className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition-all active:scale-95 ${
+                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all active:scale-95 ${
                   isCameraOn
-                    ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 hover:bg-emerald-500'
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25 hover:bg-emerald-500'
                     : 'bg-white/10 text-slate-200 hover:bg-white/15'
                 }`}
               >
                 {isCameraOn ? (
-                  <FiVideo className="text-base" />
+                  <FiVideo className="text-sm" />
                 ) : (
-                  <FiVideoOff className="text-base text-rose-400" />
+                  <FiVideoOff className="text-sm text-rose-400" />
                 )}
-                <span>{isCameraOn ? 'Đang Bật Cam' : 'Bật Camera'}</span>
+                <span>{isCameraOn ? 'Tắt Cam' : 'Bật Camera'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={toggleMic}
-                className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition-all active:scale-95 ${
+                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all active:scale-95 ${
                   isMicOn
-                    ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 hover:bg-emerald-500'
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25 hover:bg-emerald-500'
                     : 'bg-white/10 text-slate-200 hover:bg-white/15'
                 }`}
               >
                 {isMicOn ? (
-                  <FiMic className="text-base" />
+                  <FiMic className="text-sm" />
                 ) : (
-                  <FiMicOff className="text-base text-rose-400" />
+                  <FiMicOff className="text-sm text-rose-400" />
                 )}
-                <span>{isMicOn ? 'Đang Bật Mic' : 'Tắt Mic (Im lặng)'}</span>
+                <span>{isMicOn ? 'Tắt Mic' : 'Bật Mic'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => sendQuickCheer('🔥 Cố lên nhé mọi người ơi! Quyết tâm đỗ CSCA!')}
-                className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/15 px-3.5 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition-all active:scale-95"
+                className="flex items-center gap-1.5 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition-all active:scale-95"
               >
-                <FaFire className="text-orange-400" />
-                <span>Cổ vũ phòng học</span>
+                <FaFire className="text-orange-400 text-sm" />
+                <span>Cổ vũ</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowChatPanel((prev) => !prev)}
-                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition-all ${
+                className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all ${
                   showChatPanel
                     ? 'bg-violet-600 text-white'
                     : 'bg-white/10 text-slate-300 hover:bg-white/15'
                 }`}
               >
-                <FiMessageSquare />
+                <FiMessageSquare className="text-sm" />
                 <span>Chat ({messages.length})</span>
               </button>
             </div>
@@ -1181,7 +1498,7 @@ export default function VirtualStudyRoom() {
 
           {/* RIGHT: Room Live Chat & Cheer Panel */}
           {showChatPanel && (
-            <div className="lg:col-span-4 flex flex-col rounded-2xl border border-white/10 bg-slate-900/90 h-[440px] overflow-hidden">
+            <div className="xl:col-span-4 flex flex-col rounded-2xl border border-white/10 bg-slate-950/75 h-[360px] xl:h-[420px] overflow-hidden">
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
                 <div className="flex items-center gap-2">
                   <FiMessageSquare className="text-violet-400" />
@@ -1263,7 +1580,7 @@ export default function VirtualStudyRoom() {
 
   // ─── RENDER: LOBBY (LIST OF REAL ACTIVE ROOMS + CREATE / JOIN BUTTONS) ──────
   return (
-    <div className="rounded-3xl border border-white/15 bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-5 shadow-2xl backdrop-blur-md">
+    <div className="rounded-3xl border border-white/10 bg-slate-900/75 p-4 sm:p-5 shadow-2xl shadow-black/40 backdrop-blur-xl">
       {/* Toast notification */}
       {roomToast && (
         <div className="fixed bottom-6 left-1/2 z-[180] -translate-x-1/2 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-2xl">
@@ -1271,68 +1588,62 @@ export default function VirtualStudyRoom() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-600/30">
-            <FiUsers className="text-lg" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-600/25">
+            <FiUsers className="text-base" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-base font-extrabold text-white">
-                Phòng Tự Học Bật Cam (Study Together)
+              <h3 className="text-sm sm:text-base font-extrabold text-white">
+                Phòng Tự Học Bật Cam
               </h3>
-              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-black text-emerald-400 ring-1 ring-emerald-500/40">
-                TRỰC TUYẾN
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-500/30">
+                {rooms.length} đang mở
               </span>
             </div>
             <p className="text-xs text-slate-400">
-              Tạo phòng riêng, bật camera học cùng bạn bè hoặc tham gia các phòng đang mở
+              Học chung bật camera cùng đồng hồ Pomodoro bên cạnh
             </p>
           </div>
         </div>
 
-        {/* Action Buttons: Refresh, Join by Code & Create Room */}
+        {/* Action Buttons */}
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => fetchRooms(false)}
             disabled={isRefreshingRooms}
-            className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-white/10 hover:text-white transition-all"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white transition-all"
             title="Làm mới danh sách phòng học"
           >
             <FiRefreshCw className={`text-sm ${isRefreshingRooms ? 'animate-spin text-violet-400' : ''}`} />
-            <span className="hidden sm:inline">Làm mới</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowJoinModal(true)}
-            className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 transition-all"
+            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 transition-all"
           >
             <FiLogIn className="text-violet-400" />
-            <span>Nhập Mã Phòng</span>
+            <span>Nhập mã</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2 text-xs font-black text-white shadow-lg shadow-violet-600/30 hover:brightness-110 active:scale-95"
+            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-violet-600/25 hover:brightness-110 active:scale-95"
           >
-            <FiPlus className="text-base" />
-            <span>Tạo Phòng Học Mới</span>
+            <FiPlus className="text-sm" />
+            <span>Tạo phòng</span>
           </button>
         </div>
       </div>
 
       {/* Rooms List */}
-      <div className="mt-4 space-y-3">
-        <div className="flex items-center justify-between text-xs text-slate-400 font-bold px-1">
-          <span>Các phòng học đang mở:</span>
-          <span className="text-emerald-400">{rooms.length} phòng trực tuyến</span>
-        </div>
-
+      <div className="mt-4">
         {isLoadingRooms ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {[1, 2].map((skeleton) => (
               <div
                 key={skeleton}
@@ -1348,37 +1659,37 @@ export default function VirtualStudyRoom() {
             ))}
           </div>
         ) : rooms.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-6 py-10 text-center">
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-500/15 border border-violet-500/30 text-violet-300">
-              <FiVideo className="text-2xl" />
+          <div className="rounded-2xl border border-dashed border-white/15 bg-slate-950/40 px-6 py-12 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-500/15 border border-violet-500/25 text-violet-300">
+              <FiVideo className="text-xl" />
             </div>
-            <h4 className="text-sm sm:text-base font-extrabold text-white">
+            <h4 className="text-sm font-extrabold text-white">
               Chưa có phòng học nào đang mở
             </h4>
-            <p className="mx-auto mt-1 max-w-md text-xs text-slate-400 leading-relaxed">
-              Tất cả dữ liệu phòng mẫu ảo đã được dọn sạch. Hãy là người đầu tiên tạo phòng học thật để rủ bạn bè cùng bật cam ôn thi CSCA nhé!
+            <p className="mx-auto mt-1 max-w-sm text-xs text-slate-400 leading-relaxed">
+              Tạo phòng học riêng và gửi mã mời bạn bè cùng bật camera ôn thi CSCA nhé.
             </p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowCreateModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-xs font-black text-white shadow-lg shadow-violet-600/30 hover:brightness-110 active:scale-95"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-violet-600/25 hover:brightness-110 active:scale-95"
               >
                 <FiPlus className="text-sm" />
-                <span>Tạo phòng học đầu tiên</span>
+                <span>Tạo phòng đầu tiên</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowJoinModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-slate-200 hover:bg-white/10 transition-all"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 transition-all"
               >
                 <FiLogIn className="text-violet-400" />
-                <span>Tham gia bằng mã</span>
+                <span>Vào bằng mã</span>
               </button>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {rooms.map((room) => (
               <div
                 key={room.id}

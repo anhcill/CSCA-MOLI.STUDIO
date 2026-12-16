@@ -5,6 +5,7 @@ const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || process.env.NEXT_PUBLIC
 
 let socket: Socket | null = null;
 let reconnectAttempts = 0;
+let studyStationLobbyRefs = 0;
 const REVOKED_SESSION_MESSAGES = [
   'Token has been revoked',
   'Session has been revoked',
@@ -16,6 +17,45 @@ type DeleteMessageHandler = (data: { messageId: number; senderId: number }) => v
 type UnreadCountHandler = (count: number) => void;
 type NotificationHandler = (notification: unknown) => void;
 type TypingHandler = (data: { userId: number; partnerId: number }) => void;
+type ConnectionChangeHandler = (connected: boolean) => void;
+export type StudyRoomPresencePayload = {
+  roomCode: string;
+  peerId: string;
+  name: string;
+  avatar?: string | null;
+  isCameraOn: boolean;
+  isMicOn: boolean;
+  statusText: string;
+  isHost?: boolean;
+  cameraFrame?: string | null;
+};
+export type StudyRoomParticipantsEvent = {
+  roomCode: string;
+  memberCount: number;
+  participants: Array<{
+    peerId: string;
+    userId?: number | null;
+    name: string;
+    avatar?: string | null;
+    isCameraOn: boolean;
+    isMicOn: boolean;
+    statusText: string;
+    isHost?: boolean;
+    cameraFrame?: string | null;
+    lastSeen: number;
+  }>;
+};
+export type StudyRoomParticipantUpdatedEvent = {
+  roomCode: string;
+  memberCount: number;
+  participant: StudyRoomParticipantsEvent['participants'][number];
+};
+type StudyStationChatHandler = (chat: any) => void;
+type StudyStationRoomsUpdatedHandler = (event: { timestamp?: number; action?: string; roomCode?: string; memberCount?: number }) => void;
+type StudyRoomMessageHandler = (message: any) => void;
+type StudyRoomParticipantsHandler = (data: StudyRoomParticipantsEvent) => void;
+type StudyRoomParticipantUpdatedHandler = (data: StudyRoomParticipantUpdatedEvent) => void;
+type StudyRoomClosedHandler = (data: { roomCode: string }) => void;
 
 const messageHandlers = new Set<MessageHandler>();
 const deleteMessageHandlers = new Set<DeleteMessageHandler>();
@@ -23,10 +63,24 @@ const unreadCountHandlers = new Set<UnreadCountHandler>();
 const notificationHandlers = new Set<NotificationHandler>();
 const typingHandlers = new Set<TypingHandler>();
 const stoppedTypingHandlers = new Set<TypingHandler>();
+const connectionChangeHandlers = new Set<ConnectionChangeHandler>();
+const studyStationChatHandlers = new Set<StudyStationChatHandler>();
+const studyStationRoomsUpdatedHandlers = new Set<StudyStationRoomsUpdatedHandler>();
+const studyRoomMessageHandlers = new Set<StudyRoomMessageHandler>();
+const studyRoomParticipantsHandlers = new Set<StudyRoomParticipantsHandler>();
+const studyRoomParticipantUpdatedHandlers = new Set<StudyRoomParticipantUpdatedHandler>();
+const studyRoomClosedHandlers = new Set<StudyRoomClosedHandler>();
 
 function getToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return sessionStorage.getItem('token');
+  const fromSession = sessionStorage.getItem('token');
+  if (fromSession) return fromSession;
+  try {
+    const persisted = JSON.parse(localStorage.getItem('auth-storage') || 'null')?.state;
+    return typeof persisted?.token === 'string' && persisted.token ? persisted.token : null;
+  } catch {
+    return null;
+  }
 }
 
 export function initSocket(): Socket {
@@ -56,10 +110,15 @@ export function initSocket(): Socket {
   socket.on('connect', () => {
     console.log('[Socket] Connected:', socket?.id);
     reconnectAttempts = 0;
+    if (studyStationLobbyRefs > 0) {
+      socket?.emit('study_station:join_lobby');
+    }
+    connectionChangeHandlers.forEach((handler) => handler(true));
   });
 
   socket.on('disconnect', (reason) => {
     console.log('[Socket] Disconnected:', reason);
+    connectionChangeHandlers.forEach((handler) => handler(false));
     if (reason === 'io server disconnect') {
       socket?.connect();
     }
@@ -108,6 +167,31 @@ export function initSocket(): Socket {
 
   socket.on('user_stopped_typing', (data: { userId: number; partnerId: number }) => {
     stoppedTypingHandlers.forEach(handler => handler(data));
+  });
+
+  // ─── Study Station realtime events ─────────────────────────────────────────
+  socket.on('study_station:chat_message', (chat) => {
+    studyStationChatHandlers.forEach((handler) => handler(chat));
+  });
+
+  socket.on('study_station:rooms_updated', (event) => {
+    studyStationRoomsUpdatedHandlers.forEach((handler) => handler(event));
+  });
+
+  socket.on('study_room:message', (message) => {
+    studyRoomMessageHandlers.forEach((handler) => handler(message));
+  });
+
+  socket.on('study_room:participants', (data: StudyRoomParticipantsEvent) => {
+    studyRoomParticipantsHandlers.forEach((handler) => handler(data));
+  });
+
+  socket.on('study_room:participant_updated', (data: StudyRoomParticipantUpdatedEvent) => {
+    studyRoomParticipantUpdatedHandlers.forEach((handler) => handler(data));
+  });
+
+  socket.on('study_room:closed', (data: { roomCode: string }) => {
+    studyRoomClosedHandlers.forEach((handler) => handler(data));
   });
 
   return socket;
@@ -186,6 +270,87 @@ export function onTyping(handler: TypingHandler) {
 export function onStoppedTyping(handler: TypingHandler) {
   stoppedTypingHandlers.add(handler);
   return () => stoppedTypingHandlers.delete(handler);
+}
+
+export function onSocketConnectionChange(handler: ConnectionChangeHandler) {
+  connectionChangeHandlers.add(handler);
+  return () => connectionChangeHandlers.delete(handler);
+}
+
+// ─── Study Station realtime helpers ───────────────────────────────────────────
+
+export function joinStudyStationLobby() {
+  studyStationLobbyRefs += 1;
+  if (studyStationLobbyRefs === 1 && socket?.connected) {
+    socket.emit('study_station:join_lobby');
+  }
+}
+
+export function leaveStudyStationLobby() {
+  studyStationLobbyRefs = Math.max(0, studyStationLobbyRefs - 1);
+  if (studyStationLobbyRefs === 0 && socket?.connected) {
+    socket.emit('study_station:leave_lobby');
+  }
+}
+
+export function joinStudyRoomSocket(
+  payload: StudyRoomPresencePayload,
+  ack?: (res: { ok?: boolean; roomCode?: string; memberCount?: number; participants?: StudyRoomParticipantsEvent['participants'] }) => void
+) {
+  if (socket?.connected) {
+    socket.emit('study_room:join', payload, ack);
+    return true;
+  }
+  return false;
+}
+
+export function syncStudyRoomPresenceSocket(
+  payload: StudyRoomPresencePayload,
+  ack?: (res: { ok?: boolean; roomCode?: string; memberCount?: number; participants?: StudyRoomParticipantsEvent['participants'] }) => void
+) {
+  if (socket?.connected) {
+    socket.emit('study_room:presence', payload, ack);
+    return true;
+  }
+  return false;
+}
+
+export function leaveStudyRoomSocket(roomCode: string, peerId: string) {
+  if (socket?.connected) {
+    socket.emit('study_room:leave', { roomCode, peerId });
+    return true;
+  }
+  return false;
+}
+
+export function onStudyStationChatMessage(handler: StudyStationChatHandler) {
+  studyStationChatHandlers.add(handler);
+  return () => studyStationChatHandlers.delete(handler);
+}
+
+export function onStudyStationRoomsUpdated(handler: StudyStationRoomsUpdatedHandler) {
+  studyStationRoomsUpdatedHandlers.add(handler);
+  return () => studyStationRoomsUpdatedHandlers.delete(handler);
+}
+
+export function onStudyRoomMessage(handler: StudyRoomMessageHandler) {
+  studyRoomMessageHandlers.add(handler);
+  return () => studyRoomMessageHandlers.delete(handler);
+}
+
+export function onStudyRoomParticipants(handler: StudyRoomParticipantsHandler) {
+  studyRoomParticipantsHandlers.add(handler);
+  return () => studyRoomParticipantsHandlers.delete(handler);
+}
+
+export function onStudyRoomParticipantUpdated(handler: StudyRoomParticipantUpdatedHandler) {
+  studyRoomParticipantUpdatedHandlers.add(handler);
+  return () => studyRoomParticipantUpdatedHandlers.delete(handler);
+}
+
+export function onStudyRoomClosed(handler: StudyRoomClosedHandler) {
+  studyRoomClosedHandlers.add(handler);
+  return () => studyRoomClosedHandlers.delete(handler);
 }
 
 // ─── Re-export types ──────────────────────────────────────────────────────────

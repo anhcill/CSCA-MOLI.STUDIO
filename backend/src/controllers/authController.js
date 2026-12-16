@@ -13,8 +13,9 @@ const adminMfaService = require("../services/adminMfaService");
 const { getPrimaryFrontendUrl } = require("../utils/frontendUrl");
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
-const CURRENT_TERMS_VERSION = "2026-04";
-const CURRENT_PRIVACY_VERSION = "2026-04";
+const CURRENT_TERMS_VERSION = "2026-12-16";
+const CURRENT_PRIVACY_VERSION = "2026-12-17";
+const SOCIAL_CONSENT_MESSAGE = "Hãy đọc và xác nhận điều khoản trên trang đăng ký để tạo tài khoản.";
 
 const createEmailVerification = async (userId) => {
   const rawToken = crypto.randomBytes(32).toString("hex");
@@ -714,6 +715,10 @@ const register = async (req, res) => {
         .json({ success: false, message: "Vui lòng điền đầy đủ thông tin" });
     }
 
+    if (req.body.ageConfirmed !== true) {
+      return res.status(400).json({ success: false, code: "AGE_CONFIRMATION_REQUIRED", message: "Người dưới 16 tuổi cần liên hệ Moly cùng người đại diện để đăng ký." });
+    }
+
     if (acceptedTerms !== true) {
       return res.status(400).json({
         success: false,
@@ -1133,10 +1138,11 @@ const isSafeRedirectUrl = (redirectUrl, fallbackUrl) => {
   }
 };
 
-const createFacebookState = (redirectUrl, acceptedTerms = false) => {
+const createFacebookState = (redirectUrl, acceptedTerms = false, registration = false) => {
   return jwt.sign({
     redirect: redirectUrl,
     acceptedTerms: acceptedTerms === true,
+    registration,
   }, process.env.JWT_SECRET, {
     expiresIn: '10m',
     issuer: 'csca-app',
@@ -1155,6 +1161,7 @@ const parseFacebookState = (state, fallbackUrl) => {
         valid: true,
         redirect: decoded.redirect,
         acceptedTerms: decoded.acceptedTerms === true,
+        registration: decoded.registration === true,
       };
     }
   } catch {
@@ -1197,7 +1204,7 @@ const facebookAuthStart = async (req, res) => {
         : fallbackRedirect;
 
     const acceptedTerms = req.query.acceptedTerms === 'true';
-    const state = createFacebookState(redirectTarget, acceptedTerms);
+    const state = createFacebookState(redirectTarget, acceptedTerms, req.query.intent === 'register' && req.query.ageConfirmed === 'true');
     const redirectUri = getFacebookRedirectUri(req);
 
     const authUrl = `https://www.facebook.com/${FACEBOOK_OAUTH_VERSION}/dialog/oauth?client_id=${encodeURIComponent(
@@ -1320,6 +1327,13 @@ const facebookAuthCallback = async (req, res) => {
       if (existingUser) {
         user = await User.linkFacebookAccount(existingUser.id, facebookId, avatarUrl);
       } else {
+        // Older login pages sent acceptedTerms automatically. Require explicit sign-up.
+        if (!facebookState.registration || !facebookState.acceptedTerms) {
+          return res.redirect(buildRedirectWithHash(redirectTarget, {
+            error: 'legal_consent_required',
+            message: SOCIAL_CONSENT_MESSAGE,
+          }));
+        }
         user = await User.createFromFacebook({
           facebookId,
           email,
@@ -1431,7 +1445,13 @@ const googleAuth = async (req, res) => {
         // Email đã tồn tại với password → Link Google vào account đó
         user = await User.linkGoogleAccount(existingUser.id, googleId, picture);
       } else {
-        // 3. Tạo user mới từ Google (cả từ trang /login và /register)
+        if (req.body.intent !== 'register' || req.body.ageConfirmed !== true || acceptedTerms !== true) {
+          return res.status(400).json({
+            success: false,
+            code: 'LEGAL_CONSENT_REQUIRED',
+            message: SOCIAL_CONSENT_MESSAGE,
+          });
+        }
         user = await User.createFromGoogle({
           googleId,
           email,

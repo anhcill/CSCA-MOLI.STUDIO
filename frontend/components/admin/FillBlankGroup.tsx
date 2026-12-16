@@ -252,8 +252,8 @@ export default function FillBlankGroup({
           </div>
         </div>
 
-        <div className="bg-green-50/60 border border-green-200 rounded-xl p-4">
-          <label className="block text-sm font-bold text-green-800 mb-2">
+        <div className="bg-green-50/60 dark:bg-green-950 border border-green-200 rounded-xl p-4">
+          <label className="block text-sm font-bold text-green-800 dark:text-green-200 mb-2">
             {group.clozeMode === 'passage' ? 'Đoạn văn điền từ' : 'Ghi chú nhóm'}
           </label>
           <textarea
@@ -346,11 +346,11 @@ export default function FillBlankGroup({
                 <button
                   type="button"
                   onClick={() => setExpandedItems((prev) => ({ ...prev, [item._localId]: !prev[item._localId] }))}
-                  className="w-full flex items-center justify-between px-4 py-3 bg-emerald-100/60 hover:bg-emerald-200/60 transition-colors text-left"
+                  className="w-full flex items-center justify-between px-4 py-3 bg-emerald-100/60 dark:bg-emerald-950 hover:bg-emerald-200/60 dark:hover:bg-emerald-900 transition-colors text-left"
                 >
-                  <span className="font-bold text-emerald-800 text-sm">{getItemLabel(index)}</span>
+                  <span className="font-bold text-emerald-800 dark:text-emerald-200 text-sm">{getItemLabel(index)}</span>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-emerald-600">
+                    <span className="text-xs text-emerald-600 dark:text-emerald-200">
                       Đáp án: {item.correctAnswerKey} - {currentAnswer?.textCn || currentAnswer?.text || 'chưa chọn'}
                     </span>
                     {isExpanded ? <FiChevronUp size={14} className="text-emerald-500" /> : <FiChevronDown size={14} className="text-emerald-500" />}

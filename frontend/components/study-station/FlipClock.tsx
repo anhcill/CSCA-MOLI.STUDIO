@@ -26,6 +26,7 @@ interface FlipClockProps {
   onSessionComplete?: (mode: 'work' | 'break', durationMinutes?: number) => void;
   className?: string;
   isCompact?: boolean;
+  variant?: 'default' | 'studio';
   studyGoal?: string;
   onEditGoal?: () => void;
   quote?: { text: string; author: string; originalChinese?: string };
@@ -165,7 +166,7 @@ function getFocusRankBadge(todayMinutes: number): { label: string; badgeClass: s
 }
 
 // ─── MECHANICAL FLIP DIGIT COMPONENT ──────────────────────────────────────────
-function FlipDigit({ digit, size = 'normal' }: { digit: string; size?: 'normal' | 'large' | 'compact' }) {
+function FlipDigit({ digit, size = 'normal' }: { digit: string; size?: 'normal' | 'large' | 'compact' | 'studio' }) {
   const [currentDigit, setCurrentDigit] = useState(digit);
   const [prevDigit, setPrevDigit] = useState(digit);
   const [isFlipping, setIsFlipping] = useState(false);
@@ -187,20 +188,22 @@ function FlipDigit({ digit, size = 'normal' }: { digit: string; size?: 'normal' 
       ? 'relative flex flex-col h-28 w-18 sm:h-44 sm:w-28 md:h-56 md:w-36 lg:h-64 lg:w-44 select-none font-mono font-black text-4xl sm:text-7xl md:text-8xl lg:text-9xl perspective-500 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.95)] rounded-2xl sm:rounded-3xl overflow-hidden ring-2 ring-white/20 bg-slate-900'
       : size === 'compact'
       ? 'relative flex flex-col h-11 w-7.5 sm:h-13 sm:w-9 select-none font-mono font-black text-lg sm:text-2xl perspective-500 shadow-md rounded-lg overflow-hidden ring-1 ring-white/15 bg-slate-900'
+      : size === 'studio'
+      ? 'relative flex flex-col h-[74px] w-[54px] sm:h-[80px] sm:w-[58px] select-none font-sans font-black text-4xl sm:text-[42px] leading-none tabular-nums perspective-500 shadow-[0_12px_28px_-8px_rgba(0,0,0,0.85)] rounded-xl overflow-hidden ring-1 ring-white/10 bg-slate-900'
       : 'relative flex flex-col h-18 w-12 sm:h-24 sm:w-16 md:h-28 md:w-20 select-none font-mono font-black text-3xl sm:text-5xl md:text-6xl perspective-500 shadow-2xl rounded-2xl overflow-hidden ring-1 ring-white/20 bg-slate-900';
 
   const notchClasses =
     size === 'large'
       ? 'h-3 w-1.5 sm:h-4 sm:w-2 rounded-r-full bg-slate-950 z-30 ring-1 ring-white/20'
-      : size === 'compact'
-      ? 'h-1.5 w-0.5 rounded-r-full bg-slate-950 z-30 ring-1 ring-white/15'
+      : size === 'compact' || size === 'studio'
+      ? 'h-2 w-0.5 rounded-r-full bg-slate-950 z-30 ring-1 ring-white/15'
       : 'h-2.5 w-1 rounded-r-full bg-slate-950 z-30 ring-1 ring-white/20';
 
   const notchRightClasses =
     size === 'large'
       ? 'h-3 w-1.5 sm:h-4 sm:w-2 rounded-l-full bg-slate-950 z-30 ring-1 ring-white/20'
-      : size === 'compact'
-      ? 'h-1.5 w-0.5 rounded-l-full bg-slate-950 z-30 ring-1 ring-white/15'
+      : size === 'compact' || size === 'studio'
+      ? 'h-2 w-0.5 rounded-l-full bg-slate-950 z-30 ring-1 ring-white/15'
       : 'h-2.5 w-1 rounded-l-full bg-slate-950 z-30 ring-1 ring-white/20';
 
   return (
@@ -262,11 +265,13 @@ export default function FlipClock({
   onSessionComplete,
   className = '',
   isCompact = false,
+  variant = 'default',
   studyGoal,
   onEditGoal,
   quote,
   onNextQuote,
 }: FlipClockProps) {
+  const isStudio = variant === 'studio';
   // Preset options
   const PRESET_DURATIONS = [
     { label: '15p', minutes: 15, tag: 'Khởi động' },
@@ -535,32 +540,32 @@ export default function FlipClock({
     <>
       {/* ─── STANDARD EMBEDDED FLIP CLOCK CARD ─────────────────────────────── */}
       <div
-        className={`rounded-3xl border border-white/15 bg-gradient-to-b from-slate-900/90 to-slate-950/90 ${
-          isCompact ? 'p-3.5 sm:p-4' : 'p-5'
-        } shadow-2xl backdrop-blur-md transition-all ${className}`}
+        className={`rounded-3xl border border-white/10 bg-slate-900/75 ${
+          isCompact ? 'p-3.5 sm:p-4' : isStudio ? 'p-4 sm:p-5' : 'p-5'
+        } shadow-2xl shadow-black/40 backdrop-blur-xl transition-all ${className}`}
       >
         {/* Top Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <span className="relative flex h-2.5 w-2.5 sm:h-3 sm:w-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
               <span
                 className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${
                   isRunning ? (mode === 'work' ? 'bg-rose-400' : 'bg-emerald-400') : 'bg-slate-400'
                 }`}
               />
               <span
-                className={`relative inline-flex h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full ${
+                className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
                   isRunning ? (mode === 'work' ? 'bg-rose-500' : 'bg-emerald-500') : 'bg-slate-500'
                 }`}
               />
             </span>
-            <h3 className={`${isCompact ? 'text-xs' : 'text-sm'} font-extrabold text-white tracking-wide truncate`}>
-              Đồng Hồ Lật Pomodoro
+            <h3 className={`${isCompact || isStudio ? 'text-xs' : 'text-sm'} font-extrabold text-white tracking-wide truncate`}>
+              {isStudio ? 'Pomodoro' : 'Đồng Hồ Lật Pomodoro'}
             </h3>
           </div>
 
           {/* Mode pill, Settings button & Fullscreen button */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -569,13 +574,13 @@ export default function FlipClock({
                 setIsRunning(false);
                 setTimeLeft(nextMode === 'work' ? workMinutes * 60 : breakMinutes * 60);
               }}
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-black transition-all ${
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition-all ${
                 mode === 'work'
-                  ? 'bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/40 hover:bg-rose-500/30'
-                  : 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/40 hover:bg-emerald-500/30'
+                  ? 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/35 hover:bg-rose-500/25'
+                  : 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/35 hover:bg-emerald-500/25'
               }`}
             >
-              {mode === 'work' ? '🎯 Tập Trung' : '☕ Giải Lao'}
+              {mode === 'work' ? 'Tập trung' : 'Giải lao'}
             </button>
 
             <button
@@ -604,69 +609,76 @@ export default function FlipClock({
         </div>
 
         {/* Mechanical Flip Clock Display */}
-        <div className={`${isCompact ? 'my-3' : 'my-5'} flex flex-col items-center justify-center`}>
-          <div className="flex items-center gap-1.5 sm:gap-3 md:gap-4">
+        <div className={`relative ${isCompact ? 'my-3' : isStudio ? 'my-5' : 'my-5'} flex flex-col items-center justify-center`}>
+          {isStudio && (
+            <div className="pointer-events-none absolute inset-x-10 top-1/2 -translate-y-1/2 h-16 rounded-full bg-violet-600/15 blur-2xl" />
+          )}
+          <div className={`relative flex items-center ${isStudio ? 'gap-2.5' : 'gap-1.5 sm:gap-3 md:gap-4'}`}>
             {/* Minutes Digits */}
-            <div className="flex gap-1 sm:gap-1.5">
-              <FlipDigit digit={m1} size={isCompact ? 'compact' : 'normal'} />
-              <FlipDigit digit={m2} size={isCompact ? 'compact' : 'normal'} />
+            <div className="flex gap-1.5">
+              <FlipDigit digit={m1} size={isCompact ? 'compact' : isStudio ? 'studio' : 'normal'} />
+              <FlipDigit digit={m2} size={isCompact ? 'compact' : isStudio ? 'studio' : 'normal'} />
             </div>
 
             {/* Colon Separator */}
-            <div className={`flex flex-col ${isCompact ? 'gap-1.5 py-1' : 'gap-2 sm:gap-3 py-2'}`}>
+            <div className={`flex flex-col ${isCompact ? 'gap-1.5 py-1' : isStudio ? 'gap-2 py-1' : 'gap-2 sm:gap-3 py-2'}`}>
               <span
-                className={`${isCompact ? 'h-1.5 w-1.5' : 'h-2.5 w-2.5 sm:h-3.5 sm:w-3.5'} rounded-full bg-violet-400 shadow-[0_0_12px_rgba(167,139,250,0.8)] ${
+                className={`${isCompact ? 'h-1.5 w-1.5' : isStudio ? 'h-2 w-2' : 'h-2.5 w-2.5 sm:h-3.5 sm:w-3.5'} rounded-full bg-violet-400 shadow-[0_0_10px_rgba(167,139,250,0.8)] ${
                   isRunning ? 'animate-pulse' : ''
                 }`}
               />
               <span
-                className={`${isCompact ? 'h-1.5 w-1.5' : 'h-2.5 w-2.5 sm:h-3.5 sm:w-3.5'} rounded-full bg-violet-400 shadow-[0_0_12px_rgba(167,139,250,0.8)] ${
+                className={`${isCompact ? 'h-1.5 w-1.5' : isStudio ? 'h-2 w-2' : 'h-2.5 w-2.5 sm:h-3.5 sm:w-3.5'} rounded-full bg-violet-400 shadow-[0_0_10px_rgba(167,139,250,0.8)] ${
                   isRunning ? 'animate-pulse' : ''
                 }`}
               />
             </div>
 
             {/* Seconds Digits */}
-            <div className="flex gap-1 sm:gap-1.5">
-              <FlipDigit digit={s1} size={isCompact ? 'compact' : 'normal'} />
-              <FlipDigit digit={s2} size={isCompact ? 'compact' : 'normal'} />
+            <div className="flex gap-1.5">
+              <FlipDigit digit={s1} size={isCompact ? 'compact' : isStudio ? 'studio' : 'normal'} />
+              <FlipDigit digit={s2} size={isCompact ? 'compact' : isStudio ? 'studio' : 'normal'} />
             </div>
           </div>
 
-          <div className={`mt-1.5 flex items-center justify-between w-full ${isCompact ? 'max-w-[190px] text-[10px]' : 'max-w-[240px] sm:max-w-[310px] text-[11px]'} px-2 font-black uppercase tracking-widest text-slate-400`}>
-            <span>Phút</span>
-            <span>Giây</span>
-          </div>
+          {!isStudio && (
+            <div className={`mt-1.5 flex items-center justify-between w-full ${isCompact ? 'max-w-[190px] text-[10px]' : 'max-w-[240px] sm:max-w-[310px] text-[11px]'} px-2 font-black uppercase tracking-widest text-slate-400`}>
+              <span>Phút</span>
+              <span>Giây</span>
+            </div>
+          )}
         </div>
 
         {/* Quick Presets */}
-        <div className={isCompact ? 'mb-2.5' : 'mb-4'}>
-          <div className="flex items-center justify-between mb-1 px-0.5">
-            <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              Thời lượng:
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => adjustMinutes(-5)}
-                className="rounded-lg bg-white/5 p-0.5 text-slate-300 hover:bg-white/10 text-xs"
-                title="Giảm 5 phút"
-              >
-                <FiMinus />
-              </button>
-              <span className="text-xs font-black text-violet-400 px-1">{workMinutes}p</span>
-              <button
-                type="button"
-                onClick={() => adjustMinutes(5)}
-                className="rounded-lg bg-white/5 p-0.5 text-slate-300 hover:bg-white/10 text-xs"
-                title="Tăng 5 phút"
-              >
-                <FiPlus />
-              </button>
+        <div className={isCompact || isStudio ? 'mb-3' : 'mb-4'}>
+          {!isStudio && (
+            <div className="flex items-center justify-between mb-1 px-0.5">
+              <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Thời lượng:
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => adjustMinutes(-5)}
+                  className="rounded-lg bg-white/5 p-0.5 text-slate-300 hover:bg-white/10 text-xs"
+                  title="Giảm 5 phút"
+                >
+                  <FiMinus />
+                </button>
+                <span className="text-xs font-black text-violet-400 px-1">{workMinutes}p</span>
+                <button
+                  type="button"
+                  onClick={() => adjustMinutes(5)}
+                  className="rounded-lg bg-white/5 p-0.5 text-slate-300 hover:bg-white/10 text-xs"
+                  title="Tăng 5 phút"
+                >
+                  <FiPlus />
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-5 gap-1.5">
             {PRESET_DURATIONS.map((preset) => {
               const active = workMinutes === preset.minutes;
               return (
@@ -674,10 +686,10 @@ export default function FlipClock({
                   key={preset.minutes}
                   type="button"
                   onClick={() => handleSelectWorkMinutes(preset.minutes)}
-                  className={`rounded-xl ${isCompact ? 'py-1 text-[10px]' : 'py-1.5 text-xs'} font-black transition-all ${
+                  className={`rounded-xl ${isCompact || isStudio ? 'py-1.5 text-[11px]' : 'py-1.5 text-xs'} font-bold transition-all ${
                     active
-                      ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-600/30 ring-1 ring-violet-400'
-                      : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
+                      ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-600/30 ring-1 ring-violet-400/40'
+                      : 'border border-white/5 bg-white/[0.04] text-slate-400 hover:bg-white/10 hover:text-white'
                   }`}
                   title={preset.tag}
                 >
@@ -752,19 +764,19 @@ export default function FlipClock({
         )}
 
         {/* Action Buttons */}
-        <div className={`flex items-center justify-center ${isCompact ? 'gap-2' : 'gap-3'}`}>
+        <div className={`flex items-center justify-center ${isCompact || isStudio ? 'gap-2' : 'gap-3'}`}>
           <button
             type="button"
             onClick={() => setIsRunning((prev) => !prev)}
             className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl ${
-              isCompact ? 'py-2 text-xs' : 'py-3 text-xs'
-            } font-black uppercase tracking-wider text-white shadow-xl transition-all active:scale-95 ${
+              isCompact ? 'py-2 text-xs' : isStudio ? 'py-2.5 text-xs' : 'py-3 text-xs'
+            } font-black uppercase tracking-wider text-white shadow-lg transition-all active:scale-95 ${
               isRunning
-                ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
-                : 'bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 hover:brightness-110 shadow-violet-600/30'
+                ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/25'
+                : 'bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 hover:brightness-110 shadow-violet-600/25'
             }`}
           >
-            {isRunning ? <FiPause className={isCompact ? 'text-sm' : 'text-base'} /> : <FiPlay className={isCompact ? 'text-sm' : 'text-base'} />}
+            {isRunning ? <FiPause className="text-sm" /> : <FiPlay className="text-sm" />}
             <span>{isRunning ? 'Tạm Dừng' : 'Bắt Đầu'}</span>
           </button>
 
@@ -772,45 +784,47 @@ export default function FlipClock({
             type="button"
             onClick={handleReset}
             className={`rounded-xl border border-white/10 bg-white/5 ${
-              isCompact ? 'p-2' : 'p-3'
+              isCompact ? 'p-2' : isStudio ? 'p-2.5' : 'p-3'
             } text-slate-300 transition-all hover:bg-white/10 hover:text-white active:scale-95`}
             title="Đặt lại đồng hồ"
           >
-            <FiRotateCcw className={isCompact ? 'text-sm' : 'text-base'} />
+            <FiRotateCcw className="text-sm" />
           </button>
         </div>
 
         {/* ─── CSCA BREAK-TIME MINI FLASHCARDS TOGGLE & CAROUSEL ─────────────── */}
-        <div className="mt-3.5">
+        <div className="mt-3">
           {mode === 'break' && !showQuickCards && (
             <div className="mb-2 flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-200">
-              <span>☕ Đang giải lao! Tranh thủ nhẩm 1–2 công thức CSCA nhé?</span>
+              <span>☕ Giải lao — nhẩm nhanh 1 thẻ công thức CSCA?</span>
               <button
                 type="button"
                 onClick={() => setShowQuickCards(true)}
-                className="ml-2 shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-500 transition-colors"
+                className="ml-2 shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500 transition-colors"
               >
-                Mở thẻ ngay
+                Mở thẻ
               </button>
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => setShowQuickCards((prev) => !prev)}
-            className={`w-full flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-extrabold transition-all ${
-              showQuickCards
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300 shadow-sm'
-                : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
-            }`}
-          >
-            <span className="flex items-center gap-1.5 truncate">
-              <span>⚡ Nhẩm nhanh Kiến thức CSCA khi giải lao</span>
-            </span>
-            <span className="ml-2 shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200">
-              {showQuickCards ? 'Thu gọn ▲' : `${CSCA_QUICK_CARDS.length} thẻ ▼`}
-            </span>
-          </button>
+          {!isStudio && (
+            <button
+              type="button"
+              onClick={() => setShowQuickCards((prev) => !prev)}
+              className={`w-full flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-extrabold transition-all ${
+                showQuickCards
+                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300 shadow-sm'
+                  : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <span>⚡ Nhẩm nhanh Kiến thức CSCA khi giải lao</span>
+              </span>
+              <span className="ml-2 shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200">
+                {showQuickCards ? 'Thu gọn ▲' : `${CSCA_QUICK_CARDS.length} thẻ ▼`}
+              </span>
+            </button>
+          )}
 
           {showQuickCards && (
             <div className="mt-2.5 rounded-2xl border border-amber-500/30 bg-gradient-to-br from-slate-900 via-slate-900/95 to-indigo-950/50 p-3.5 text-left shadow-xl animate-in fade-in">
@@ -906,8 +920,8 @@ export default function FlipClock({
           )}
         </div>
 
-        {/* Integrated Goal & Quote Bar */}
-        {(studyGoal !== undefined || quote !== undefined) && (
+        {/* Integrated Goal & Quote Bar (hidden in compact studio sidebar to keep focus clean) */}
+        {!isStudio && (studyGoal !== undefined || quote !== undefined) && (
           <div className="mt-4 pt-3.5 border-t border-white/10 grid grid-cols-1 md:grid-cols-2 gap-3 text-left">
             {/* Mục tiêu hôm nay */}
             <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-3 sm:p-3.5 flex flex-col justify-between">
@@ -981,21 +995,37 @@ export default function FlipClock({
         {/* Footer info with Persistent Daily Stats & Rank Badge */}
         <div
           className={`${
-            isCompact ? 'mt-2.5 pt-2 text-[10px]' : 'mt-4 pt-3 text-xs'
+            isCompact || isStudio ? 'mt-3 pt-2.5 text-[11px]' : 'mt-4 pt-3 text-xs'
           } flex flex-wrap items-center justify-between gap-2 border-t border-white/10 text-slate-400`}
         >
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span>Đã hoàn thành hôm nay:</span>
-            <span className="font-extrabold text-violet-400">
-              {completedSessions} chu kỳ ({todayMinutes} phút tập trung)
+          <div className="flex items-center gap-1.5">
+            <span>Hôm nay:</span>
+            <span className="font-bold text-violet-300">
+              {completedSessions} ca • {todayMinutes}p
             </span>
           </div>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${rankBadge.badgeClass}`}
-            title="Huy hiệu kỷ luật hôm nay (tự động lưu cả khi tải lại trang)"
-          >
-            {rankBadge.label}
-          </span>
+          <div className="flex items-center gap-1.5">
+            {isStudio && (
+              <button
+                type="button"
+                onClick={() => setShowQuickCards((prev) => !prev)}
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition-colors ${
+                  showQuickCards
+                    ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                    : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+                title="Mở thẻ công thức ôn nhanh CSCA"
+              >
+                ⚡ Thẻ ôn ({CSCA_QUICK_CARDS.length})
+              </button>
+            )}
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${rankBadge.badgeClass}`}
+              title="Huy hiệu kỷ luật hôm nay (tự động lưu cả khi tải lại trang)"
+            >
+              {rankBadge.label}
+            </span>
+          </div>
         </div>
       </div>
 

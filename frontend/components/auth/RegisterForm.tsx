@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { FiAlertCircle, FiArrowRight, FiEye, FiEyeOff, FiLock, FiMail, FiUser } from 'react-icons/fi';
@@ -32,7 +32,13 @@ export default function RegisterForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [termsModalType, setTermsModalType] = useState<'terms' | 'privacy'>('terms');
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [needsRegistration, setNeedsRegistration] = useState(false);
+
+  useEffect(() => {
+    setNeedsRegistration(new URLSearchParams(window.location.search).get('reason') === 'consent');
+  }, []);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
@@ -48,7 +54,8 @@ export default function RegisterForm() {
   };
 
   const ensureTermsAccepted = () => {
-    if (acceptedTerms) return true;
+    if (acceptedTerms && ageConfirmed) return true;
+    if (!ageConfirmed) { setErrors({ general: t("auth.ageRequired") }); return false; }
     const message = t('auth.registerTermsRequired');
     setErrors({ general: message, terms: message });
     return false;
@@ -82,6 +89,7 @@ export default function RegisterForm() {
     } else if (formData.password !== formData.confirmPassword) {
       newErrors.confirmPassword = t('auth.passwordMismatch');
     }
+    if (!ageConfirmed) newErrors.general = t("auth.ageRequired");
     if (!acceptedTerms) {
       newErrors.terms = 'Bạn cần đồng ý Điều khoản sử dụng và Chính sách bảo mật.';
     }
@@ -109,6 +117,7 @@ export default function RegisterForm() {
         password: formData.password,
         full_name: fullName || username,
         acceptedTerms,
+        ageConfirmed,
         turnstileToken,
       });
       if (response.success && response.data) {
@@ -152,7 +161,9 @@ export default function RegisterForm() {
     try {
       const response = await googleAuth({
         accessToken,
-        acceptedTerms: true,
+        acceptedTerms,
+        ageConfirmed,
+        intent: 'register',
       });
       if (response.success && response.data) {
         const { user: loginUser, token, refreshToken } = response.data;
@@ -205,7 +216,7 @@ export default function RegisterForm() {
     setErrors({});
 
     const redirect = `${window.location.origin}/auth/facebook/callback`;
-    const authUrl = `/api/auth/facebook?redirect=${encodeURIComponent(redirect)}&acceptedTerms=true`;
+    const authUrl = `/api/auth/facebook?redirect=${encodeURIComponent(redirect)}&intent=register&ageConfirmed=${ageConfirmed}&acceptedTerms=${acceptedTerms}`;
     window.location.href = authUrl;
   };
 
@@ -215,7 +226,7 @@ export default function RegisterForm() {
         <div className="mx-auto mb-4 h-1.5 w-16 rounded-full bg-gradient-to-r from-[#df1f24] to-[#f2a34a]" />
         <h1 className="text-3xl font-black tracking-tight text-[#2d2926] sm:text-4xl">{t('auth.registerTitle')}</h1>
         <p className="mx-auto mt-3 max-w-sm text-sm font-semibold leading-relaxed text-[#3f352f]">
-          {t('auth.registerSubtitle')}
+          {needsRegistration ? t('auth.socialRegistrationRequired') : t('auth.registerSubtitle')}
         </p>
       </div>
 
@@ -344,10 +355,15 @@ export default function RegisterForm() {
           {errors.confirmPassword && <p className="mt-1.5 text-sm text-red-600">{errors.confirmPassword}</p>}
         </div>
 
-        <div className="flex items-start rounded-2xl border border-white/60 bg-white/35 p-3">
+        <div className="rounded-2xl bg-white/60 dark:bg-slate-900 p-3 text-sm text-stone-800">
+          <label className="flex items-center gap-2 font-semibold"><input type="checkbox" required checked={ageConfirmed} onChange={e => setAgeConfirmed(e.target.checked)} />{t("auth.ageConfirm")}</label>
+          <p className="mt-1 text-xs">{t("auth.ageRequired")} <a className="underline" href="mailto:khlyp05@gmail.com">khlyp05@gmail.com</a></p>
+        </div>
+        <div className="flex items-start rounded-2xl border border-white/60 bg-white/35 dark:bg-slate-900 dark:border-slate-700 p-3">
           <input
             type="checkbox"
             id="terms"
+            required
             checked={acceptedTerms}
             onChange={(event) => {
               const checked = event.target.checked;
@@ -364,12 +380,12 @@ export default function RegisterForm() {
             }}
             className="mt-0.5 h-4 w-4 rounded border-[#d8bca0] text-[#c1121f] focus:ring-[#c1121f]"
           />
-          <label htmlFor="terms" className="ml-2 text-sm font-semibold leading-relaxed text-[#44372f]">
+          <label htmlFor="terms" className="ml-2 text-sm font-semibold leading-relaxed text-[#44372f] dark:text-slate-100">
             {t('auth.registerConsentPrefix')}{' '}
             <button
               type="button"
               onClick={() => { setTermsModalType('terms'); setShowTermsModal(true); }}
-              className="font-bold text-[#bd111c] hover:text-[#8d0d14] hover:underline"
+              className="font-bold text-[#bd111c] hover:text-[#8d0d14] hover:underline dark:text-rose-300 dark:hover:text-rose-200"
             >
               {t('auth.terms')}
             </button>
@@ -377,13 +393,14 @@ export default function RegisterForm() {
             <button
               type="button"
               onClick={() => { setTermsModalType('privacy'); setShowTermsModal(true); }}
-              className="font-bold text-[#bd111c] hover:text-[#8d0d14] hover:underline"
+              className="font-bold text-[#bd111c] hover:text-[#8d0d14] hover:underline dark:text-rose-300 dark:hover:text-rose-200"
             >
               {t('auth.privacy')}
             </button>
             {/^[.,。]/.test(t('auth.consentSuffix').trim()) ? t('auth.consentSuffix').trim() : ` ${t('auth.consentSuffix').trim()}`}
           </label>
         </div>
+        <p className="text-xs leading-relaxed text-[#59493e]">{t('auth.registrationPurpose')}</p>
         {errors.terms && <p className="-mt-2 text-sm font-semibold text-red-600">{errors.terms}</p>}
 
         {isTurnstileEnabled && (

@@ -1074,10 +1074,9 @@ async function askMoliPet(req, res) {
       });
     }
 
-    const displayName = req.user.full_name || req.user.display_name || req.user.username || 'ban';
     const safePetName = String(petName || 'Moly').trim().slice(0, 24) || 'Moly';
     const safeMood = String(mood || 'friendly').trim().slice(0, 32) || 'friendly';
-    const safePage = String(page || '').trim().slice(0, 120);
+    const safePage = String(page || '').split(/[?#]/)[0].trim().slice(0, 120);
     const safePageType = String(pageType || '').trim().slice(0, 80);
     const safeSubject = String(subject || '').trim().slice(0, 80);
     const safeRouteHint = String(routeHint || '').trim().slice(0, 240);
@@ -1085,7 +1084,6 @@ async function askMoliPet(req, res) {
 
     const petContext = {
       petName: safePetName,
-      userName: displayName,
       page: safePage,
       pageType: safePageType,
       subject: safeSubject,

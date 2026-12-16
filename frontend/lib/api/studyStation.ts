@@ -102,6 +102,27 @@ export async function getStationVideos(): Promise<StationVideoDTO[]> {
   }
 }
 
+export interface ResolvedTikTokVideo {
+  id: string;
+  canonicalUrl: string;
+  title: string;
+  creator: string;
+  creatorHandle: string;
+  category: 'discipline' | 'exam' | 'tips' | 'scholarship' | string;
+  thumbnailUrl?: string | null;
+}
+
+/**
+ * Tự động giải mọi loại link TikTok (vt.tiktok.com, vm.tiktok.com, /t/..., link đầy đủ, ID)
+ */
+export async function resolveStationVideoApi(url: string): Promise<ResolvedTikTokVideo> {
+  const res = await axios.post('/study-station/videos/resolve', { url });
+  if (res.data?.success && res.data?.data?.id) {
+    return res.data.data;
+  }
+  throw new Error(res.data?.message || 'Không nhận diện được link TikTok này');
+}
+
 /**
  * Thêm / chia sẻ video TikTok mới lên Trạm Động Lực (lưu vào SQL database)
  */

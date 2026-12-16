@@ -10,7 +10,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     <div className="border border-gray-200 rounded-xl overflow-hidden mb-4">
       <button
         onClick={() => setOpen(v => !v)}
-        className="w-full flex items-center justify-between px-5 py-4 bg-white hover:bg-gray-50 transition-colors text-left"
+        className="w-full flex items-center justify-between px-5 py-4 bg-white hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors text-left"
       >
         <span className="font-semibold text-gray-900">{title}</span>
         {open ? <FiChevronUp className="text-gray-400 shrink-0" size={16} /> : <FiChevronDown className="text-gray-400 shrink-0" size={16} />}
@@ -37,11 +37,11 @@ export default function TermsPage() {
         {/* Hero */}
         <div className="mb-8 flex items-center gap-4">
           <div className="w-14 h-14 bg-blue-100 rounded-2xl flex items-center justify-center shrink-0">
-            <FiFileText className="text-blue-600" size={26} />
+            <FiFileText className="text-blue-600 dark:text-blue-300" size={26} />
           </div>
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Điều khoản sử dụng</h1>
-            <p className="text-sm text-gray-500 mt-1">Cập nhật lần cuối: Tháng 4 năm 2026</p>
+            <p className="text-sm text-gray-500 mt-1">Cập nhật ngày 16/12/2026</p>
           </div>
         </div>
 
@@ -114,7 +114,7 @@ export default function TermsPage() {
 
         <Section title="8. Thay đổi điều khoản">
           <p>
-            Chúng tôi bảo lưu quyền thay đổi Điều khoản sử dụng này bất cứ lúc nào. Các thay đổi sẽ có hiệu lực ngay khi được đăng tải trên trang này. Nếu thay đổi quan trọng, chúng tôi sẽ thông báo qua email hoặc thông báo trên nền tảng. Việc tiếp tục sử dụng sau khi thay đổi đồng nghĩa với việc bạn chấp nhận các điều khoản mới.
+            Chúng tôi bảo lưu quyền thay đổi Điều khoản sử dụng này bất cứ lúc nào. Các thay đổi sẽ có hiệu lực ngay khi được đăng tải trên trang này. Nếu thay đổi quan trọng, chúng tôi sẽ thông báo qua email hoặc thông báo trên nền tảng. Khi cần sự đồng ý để xử lý dữ liệu cho mục đích mới, Moly sẽ hỏi bạn trước.
           </p>
         </Section>
 

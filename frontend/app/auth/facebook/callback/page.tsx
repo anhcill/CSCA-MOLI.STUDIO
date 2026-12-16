@@ -41,6 +41,10 @@ export default function FacebookCallbackPage() {
     }
 
     if (payload.error) {
+      if (payload.error === 'legal_consent_required') {
+        router.replace('/register?reason=consent');
+        return;
+      }
       if (payload.error === 'device_limit_reached' && payload.requestToken) {
         router.replace(`/login?deviceRequest=${encodeURIComponent(payload.requestToken)}`);
         return;

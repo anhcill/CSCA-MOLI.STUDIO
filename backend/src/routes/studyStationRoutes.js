@@ -3,6 +3,7 @@ const router = express.Router();
 const { optionalAuth } = require('../middleware/authMiddleware');
 const {
   getStationVideos,
+  resolveStationVideo,
   createStationVideo,
   likeStationVideo,
   deleteStationVideo,
@@ -22,6 +23,7 @@ const {
 
 // ── Shared Motivation TikTok Videos (SQL persistence across all users) ──
 router.get('/videos', getStationVideos);
+router.post('/videos/resolve', optionalAuth, resolveStationVideo);
 router.post('/videos', optionalAuth, createStationVideo);
 router.post('/videos/:id/like', optionalAuth, likeStationVideo);
 router.delete('/videos/:id', optionalAuth, deleteStationVideo);

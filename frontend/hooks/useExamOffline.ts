@@ -56,6 +56,28 @@ interface UseExamOfflineReturn {
   clearDraft: () => Promise<void>;
 }
 
+const TRANSIENT_HTTP_STATUSES = new Set([429, 502, 503, 504]);
+
+function isTransientHttpError(err: any): boolean {
+  const status = err?.response?.status;
+  return typeof status === 'number' && TRANSIENT_HTTP_STATUSES.has(status);
+}
+
+function getRetryDelayMs(err: any, attemptIndex: number): number {
+  const retryAfterHeader = err?.response?.headers?.['retry-after'];
+  if (retryAfterHeader) {
+    const parsedSeconds = Number.parseFloat(String(retryAfterHeader));
+    if (Number.isFinite(parsedSeconds) && parsedSeconds > 0) {
+      return Math.min(Math.max(Math.round(parsedSeconds * 1000), 1000), 5000);
+    }
+  }
+  return Math.min(1200 * (attemptIndex + 1), 4000);
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export function useExamOffline(opts: UseExamOfflineOptions): UseExamOfflineReturn {
   const { examId, attemptId, practiceMode, selectedAnswers, timeLeft, started } = opts;
 
@@ -157,8 +179,8 @@ export function useExamOffline(opts: UseExamOfflineOptions): UseExamOfflineRetur
     try {
       return await examApi.saveAnswer(attemptId, questionId, answerKey, timeSpent, essayAnswer, practiceMode);
     } catch (err: any) {
-      // Network error → queue
-      if (!err.response) {
+      // Network error or transient server throttle/gateway error → queue safely
+      if (!err.response || isTransientHttpError(err)) {
         await enqueueSync({
           type: 'answer_changed',
           attemptId,
@@ -193,22 +215,35 @@ export function useExamOffline(opts: UseExamOfflineOptions): UseExamOfflineRetur
       return { queued: true };
     }
 
-    try {
-      return await examApi.submitExam(attemptId);
-    } catch (err: any) {
-      if (!err.response) {
-        await enqueueSync({
-          type: 'submit_attempt',
-          attemptId,
-          createdAt: Date.now(),
-          retryCount: 0,
-          status: 'pending',
-        });
-        await refreshPendingCount();
-        return { queued: true };
+    const MAX_SUBMIT_ATTEMPTS = 3;
+    let lastError: any = null;
+
+    for (let attemptIndex = 0; attemptIndex < MAX_SUBMIT_ATTEMPTS; attemptIndex++) {
+      try {
+        return await examApi.submitExam(attemptId);
+      } catch (err: any) {
+        lastError = err;
+        if (!err.response) {
+          await enqueueSync({
+            type: 'submit_attempt',
+            attemptId,
+            createdAt: Date.now(),
+            retryCount: 0,
+            status: 'pending',
+          });
+          await refreshPendingCount();
+          return { queued: true };
+        }
+
+        if (isTransientHttpError(err) && attemptIndex < MAX_SUBMIT_ATTEMPTS - 1) {
+          await waitMs(getRetryDelayMs(err, attemptIndex));
+          continue;
+        }
+        throw err;
       }
-      throw err;
     }
+
+    throw lastError;
   }, [attemptId, refreshPendingCount]);
 
   const flushQueue = useCallback(async () => {

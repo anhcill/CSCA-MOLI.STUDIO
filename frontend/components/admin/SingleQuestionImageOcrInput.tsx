@@ -68,11 +68,11 @@ export default function SingleQuestionImageOcrInput({
       />
 
       {(previewUrl || fileName) && (
-        <div className="mt-3 flex items-center gap-3 rounded-lg border border-amber-100 bg-amber-50/70 p-2">
+        <div className="mt-3 flex items-center gap-3 rounded-lg border border-amber-100 bg-amber-50/70 dark:bg-amber-950 p-2">
           {previewUrl && (
             <img src={previewUrl} alt="Ảnh OCR" className="h-14 w-20 rounded border border-amber-100 bg-white object-contain" />
           )}
-          <div className="min-w-0 text-xs text-amber-800">
+          <div className="min-w-0 text-xs text-amber-800 dark:text-amber-200">
             <p className="truncate font-semibold">{fileName}</p>
             <p>{loading ? 'Đang đọc chữ và công thức...' : 'Đã lấy text OCR, kiểm tra rồi tách vào form.'}</p>
           </div>

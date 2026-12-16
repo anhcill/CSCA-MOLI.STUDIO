@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Inter, Plus_Jakarta_Sans, Noto_Sans_SC } from "next/font/google";
 import Providers from "@/components/layout/Providers";
+import { AnalyticsConsent } from "@/components/privacy/AnalyticsConsent";
 import ClientShell from "@/components/layout/ClientShell";
 import GlobalFeedbackBridge from "@/components/common/GlobalFeedbackBridge";
 import { getCanonicalSiteUrl } from "@/lib/seo/site";
@@ -98,19 +99,6 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-title" content="CSCA Moly" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon-v3.png" />
 
-        {/* Google Analytics */}
-        {gaId && (
-          <>
-            <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />
-            <script dangerouslySetInnerHTML={{
-              __html: `window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-              gtag('config', '${gaId}', { page_path: window.location.pathname });`
-            }} />
-          </>
-        )}
-
         {/* Schema.org - Website */}
         <script
           type="application/ld+json"
@@ -197,6 +185,7 @@ export default function RootLayout({
               {children}
               <GlobalFeedbackBridge />
             </ClientShell>
+            <AnalyticsConsent measurementId={gaId} />
           </Suspense>
         </Providers>
       </body>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import DeletionReview from '@/components/privacy/DeletionReview';
 import AdminLayout from '@/components/layout/AdminLayout';
 import { useAuthStore } from '@/lib/store/authStore';
 import {
@@ -283,8 +284,8 @@ function CourseAccessModal({
             </div>
           ) : (
             <>
-              <form onSubmit={handleGrant} className="space-y-4 rounded-2xl border border-teal-200 bg-teal-50/40 p-4">
-                <p className="text-xs font-black uppercase tracking-wider text-teal-800">
+              <form onSubmit={handleGrant} className="space-y-4 rounded-2xl border border-teal-200 bg-teal-50/40 dark:bg-teal-950 p-4">
+                <p className="text-xs font-black uppercase tracking-wider text-teal-800 dark:text-teal-200">
                   + Mở quyền khóa học mới / Gia hạn thêm
                 </p>
 
@@ -706,6 +707,7 @@ export default function AdminUsersPage() {
 
   return (
     <AdminLayout title="Quản lý Users" description={`${pagination.totalUsers} thành viên`}>
+      {canManageAdminScopes && <DeletionReview />}
       {/* Search + Stats */}
       <div className="flex flex-col sm:flex-row gap-4 mb-6">
         <div className="relative flex-1 max-w-md">

@@ -205,11 +205,11 @@ function SuccessContent() {
 
           {/* Expiry */}
           {result.data.vip_expires_at && (
-            <div className="flex items-center gap-3 bg-amber-100/80 rounded-2xl px-5 py-3 text-left">
-              <FaClock size={18} className="text-amber-600 shrink-0" />
+            <div className="flex items-center gap-3 bg-amber-100/80 dark:bg-amber-950 rounded-2xl px-5 py-3 text-left">
+              <FaClock size={18} className="text-amber-600 dark:text-amber-200 shrink-0" />
               <div>
-                <p className="text-xs text-amber-600 font-medium">Ngày hết hạn VIP</p>
-                <p className="text-sm font-bold text-amber-900">
+                <p className="text-xs text-amber-600 dark:text-amber-200 font-medium">Ngày hết hạn VIP</p>
+                <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
                   {new Date(result.data.vip_expires_at).toLocaleDateString('vi-VN', {
                     weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
                   })}

@@ -192,7 +192,7 @@ class User {
           name,
           picture,
           googleId,
-          picture || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=4F46E5&color=fff`,
+          picture || '/default-avatar.svg',
           termsVersion,
           privacyVersion,
         ]
@@ -257,7 +257,7 @@ class User {
           name,
           picture,
           facebookId,
-          picture || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1877F2&color=fff`,
+          picture || '/default-avatar.svg',
           termsVersion,
           privacyVersion,
         ]
@@ -319,7 +319,7 @@ class User {
           hashedPassword,
           full_name || username,
           role,
-          `https://ui-avatars.com/api/?name=${encodeURIComponent(username)}&background=4F46E5&color=fff`,
+          '/default-avatar.svg',
           termsVersion,
           privacyVersion,
         ]

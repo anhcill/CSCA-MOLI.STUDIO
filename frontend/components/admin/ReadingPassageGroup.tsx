@@ -186,13 +186,13 @@ export default function ReadingPassageGroup({
         <button
           type="button"
           onClick={() => toggleSub(sq._localId)}
-          className="w-full flex items-center justify-between px-4 py-3 bg-violet-100/60 hover:bg-violet-200/60 transition-colors text-left"
+          className="w-full flex items-center justify-between px-4 py-3 bg-violet-100/60 dark:bg-violet-950 hover:bg-violet-200/60 dark:hover:bg-violet-900 transition-colors text-left"
         >
-          <span className="font-bold text-violet-800 text-sm">
+          <span className="font-bold text-violet-800 dark:text-violet-200 text-sm">
             {getQuestionLabel(index)}
           </span>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-violet-600">
+            <span className="text-xs text-violet-600 dark:text-violet-200">
               {sq.questionTextCn || sq.questionText
                 ? sq.questionTextCn.slice(0, 40) + (sq.questionTextCn.length > 40 ? '...' : '')
                 : '— chưa nhập câu hỏi'}
@@ -440,8 +440,8 @@ export default function ReadingPassageGroup({
 
       <div className="p-6 space-y-5">
         {/* Passage text */}
-        <div className="bg-purple-50/60 border border-purple-200 rounded-xl p-4">
-          <label className="block text-sm font-bold text-purple-800 mb-2">
+        <div className="bg-purple-50/60 dark:bg-purple-950 border border-purple-200 rounded-xl p-4">
+          <label className="block text-sm font-bold text-purple-800 dark:text-purple-200 mb-2">
             📝 Đoạn văn đọc hiểu
           </label>
           <textarea

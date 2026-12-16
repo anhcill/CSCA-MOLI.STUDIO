@@ -508,11 +508,11 @@ export default function Page() {
                   </div>
                 </div>
                 <Card t="1. Từ khóa & ý định">
-                  <div className="mb-4 rounded-xl border border-fuchsia-100 bg-fuchsia-50/60 p-3">
-                    <p className="text-sm font-bold text-fuchsia-800">
+                  <div className="mb-4 rounded-xl border border-fuchsia-100 bg-fuchsia-50/60 dark:bg-fuchsia-950 p-3">
+                    <p className="text-sm font-bold text-fuchsia-800 dark:text-fuchsia-200">
                       Để AI tự lên cụm chủ đề đa dạng
                     </p>
-                    <p className="mb-2 text-xs text-fuchsia-600">
+                    <p className="mb-2 text-xs text-fuchsia-600 dark:text-fuchsia-200">
                       AI sẽ tránh từ khóa đã có và tạo 12 góc nội dung khác
                       nhau.
                     </p>

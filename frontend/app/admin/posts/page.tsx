@@ -20,7 +20,6 @@ interface Post {
     created_at: string;
     user_id: number;
     author_name: string;
-    author_email: string;
 }
 
 const LIMIT = 20;
@@ -157,7 +156,6 @@ export default function AdminPostsPage() {
                                                     </div>
                                                     <div>
                                                         <p className="font-medium text-gray-800 text-xs">{post.author_name || '—'}</p>
-                                                        <p className="text-gray-400 text-xs">{post.author_email || ''}</p>
                                                     </div>
                                                 </div>
                                             </td>

@@ -10,6 +10,14 @@ const db = require("./config/database");
 const { runOptimizations } = require("./config/migrations");
 const { aiRequestContextMiddleware } = require("./services/aiRequestContext");
 const { getHttpOrigin, parseFeatureFlag } = require("./utils/courseFeatureConfig");
+const {
+  parseTrustProxySetting,
+  ipOnlyKeyGenerator,
+  userOrIpKeyGenerator,
+  isExamSubmitPath,
+  isExamCriticalPath,
+  isStudyStationPath,
+} = require("./utils/requestRateLimit");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -35,8 +43,8 @@ function configureServerTimeouts(server) {
 // MIDDLEWARE
 // ====================================
 
-// Trust proxy (for rate limiting behind Vercel/Railway proxies)
-app.set("trust proxy", 1);
+// Trust proxy (Vercel rewrite -> Railway edge -> Express = 2 hops by default)
+app.set("trust proxy", parseTrustProxySetting(process.env.TRUST_PROXY_HOPS));
 
 const ALLOWED_ORIGINS = [
   'http://localhost:3000',
@@ -178,18 +186,73 @@ app.use(aiRequestContextMiddleware);
 // ====================================
 const isProduction = process.env.NODE_ENV === "production";
 const globalWindowMs = Number(process.env.RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000);
-const globalMax = Number(process.env.RATE_LIMIT_MAX || (isProduction ? 400 : 5000));
+const globalMax = Number(process.env.RATE_LIMIT_MAX || (isProduction ? 1000 : 5000));
+const examActivityMax = Number(process.env.EXAM_RATE_LIMIT_MAX || (isProduction ? 1500 : 10000));
+const examSubmitMax = Number(process.env.EXAM_SUBMIT_RATE_LIMIT_MAX || (isProduction ? 60 : 500));
+const studyStationMax = Number(process.env.STUDY_STATION_RATE_LIMIT_MAX || (isProduction ? 800 : 5000));
 
-// Global limiter: broad protection for all API routes.
+// Global limiter: keyed by verified userId (fallback real client IP) so shared
+// proxy / Wi-Fi / CGNAT users never throttle each other.
 const globalLimiter = rateLimit({
   windowMs: globalWindowMs,
   max: globalMax,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: (req) => req.method === "OPTIONS",
+  keyGenerator: userOrIpKeyGenerator,
+  validate: { keyGeneratorIpFallback: false, trustProxy: false },
+  skip: (req) =>
+    req.method === "OPTIONS" ||
+    isExamCriticalPath(req.path) ||
+    isStudyStationPath(req.path),
   message: {
     success: false,
     message: "Quá nhiều yêu cầu, vui lòng thử lại sau",
+  },
+});
+
+// Dedicated high-ceiling limiter for active exam answer saves & violations.
+const examActivityLimiter = rateLimit({
+  windowMs: globalWindowMs,
+  max: examActivityMax,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userOrIpKeyGenerator,
+  validate: { keyGeneratorIpFallback: false, trustProxy: false },
+  skip: (req) => req.method === "OPTIONS" || isExamSubmitPath(`/attempts${req.path}`),
+  message: {
+    success: false,
+    message: "Hệ thống đang quá tải tạm thời khi lưu bài. Vui lòng thử lại sau vài giây.",
+  },
+});
+
+// Dedicated isolated limiter for exam submissions so heavy answer-saving or
+// Study Station traffic can never block submitting an exam.
+const examSubmitLimiter = rateLimit({
+  windowMs: globalWindowMs,
+  max: examSubmitMax,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userOrIpKeyGenerator,
+  validate: { keyGeneratorIpFallback: false, trustProxy: false },
+  skip: (req) => req.method === "OPTIONS",
+  message: {
+    success: false,
+    message: "Bạn gửi yêu cầu nộp bài quá nhanh. Vui lòng chờ vài giây rồi thử lại.",
+  },
+});
+
+// Isolated limiter for Study Station HTTP fallback/actions so it never affects exams.
+const studyStationLimiter = rateLimit({
+  windowMs: globalWindowMs,
+  max: studyStationMax,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userOrIpKeyGenerator,
+  validate: { keyGeneratorIpFallback: false, trustProxy: false },
+  skip: (req) => req.method === "OPTIONS",
+  message: {
+    success: false,
+    message: "Trạm học tập đang đồng bộ quá nhanh, vui lòng thử lại sau giây lát.",
   },
 });
 
@@ -198,12 +261,14 @@ const authWindowMs = Number(
 );
 const authMax = Number(process.env.AUTH_RATE_LIMIT_MAX || (isProduction ? 40 : 400));
 
-// Strict auth limiter: only for brute-force sensitive auth endpoints.
+// Strict auth limiter: brute-force protection keyed by real client IP.
 const authLimiter = rateLimit({
   windowMs: authWindowMs,
   max: authMax,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: ipOnlyKeyGenerator,
+  validate: { keyGeneratorIpFallback: false, trustProxy: false },
   message: {
     success: false,
     message: "Quá nhiều yêu cầu xác thực, vui lòng thử lại sau 15 phút",
@@ -214,6 +279,9 @@ const authLimiter = rateLimit({
 });
 
 app.use("/api", globalLimiter);
+app.use("/api/attempts/:attemptId/submit", examSubmitLimiter);
+app.use("/api/attempts", examActivityLimiter);
+app.use("/api/study-station", studyStationLimiter);
 app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/mobile-login", authLimiter);
 app.use("/api/auth/register", authLimiter);

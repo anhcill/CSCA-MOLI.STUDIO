@@ -147,14 +147,14 @@ export default function SingleQuestionOcrPaste({ onApply, onClear }: SingleQuest
   };
 
   return (
-    <section className="rounded-lg border border-amber-200 bg-amber-50/70 p-3">
+    <section className="rounded-lg border border-amber-200 bg-amber-50/70 dark:bg-amber-950 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-amber-100 text-amber-700">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-amber-100 text-amber-700 dark:text-amber-200">
             <FiClipboard size={16} />
           </span>
           <div>
-            <h4 className="text-sm font-bold text-amber-900">Dán OCR 1 câu</h4>
+            <h4 className="text-sm font-bold text-amber-900 dark:text-amber-200">Dán OCR 1 câu</h4>
             <p className="text-xs text-amber-800">Dán ảnh hoặc text OCR để tự tách đề bài, lựa chọn, đáp án, giải thích.</p>
           </div>
         </div>

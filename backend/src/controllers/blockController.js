@@ -149,10 +149,10 @@ exports.getBlockList = async (req, res) => {
         fb.id,
         fb.blocked_id,
         fb.created_at,
-        u.username,
-        u.full_name,
-        u.avatar,
-        u.avatar_url,
+        CASE WHEN NOT u.under16 THEN u.username END as username,
+        CASE WHEN NOT u.under16 THEN u.full_name END as full_name,
+        CASE WHEN NOT u.under16 THEN u.avatar END as avatar,
+        CASE WHEN NOT u.under16 THEN u.avatar_url END as avatar_url,
         u.is_vip
       FROM forum_blocks fb
       JOIN users u ON fb.blocked_id = u.id

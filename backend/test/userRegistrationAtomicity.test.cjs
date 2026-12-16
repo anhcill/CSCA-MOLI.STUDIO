@@ -69,6 +69,7 @@ test('local registration stores server legal versions in the user insert transac
     const insert = state.statements.find(item => item.sql.startsWith('INSERT INTO users'));
     assert.match(insert.sql, /terms_accepted_at, terms_version, privacy_version/);
     assert.deepEqual(insert.params.slice(-2), ['2026-04', '2026-04']);
+    assert.equal(insert.params[5], '/default-avatar.svg');
     assert.equal(state.statements.at(-1).sql, 'COMMIT');
     assert.equal(state.released(), true);
   });

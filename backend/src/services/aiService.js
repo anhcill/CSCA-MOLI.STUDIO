@@ -1,3 +1,4 @@
+const { redactMessages } = require('./aiInputPrivacy');
 /**
  * AI Service — Tất cả 7 features AI cho hệ thống thi CSCA
  *
@@ -444,7 +445,7 @@ async function callAdminExamAIMessages(messages, options = {}) {
 
       const payload = {
         model,
-        messages,
+        messages: redactMessages(messages),
         max_tokens: maxTokens,
         temperature,
       };
@@ -534,7 +535,7 @@ async function callDeepSeekMessages(messages, options = {}) {
     const keyInfo = getNextDeepSeekKey();
     const payload = {
       model,
-      messages,
+      messages: redactMessages(messages),
       max_tokens: maxTokens,
       temperature,
       ...getDeepSeekThinkingPayload(thinking),
@@ -688,7 +689,7 @@ async function callOpenAICompatibleMessages(provider, messages, options, setting
     try {
       const response = await axios.post(
         getChatCompletionsUrl(baseUrl),
-        { model, messages, max_tokens: maxTokens, temperature },
+        { model, messages: redactMessages(messages), max_tokens: maxTokens, temperature },
         {
           timeout,
           signal,

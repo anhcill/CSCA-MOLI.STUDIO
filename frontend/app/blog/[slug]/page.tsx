@@ -178,7 +178,7 @@ function renderBlogContent(content: string): ReactNode[] {
         i += 1;
       }
       blocks.push(
-        <blockquote key={key} className="border-l-4 border-indigo-500 pl-5 py-3.5 my-6 text-gray-650 italic bg-indigo-50/40 rounded-r-2xl border-y border-r border-indigo-100/50">
+        <blockquote key={key} className="border-l-4 border-indigo-500 pl-5 py-3.5 my-6 text-gray-700 italic bg-indigo-50/40 rounded-r-2xl border-y border-r border-indigo-100/50">
           {quoteLines.map((quote, index) => (
             <p key={index} className="my-1">{renderInlineMarkdown(quote)}</p>
           ))}

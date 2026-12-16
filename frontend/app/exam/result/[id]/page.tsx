@@ -421,8 +421,8 @@ export default function ExamResultPage({ params }: { params: Promise<{ id: strin
                                 </div>
                                 <div className="mt-5 grid grid-cols-3 gap-2">
                                     {[
-                                        { label: 'Đúng', value: totalCorrect, tone: 'bg-emerald-50/70 text-emerald-700 border-emerald-200/70' },
-                                        { label: 'Sai', value: totalIncorrect, tone: 'bg-rose-50/72 text-rose-700 border-rose-200/70' },
+                                        { label: 'Đúng', value: totalCorrect, tone: 'bg-emerald-50/70 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200 border-emerald-200/70' },
+                                        { label: 'Sai', value: totalIncorrect, tone: 'bg-rose-50/72 text-rose-700 dark:bg-rose-950 dark:text-rose-200 border-rose-200/70' },
                                         { label: 'Bỏ qua', value: totalUnanswered, tone: 'bg-stone-100/70 text-stone-700 border-stone-200/75' },
                                     ].map((item) => (
                                         <div key={item.label} className={`rounded-2xl border px-3 py-2 text-center ${item.tone}`}>

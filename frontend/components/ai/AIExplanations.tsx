@@ -224,8 +224,8 @@ export default function AIExplanations({ attemptId, questions }: AIExplanationsP
                 <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3">
                     <FiCheckCircle className="text-green-600" size={24} />
                 </div>
-                <h3 className="font-bold text-green-800 mb-1">Tuyệt vời! Bạn không có câu sai!</h3>
-                <p className="text-green-700 text-sm">Tất cả các câu trả lời đều chính xác. Hãy thử thách bản thân với đề khó hơn nhé!</p>
+                <h3 className="font-bold text-green-800 dark:text-green-300 mb-1">Tuyệt vời! Bạn không có câu sai!</h3>
+                <p className="text-green-700 dark:text-green-300 text-sm">Tất cả các câu trả lời đều chính xác. Hãy thử thách bản thân với đề khó hơn nhé!</p>
             </div>
         );
     }
@@ -243,7 +243,7 @@ export default function AIExplanations({ attemptId, questions }: AIExplanationsP
                     </div>
                 </div>
                 {error && (
-                    <div className="flex items-center gap-2 text-amber-700 text-sm bg-amber-50 rounded-lg px-3 py-2">
+                    <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 text-sm bg-amber-50 rounded-lg px-3 py-2">
                         <FiAlertCircle size={14} />
                         {error} {retryAfter > 0 && `(${retryAfter}s)`}
                     </div>
@@ -277,13 +277,13 @@ export default function AIExplanations({ attemptId, questions }: AIExplanationsP
                         <div className="grid grid-cols-2 gap-3 mb-4">
                             <div className="bg-red-50 border border-red-200 rounded-xl p-3">
                                 <p className="text-xs font-bold text-red-600 mb-1">✗ Đáp án của bạn</p>
-                                <p className="text-red-800 font-semibold text-sm">
+                                <p className="text-red-800 dark:text-red-300 font-semibold text-sm">
                                     {q.selected_answer_key || '?'}. {q.selected_answer_text || ''}
                                 </p>
                             </div>
                             <div className="bg-green-50 border border-green-200 rounded-xl p-3">
                                 <p className="text-xs font-bold text-green-600 mb-1">✓ Đáp án đúng</p>
-                                <p className="text-green-800 font-semibold text-sm">
+                                <p className="text-green-800 dark:text-green-300 font-semibold text-sm">
                                     {q.correct_answer_key || '?'}. {q.correct_answer_text || ''}
                                 </p>
                             </div>
@@ -293,7 +293,7 @@ export default function AIExplanations({ attemptId, questions }: AIExplanationsP
                         {exp ? (
                             <div className="space-y-3">
                                 <div className="bg-purple-50 border border-purple-200 rounded-xl p-4">
-                                    <p className="text-xs font-bold text-purple-700 mb-2 flex items-center gap-1.5">
+                                    <p className="text-xs font-bold text-purple-700 dark:text-purple-300 mb-2 flex items-center gap-1.5">
                                         <FiZap size={12} /> Tại sao sai?
                                     </p>
                                     {typingFlags.has(i) && !doneFlags.has(i) ? (
@@ -310,15 +310,15 @@ export default function AIExplanations({ attemptId, questions }: AIExplanationsP
 
                                         {exp.knowledgeNote && (
                                     <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
-                                        <p className="text-xs font-bold text-blue-700 mb-2">📖 Kiến thức liên quan</p>
-                                        <AIFormattedText value={exp.knowledgeNote} className="text-blue-800" />
+                                        <p className="text-xs font-bold text-blue-700 dark:text-blue-300 mb-2">📖 Kiến thức liên quan</p>
+                                        <AIFormattedText value={exp.knowledgeNote} className="text-blue-800 dark:text-blue-300" />
                                     </div>
                                 )}
 
                                 {exp.tip && (
                                     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                                        <p className="text-xs font-bold text-amber-700 mb-2">💡 Mẹo ghi nhớ</p>
-                                        <AIFormattedText value={exp.tip} className="text-amber-800" />
+                                        <p className="text-xs font-bold text-amber-700 dark:text-amber-300 mb-2">💡 Mẹo ghi nhớ</p>
+                                        <AIFormattedText value={exp.tip} className="text-amber-800 dark:text-amber-300" />
                                     </div>
                                 )}
 
@@ -358,7 +358,7 @@ export default function AIExplanations({ attemptId, questions }: AIExplanationsP
                                 </p>
                                 <button
                                     onClick={() => loadSingleExplanation(q, i)}
-                                    className="px-4 py-2 bg-purple-100 text-purple-700 rounded-lg text-sm font-semibold hover:bg-purple-200 transition-colors">
+                                    className="px-4 py-2 bg-purple-100 text-purple-700 dark:text-purple-300 rounded-lg text-sm font-semibold hover:bg-purple-200 dark:hover:bg-purple-900 transition-colors">
                                     <FiZap size={14} className="inline mr-1" />
                                     Phân tích câu này
                                 </button>

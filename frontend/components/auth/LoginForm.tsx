@@ -489,7 +489,7 @@ export default function LoginForm() {
     setLoginAttempts(0);
 
     try {
-      const response = await googleAuth({ accessToken, acceptedTerms: true });
+      const response = await googleAuth({ accessToken });
       if (response.success && await startAdminMfaFlow(response)) {
         return;
       }
@@ -497,6 +497,10 @@ export default function LoginForm() {
         setErrors({ general: 'Máy chủ không trả về phiên đăng nhập Google hợp lệ. Vui lòng thử lại.' });
       }
     } catch (error: any) {
+      if (error.response?.data?.code === 'LEGAL_CONSENT_REQUIRED') {
+        router.replace('/register?reason=consent');
+        return;
+      }
       if (error.response?.data?.code === 'DEVICE_LIMIT_LOCKED') {
         const data = error.response.data.data;
         const phone = data?.contactPhone || '0815913408';
@@ -593,7 +597,7 @@ export default function LoginForm() {
     setLoginAttempts(0);
 
     const redirect = `${window.location.origin}/auth/facebook/callback`;
-    const authUrl = `/api/auth/facebook?redirect=${encodeURIComponent(redirect)}&acceptedTerms=true`;
+    const authUrl = `/api/auth/facebook?redirect=${encodeURIComponent(redirect)}`;
     window.location.href = authUrl;
   };
 

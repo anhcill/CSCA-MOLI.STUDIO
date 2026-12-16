@@ -39,9 +39,9 @@ class Notification {
          n.id, n.type, n.post_id, n.comment_id, n.title, n.message, n.link,
          n.is_read, n.created_at,
          u.id        AS actor_id,
-         u.full_name AS actor_name,
-         u.avatar    AS actor_avatar,
-         p.content   AS post_preview
+         CASE WHEN u.under16 THEN 'Học viên' ELSE u.full_name END AS actor_name,
+         CASE WHEN NOT u.under16 THEN u.avatar END AS actor_avatar,
+         CASE WHEN p.moderation_status = 'approved' THEN p.content END AS post_preview
        FROM notifications n
        LEFT JOIN users u ON n.actor_id = u.id
        LEFT JOIN posts p ON n.post_id = p.id

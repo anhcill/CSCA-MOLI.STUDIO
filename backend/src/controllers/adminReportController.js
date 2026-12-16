@@ -23,14 +23,14 @@ exports.getReports = async (req, res) => {
         r.resolved_by,
         r.resolved_at,
         r.created_at,
-        reporter.username as reporter_username,
-        reporter.full_name as reporter_full_name,
-        reporter.avatar as reporter_avatar,
-        reporter.avatar_url as reporter_avatar_url,
-        reported.username as reported_username,
-        reported.full_name as reported_full_name,
-        reported.avatar as reported_avatar,
-        reported.avatar_url as reported_avatar_url,
+        CASE WHEN NOT reporter.under16 THEN reporter.username END as reporter_username,
+        CASE WHEN NOT reporter.under16 THEN reporter.full_name END as reporter_full_name,
+        CASE WHEN NOT reporter.under16 THEN reporter.avatar END as reporter_avatar,
+        CASE WHEN NOT reporter.under16 THEN reporter.avatar_url END as reporter_avatar_url,
+        CASE WHEN NOT reported.under16 THEN reported.username END as reported_username,
+        CASE WHEN NOT reported.under16 THEN reported.full_name END as reported_full_name,
+        CASE WHEN NOT reported.under16 THEN reported.avatar END as reported_avatar,
+        CASE WHEN NOT reported.under16 THEN reported.avatar_url END as reported_avatar_url,
         reported.is_vip,
         reported.subscription_tier,
         reported.role as reported_role,
@@ -90,16 +90,14 @@ exports.getReportById = async (req, res) => {
     const result = await db.query(`
       SELECT
         r.*,
-        reporter.username as reporter_username,
-        reporter.full_name as reporter_full_name,
-        reporter.email as reporter_email,
-        reporter.avatar as reporter_avatar,
-        reporter.avatar_url as reporter_avatar_url,
-        reported.username as reported_username,
-        reported.full_name as reported_full_name,
-        reported.email as reported_email,
-        reported.avatar as reported_avatar,
-        reported.avatar_url as reported_avatar_url,
+        CASE WHEN NOT reporter.under16 THEN reporter.username END as reporter_username,
+        CASE WHEN NOT reporter.under16 THEN reporter.full_name END as reporter_full_name,
+        CASE WHEN NOT reporter.under16 THEN reporter.avatar END as reporter_avatar,
+        CASE WHEN NOT reporter.under16 THEN reporter.avatar_url END as reporter_avatar_url,
+        CASE WHEN NOT reported.under16 THEN reported.username END as reported_username,
+        CASE WHEN NOT reported.under16 THEN reported.full_name END as reported_full_name,
+        CASE WHEN NOT reported.under16 THEN reported.avatar END as reported_avatar,
+        CASE WHEN NOT reported.under16 THEN reported.avatar_url END as reported_avatar_url,
         reported.is_vip,
         reported.subscription_tier,
         reported.role as reported_role,
@@ -344,18 +342,17 @@ exports.getAutoBlocks = async (req, res) => {
     const result = await db.query(`
       SELECT
         u.id,
-        u.username,
-        u.full_name,
-        u.email,
-        u.avatar,
-        u.avatar_url,
+        CASE WHEN NOT u.under16 THEN u.username END as username,
+        CASE WHEN NOT u.under16 THEN u.full_name END as full_name,
+        CASE WHEN NOT u.under16 THEN u.avatar END as avatar,
+        CASE WHEN NOT u.under16 THEN u.avatar_url END as avatar_url,
         u.role,
         u.is_vip,
         u.created_at,
         COUNT(r.id)::INTEGER as pending_report_count
       FROM users u
       JOIN forum_reports r ON u.id = r.reported_user_id AND r.status = 'pending'
-      GROUP BY u.id, u.username, u.full_name, u.email, u.avatar, u.avatar_url, u.role, u.is_vip, u.created_at
+      GROUP BY u.id, u.username, u.full_name, u.avatar, u.avatar_url, u.role, u.is_vip, u.created_at
       HAVING COUNT(r.id) >= 3
       ORDER BY pending_report_count DESC
     `);

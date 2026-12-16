@@ -1,3 +1,4 @@
+const { redactMessages } = require('./aiInputPrivacy');
 const axios = require('axios');
 const aiConfig = require('../config/aiConfig');
 const aiUsageService = require('./aiUsageService');
@@ -93,7 +94,7 @@ async function callProvider(messages, options = {}) {
     getChatCompletionsUrl(config.baseUrl),
     {
       model,
-      messages,
+      messages: redactMessages(messages),
       max_tokens: options.maxTokens || MOLI.maxTokens || RUNTIME.petChatMaxTokens || 3000,
       temperature: options.temperature ?? 0.35,
     },
@@ -134,7 +135,7 @@ async function callProviderStream(messages, options = {}, onDelta) {
       getChatCompletionsUrl(config.baseUrl),
       {
         model,
-        messages,
+        messages: redactMessages(messages),
         max_tokens: options.maxTokens || MOLI.maxTokens || RUNTIME.petChatMaxTokens || 3000,
         temperature: options.temperature ?? 0.35,
         stream: true,
@@ -286,7 +287,7 @@ function sanitizeMoliPetAnswer(text) {
 function buildMoliPetPrompt(message, context = {}) {
   const {
     petName = 'Moly',
-    userName = '',
+
     page = '/',
     pageType = '',
     subject = '',
@@ -323,7 +324,6 @@ Giới hạn:
 - LUÔN hoàn thành câu trả lời đầy đủ, không bao giờ dừng giữa chừng.
 
 Ngữ cảnh:
-- Tên user: ${userName || 'bạn'}
 - Trang hiện tại: ${page || '/'}
 - Loại trang: ${pageType || 'học tập chung'}
 - Môn học: ${subject || '(chưa rõ)'}

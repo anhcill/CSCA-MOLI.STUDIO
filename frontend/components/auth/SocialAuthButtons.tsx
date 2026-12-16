@@ -1,9 +1,10 @@
 'use client';
 
-import { useGoogleLogin, useGoogleOAuth } from '@react-oauth/google';
+import { useEffect, useState } from 'react';
+import { useGoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { FaFacebookF } from 'react-icons/fa';
 import { FcGoogle } from 'react-icons/fc';
-import { isGoogleOAuthConfigured } from '@/lib/utils/googleOAuth';
+import { getGoogleOAuthClientId, isGoogleOAuthConfigured } from '@/lib/utils/googleOAuth';
 
 interface SocialAuthButtonsProps {
   dividerLabel: string;
@@ -15,19 +16,7 @@ interface SocialAuthButtonsProps {
   onBeforeSocialAuth?: () => boolean;
 }
 
-export default function SocialAuthButtons({
-  dividerLabel,
-  disabled = false,
-  onGoogleAccessToken,
-  onGoogleError,
-  onGoogleNotConfigured,
-  onFacebookClick,
-  onBeforeSocialAuth,
-}: SocialAuthButtonsProps) {
-  const { clientId } = useGoogleOAuth();
-  const resolvedClientId = clientId?.trim() || '';
-  const isGoogleEnabled = isGoogleOAuthConfigured(resolvedClientId);
-
+function GoogleButton({ disabled, onGoogleAccessToken, onGoogleError, onBeforeSocialAuth }: SocialAuthButtonsProps) {
   const googleLogin = useGoogleLogin({
     onSuccess: (tokenResponse) => {
       if (tokenResponse.access_token) {
@@ -48,15 +37,37 @@ export default function SocialAuthButtons({
   const handleGoogleClick = () => {
     if (disabled) return;
     if (onBeforeSocialAuth && !onBeforeSocialAuth()) return;
-    if (!isGoogleEnabled) {
-      onGoogleNotConfigured();
-      return;
-    }
     googleLogin();
   };
 
-  const buttonClass =
+  return (
+    <button type="button" onClick={handleGoogleClick} disabled={disabled} className={buttonClass}>
+      <FcGoogle className="h-5 w-5 shrink-0" />
+      <span className="truncate">Google</span>
+    </button>
+  );
+}
+
+const buttonClass =
     'relative flex h-11 w-full min-w-0 items-center justify-center gap-2 rounded-xl border border-[#d8bfa8] bg-white/[0.92] px-3 text-sm font-bold text-[#2d2926] shadow-sm transition-colors hover:border-[#bd8f68] hover:bg-white disabled:cursor-not-allowed disabled:opacity-50';
+
+export default function SocialAuthButtons(props: SocialAuthButtonsProps) {
+  const { dividerLabel, disabled, onBeforeSocialAuth, onFacebookClick } = props;
+  const [config, setConfig] = useState<{ googleClientId?: string; facebookEnabled?: boolean }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/auth/oauth-config', { cache: 'no-store', signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(body => { if (!controller.signal.aborted) setConfig(body?.data); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  const localId = getGoogleOAuthClientId();
+  const clientId = isGoogleOAuthConfigured(localId) ? localId : config?.googleClientId?.trim() || '';
+  const googleEnabled = isGoogleOAuthConfigured(clientId);
+  const facebookEnabled = config?.facebookEnabled === true;
+  if (!googleEnabled && !facebookEnabled) return null;
 
   return (
     <div className="space-y-4">
@@ -69,13 +80,14 @@ export default function SocialAuthButtons({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <button type="button" onClick={handleGoogleClick} disabled={disabled} className={buttonClass}>
-          <FcGoogle className="h-5 w-5 shrink-0" />
-          <span className="truncate">Google</span>
-        </button>
+      <div className={googleEnabled && facebookEnabled ? "grid grid-cols-2 gap-3" : "grid grid-cols-1"}>
+        {googleEnabled && (
+          <GoogleOAuthProvider clientId={clientId}>
+            <GoogleButton {...props} />
+          </GoogleOAuthProvider>
+        )}
 
-        <button
+        {facebookEnabled && <button
           type="button"
           onClick={() => {
             if (onBeforeSocialAuth && !onBeforeSocialAuth()) return;
@@ -88,7 +100,7 @@ export default function SocialAuthButtons({
             <FaFacebookF className="h-3 w-3" />
           </span>
           <span className="truncate">Facebook</span>
-        </button>
+        </button>}
       </div>
     </div>
   );

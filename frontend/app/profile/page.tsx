@@ -11,6 +11,7 @@ import { getCurrentUser } from '@/lib/api/auth';
 import { getWalletLedger } from '@/lib/api/games';
 import Header from '@/components/layout/Header';
 import LanguageSwitcher from '@/components/common/LanguageSwitcher';
+import PrivacyCenter from '@/components/privacy/PrivacyCenter';
 import PWAInstallSettings from '@/components/pwa/PWAInstallSettings';
 import PushNotificationSettings from '@/components/pwa/PushNotificationSettings';
 import { useLanguage } from '@/context/LanguageContext';
@@ -189,7 +190,6 @@ export default function ProfilePage() {
   const [pwSaving, setPwSaving] = useState(false);
   const [pwError, setPwError] = useState('');
   const [notifEmail, setNotifEmail] = useState(true);
-  const [publicProfile, setPublicProfile] = useState(true);
 
   // Hydration guard
   useEffect(() => { setMounted(true); }, []);
@@ -800,7 +800,7 @@ export default function ProfilePage() {
                         <h3 className="text-lg font-black text-gray-900 tracking-tight">Thông tin tài khoản</h3>
                         <button
                           onClick={initEdit}
-                          className="flex items-center gap-1.5 px-3 py-1.5 border border-indigo-100 bg-indigo-50/50 hover:bg-indigo-50 hover:border-indigo-200 text-indigo-700 text-xs font-bold rounded-xl transition-all"
+                          className="flex items-center gap-1.5 px-3 py-1.5 border border-indigo-100 bg-indigo-50/50 hover:bg-indigo-50 hover:border-indigo-200 text-indigo-700 dark:text-indigo-300 text-xs font-bold rounded-xl transition-all"
                         >
                           <FiEdit2 size={12} />
                           <span>Chỉnh sửa</span>
@@ -882,7 +882,7 @@ export default function ProfilePage() {
                             key={badge.label}
                             className={`rounded-2xl border px-4 py-3 text-xs font-bold flex items-center gap-2.5 transition-all ${
                               badge.unlocked
-                                ? 'border-amber-200 bg-amber-50/60 text-amber-800'
+                                ? 'border-amber-200 bg-amber-50/60 text-amber-800 dark:bg-amber-950 dark:text-amber-200'
                                 : 'border-gray-100 bg-white/70 text-gray-400'
                             }`}
                           >
@@ -1030,7 +1030,7 @@ export default function ProfilePage() {
                                   <FaCrown size={10} /> ĐANG KÍCH HOẠT
                                 </span>
                               </div>
-                              <p className={`text-sm font-semibold ${isPre ? 'text-amber-700' : 'text-indigo-700'} leading-relaxed`}>
+                              <p className={`text-sm font-semibold ${isPre ? 'text-amber-700 dark:text-amber-300' : 'text-indigo-700 dark:text-indigo-300'} leading-relaxed`}>
                                 Hạn sử dụng: <span className="font-extrabold">{profileUser.vip_expires_at ? new Date(profileUser.vip_expires_at).toLocaleDateString('vi-VN', { day: '2-digit', month: 'long', year: 'numeric' }) : '—'}</span>
                                 {vipDaysLeft !== null && (
                                   <span className={`ml-2 inline-block px-2.5 py-0.5 text-xs font-black rounded-lg ${
@@ -1047,7 +1047,7 @@ export default function ProfilePage() {
                         })() : (
                           <>
                             <h3 className="text-lg font-black text-indigo-950 mb-1 tracking-tight">Nâng cấp tài khoản VIP</h3>
-                            <p className="text-sm font-medium text-indigo-700 leading-relaxed">
+                            <p className="text-sm font-medium text-indigo-700 dark:text-indigo-300 leading-relaxed">
                               Mở khóa không giới hạn ngân hàng đề thi thử, lời giải chi tiết và tính năng học tập cao cấp khác.
                             </p>
                             <button onClick={() => window.location.href = '/vip'}
@@ -1172,7 +1172,7 @@ export default function ProfilePage() {
                                     className={`w-full py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl border transition-all active:scale-[0.98] ${
                                       ui.tier === 'premium' 
                                         ? 'bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 border-transparent text-white shadow-sm'
-                                        : 'border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700'
+                                        : 'border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 dark:text-indigo-300'
                                     }`}
                                   >
                                     <span>{isVipUser && ui.tier === 'premium' ? 'Nâng cấp Premium' : isVipUser ? 'Gia hạn thêm' : 'Đăng ký sử dụng'}</span>
@@ -1282,7 +1282,7 @@ export default function ProfilePage() {
                       </div>
                       <p className="text-sm font-bold text-gray-500">{sessionsError}</p>
                       <button onClick={() => { setSessions([]); setSessionsFetched(false); }}
-                        className="mt-3 text-xs font-bold text-indigo-650 underline hover:text-indigo-850">Thử tải lại</button>
+                        className="mt-3 text-xs font-bold text-indigo-700 dark:text-indigo-300 underline hover:text-indigo-900 dark:hover:text-indigo-200">Thử tải lại</button>
                     </div>
                   ) : sessions.length === 0 ? (
                     <div className="rounded-3xl border border-gray-100 bg-gray-50/50 py-8 text-center">
@@ -1334,7 +1334,7 @@ export default function ProfilePage() {
                                   </div>
                                   {!isCurrent && (
                                     <button onClick={() => removeSession(session.jti)}
-                                      className="w-full rounded-xl border border-red-100/70 bg-red-50/20 px-3.5 py-2 text-xs font-bold text-red-600 transition hover:border-red-200 hover:bg-red-50 active:scale-[0.98] sm:w-auto">
+                                      className="w-full rounded-xl border border-red-100/70 bg-red-50/20 dark:bg-red-950/40 px-3.5 py-2 text-xs font-bold text-red-600 dark:text-red-300 transition hover:border-red-200 hover:bg-red-50 active:scale-[0.98] sm:w-auto">
                                       Đăng xuất
                                     </button>
                                   )}
@@ -1367,13 +1367,13 @@ export default function ProfilePage() {
                   <section className="bg-gray-50/50 rounded-2xl p-5 border border-gray-100">
                     <div className="flex items-center gap-2 mb-4">
                       <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100/40 flex items-center justify-center shrink-0">
-                        <FiLock size={14} className="text-indigo-650" />
+                        <FiLock size={14} className="text-indigo-700 dark:text-indigo-300" />
                       </div>
                       <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider">Đổi mật khẩu</h3>
                     </div>
                     <form onSubmit={handleChangePassword} className="space-y-4">
                       {pwError && (
-                        <div className="flex items-center gap-2 text-xs font-bold text-red-705 bg-red-50 border border-red-100 px-4 py-3 rounded-xl">
+                        <div className="flex items-center gap-2 text-xs font-bold text-red-700 dark:text-red-300 bg-red-50 border border-red-100 px-4 py-3 rounded-xl">
                           <FiAlertTriangle size={15} className="shrink-0 text-red-500" />
                           <span>{pwError}</span>
                         </div>
@@ -1411,7 +1411,7 @@ export default function ProfilePage() {
                       <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider">Thông báo nhận tin</h3>
                     </div>
                     <PushNotificationSettings />
-                    <div className="flex items-center justify-between p-4 border border-gray-100 rounded-2xl bg-white hover:bg-gray-50/20 transition-colors">
+                    <div className="flex items-center justify-between p-4 border border-gray-100 rounded-2xl bg-white hover:bg-gray-50/20 dark:hover:bg-slate-800 transition-colors">
                       <div>
                         <p className="text-sm font-bold text-gray-800">Thông báo qua Email</p>
                         <p className="text-xs text-gray-400 mt-1 font-semibold">Nhận cập nhật về các đề thi mới, sự kiện học tập và nhắc nhở ôn tập</p>
@@ -1421,21 +1421,7 @@ export default function ProfilePage() {
                   </section>
 
                   <div className="border-t border-gray-100" />
-                  <section className="space-y-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center shrink-0">
-                        <FiShield size={14} className="text-gray-500" />
-                      </div>
-                      <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider">Cấu hình riêng tư</h3>
-                    </div>
-                    <div className="flex items-center justify-between p-4 border border-gray-100 rounded-2xl bg-white hover:bg-gray-50/20 transition-colors">
-                      <div>
-                        <p className="text-sm font-bold text-gray-800">Hồ sơ cá nhân công khai</p>
-                        <p className="text-xs text-gray-400 mt-1 font-semibold">Cho phép học viên khác xem tiến độ học tập và thành tích trên BXH</p>
-                      </div>
-                      <Toggle on={publicProfile} onToggle={() => setPublicProfile(p => !p)} />
-                    </div>
-                  </section>
+                  <PrivacyCenter key={authUser?.id} />
 
                   <div className="border-t border-gray-100" />
                   <section className="space-y-3">
@@ -1446,7 +1432,7 @@ export default function ProfilePage() {
                       <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider">Tác vụ khẩn cấp</h3>
                     </div>
                     
-                    <div className="p-4 border border-red-100 rounded-2xl bg-red-50/10 space-y-3 text-left">
+                    <div className="p-4 border border-red-100 rounded-2xl bg-red-50/10 dark:bg-red-950/40 space-y-3 text-left">
                       <p className="text-xs font-semibold text-gray-500">Nếu cảm thấy tài khoản bị xâm nhập trái phép, bạn có thể đăng xuất tức thì trên tất cả thiết bị khác.</p>
                       <button 
                         onClick={async () => { 
@@ -1457,7 +1443,7 @@ export default function ProfilePage() {
                             router.replace('/login'); 
                           } 
                         }}
-                        className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold border border-red-250 bg-red-50 text-red-750 hover:bg-red-100/60 rounded-xl transition-all"
+                        className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold border border-red-200 bg-red-50 text-red-700 dark:text-red-300 hover:bg-red-100/60 dark:hover:bg-red-950 rounded-xl transition-all"
                       >
                         <FiLogOut size={14} />
                         <span>Đăng xuất khỏi tất cả thiết bị</span>

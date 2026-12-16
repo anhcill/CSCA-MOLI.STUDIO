@@ -134,15 +134,15 @@ export default function PushNotificationSettings() {
           </div>
           <div>
             <p className="text-sm font-black text-gray-900">Thông báo trên thiết bị</p>
-            <p className="mt-1 text-xs font-semibold leading-5 text-gray-500">
+            <p className="mt-1 text-xs font-semibold leading-5 text-gray-600 dark:text-slate-300">
               Nhắc học, nhắc lịch thi và thông báo quan trọng. iPhone cần cài PWA ra màn hình chính trước.
             </p>
             <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-bold">
-              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 ${enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
+              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 ${enabled ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300' : 'bg-gray-100 text-gray-600 dark:text-slate-300'}`}>
                 {enabled ? <FiCheckCircle size={12} /> : <FiXCircle size={12} />}
                 {enabled ? 'Đang bật' : 'Đang tắt'}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-gray-500">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-gray-600 dark:text-slate-300">
                 <FiSmartphone size={12} />
                 {status?.activeCount || 0} thiết bị
               </span>
@@ -156,7 +156,7 @@ export default function PushNotificationSettings() {
               type="button"
               onClick={enablePush}
               disabled={busy || !supported || !configured || iosNeedsInstall}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-black text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-black text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-75"
             >
               {busy ? <FiRefreshCw className="animate-spin" size={14} /> : <FiBell size={14} />}
               Bật thông báo
@@ -167,7 +167,7 @@ export default function PushNotificationSettings() {
                 type="button"
                 onClick={testPush}
                 disabled={busy}
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-black text-blue-700 shadow-sm hover:bg-blue-50 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-black text-blue-700 dark:text-blue-300 shadow-sm hover:bg-blue-50 dark:hover:bg-slate-700 disabled:opacity-75"
               >
                 <FiSend size={14} />
                 Gửi thử
@@ -176,7 +176,7 @@ export default function PushNotificationSettings() {
                 type="button"
                 onClick={disablePush}
                 disabled={busy}
-                className="rounded-xl border border-blue-200 bg-white px-4 py-2 text-xs font-black text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                className="rounded-xl border border-blue-200 bg-white px-4 py-2 text-xs font-black text-gray-600 hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-75"
               >
                 Tắt
               </button>
@@ -186,17 +186,17 @@ export default function PushNotificationSettings() {
       </div>
 
       {!supported && (
-        <p className="mt-3 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-amber-700">
+        <p className="mt-3 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
           Trình duyệt này chưa hỗ trợ thông báo PWA.
         </p>
       )}
       {iosNeedsInstall && (
-        <p className="mt-3 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-blue-700">
+        <p className="mt-3 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300">
           Trên iPhone, hãy bấm Chia sẻ → Thêm vào màn hình chính, mở app từ icon rồi bật thông báo.
         </p>
       )}
       {!configured && (
-        <p className="mt-3 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-rose-700">
+        <p className="mt-3 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
           Server chưa có VAPID key. Cần set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` trên Railway.
         </p>
       )}

@@ -5,10 +5,9 @@ class Post {
   static async getAll(limit = 20, offset = 0, currentUserId = null) {
     const query = `
       SELECT 
-        p.*,
-        u.full_name as author_name,
-        u.avatar as author_avatar,
-        u.email as author_email,
+        p.id, p.user_id, p.content, p.image_url, p.post_type, p.is_official, p.created_at, p.updated_at,
+        CASE WHEN u.under16 THEN 'Học viên' ELSE u.full_name END as author_name,
+        CASE WHEN NOT u.under16 THEN u.avatar END as author_avatar,
         u.role as author_role,
         u.is_vip as author_is_vip,
         COUNT(DISTINCT pl.id)::int as like_count,
@@ -18,6 +17,7 @@ class Post {
       INNER JOIN users u ON p.user_id = u.id
       LEFT JOIN post_likes pl ON p.id = pl.post_id
       LEFT JOIN post_comments pc ON p.id = pc.post_id
+      WHERE p.moderation_status = 'approved'
       GROUP BY p.id, u.id
       ORDER BY p.created_at DESC
       LIMIT $1 OFFSET $2
@@ -45,10 +45,9 @@ class Post {
   static async getById(postId, currentUserId = null) {
     const query = `
       SELECT 
-        p.*,
-        u.full_name as author_name,
-        u.avatar as author_avatar,
-        u.email as author_email,
+        p.id, p.user_id, p.content, p.image_url, p.post_type, p.is_official, p.created_at, p.updated_at,
+        CASE WHEN u.under16 THEN 'Học viên' ELSE u.full_name END as author_name,
+        CASE WHEN NOT u.under16 THEN u.avatar END as author_avatar,
         u.role as author_role,
         u.is_vip as author_is_vip,
         COUNT(DISTINCT pl.id)::int as like_count,
@@ -58,7 +57,7 @@ class Post {
       INNER JOIN users u ON p.user_id = u.id
       LEFT JOIN post_likes pl ON p.id = pl.post_id
       LEFT JOIN post_comments pc ON p.id = pc.post_id
-      WHERE p.id = $1
+      WHERE p.id = $1 AND p.moderation_status = 'approved'
       GROUP BY p.id, u.id
     `;
     const params = currentUserId ? [postId, currentUserId] : [postId];
@@ -122,19 +121,19 @@ class Post {
   static async getComments(postId, currentUserId = null) {
     const query = `
       SELECT 
-        pc.*,
-        u.full_name as author_name,
-        u.avatar as author_avatar,
+        pc.id, pc.post_id, pc.user_id, pc.content, pc.parent_id, pc.reply_to_user_id, pc.created_at,
+        CASE WHEN u.under16 THEN 'Học viên' ELSE u.full_name END as author_name,
+        CASE WHEN NOT u.under16 THEN u.avatar END as author_avatar,
         u.role as author_role,
         u.is_vip as author_is_vip,
-        ru.full_name as reply_to_user_name,
+        CASE WHEN ru.under16 THEN 'Học viên' ELSE ru.full_name END as reply_to_user_name,
         COUNT(DISTINCT cl.id)::int as like_count,
         ${currentUserId ? `EXISTS(SELECT 1 FROM comment_likes WHERE comment_id = pc.id AND user_id = $2) as is_liked` : 'false as is_liked'}
       FROM post_comments pc
       INNER JOIN users u ON pc.user_id = u.id
       LEFT JOIN users ru ON pc.reply_to_user_id = ru.id
       LEFT JOIN comment_likes cl ON pc.id = cl.comment_id
-      WHERE pc.post_id = $1
+      WHERE pc.post_id = $1 AND EXISTS (SELECT 1 FROM posts WHERE id = pc.post_id AND moderation_status = 'approved')
       GROUP BY pc.id, u.id, ru.id
       ORDER BY pc.created_at ASC
     `;
@@ -153,11 +152,11 @@ class Post {
       )
       SELECT
         inserted.*,
-        u.full_name as author_name,
-        u.avatar as author_avatar,
+        CASE WHEN u.under16 THEN 'Học viên' ELSE u.full_name END as author_name,
+        CASE WHEN NOT u.under16 THEN u.avatar END as author_avatar,
         u.role as author_role,
         u.is_vip as author_is_vip,
-        ru.full_name as reply_to_user_name,
+        CASE WHEN ru.under16 THEN 'Học viên' ELSE ru.full_name END as reply_to_user_name,
         0::int as like_count,
         false as is_liked
       FROM inserted
