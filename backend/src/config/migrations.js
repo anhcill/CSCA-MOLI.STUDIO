@@ -1190,6 +1190,7 @@ async function runOptimizations() {
       "072_paid_device_policy.sql",
       "073_topic_practice_exam_classification.sql",
       "074_admin_report_center.sql",
+      "20261217_report_mail_events.sql",
       "075_report_admin_rbac.sql",
       "084_performance_indexes.sql",
       "20260714_create_seo_blog_posts.sql",

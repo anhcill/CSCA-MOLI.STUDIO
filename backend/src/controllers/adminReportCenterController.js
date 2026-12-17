@@ -2,6 +2,7 @@ const db = require('../config/database');
 const questionReportWorkflow = require('../services/questionReportWorkflowService');
 const emailService = require('../services/emailService');
 const auditLog = require('../utils/auditLog');
+const reportMail = require('../services/reportMailStatus');
 
 const VALID_SOURCES = new Set(['forum', 'question', 'feedback', 'qa', 'contact']);
 
@@ -374,15 +375,40 @@ exports.sendThankYou = async (req, res) => {
     if (!email || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email) || email !== expectedEmail) {
       return res.status(409).json({ success: false, message: 'Email không hợp lệ hoặc đã thay đổi. Hãy tải lại báo cáo.' });
     }
-    await emailService.sendReportThanks({ email, subject: subject.trim(), message: message.trim() });
+    const sent = await emailService.sendReportThanks({ email, subject: subject.trim(), message: message.trim() });
     await auditLog.log({
       adminId: req.user.id, action: 'report_thanks_sent', entityType: `report_${source}`, entityId: id,
+      afterData: sent?.messageId ? { messageId: sent.messageId } : null,
     });
     return res.json({ success: true });
   } catch {
     return res.status(502).json({ success: false, message: 'Chưa xác nhận được việc gửi thư. Kiểm tra dịch vụ email trước khi gửi lại.' });
   } finally {
     sendingThanks.delete(key);
+  }
+};
+
+exports.getMailStatus = async (req, res) => {
+  const { source, id } = req.params;
+  if (!VALID_SOURCES.has(source) || !/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({ success: false, message: 'Báo cáo không hợp lệ.' });
+  }
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    const { rows } = await db.query(`${ITEMS_CTE}
+      SELECT a.id, a.created_at AS sent_at, COALESCE(a.after_data->>'messageId', m.message_id) AS message_id,
+             r.reporter_email, r.title, r.source, r.source_id,
+             m.delivered_at, m.opened_at, m.failed_at, m.checked_at
+      FROM report_center_items r
+      JOIN admin_audit_logs a ON a.entity_type = 'report_' || r.source
+        AND a.entity_id = r.source_id AND a.action = 'report_thanks_sent'
+      LEFT JOIN report_mail_events m ON m.audit_id = a.id
+      WHERE r.source = $1 AND r.source_id = $2
+      ORDER BY a.created_at DESC, a.id DESC LIMIT 1`, [source, id]);
+    if (!rows.length) return res.status(404).json({ success: false });
+    res.json({ success: true, data: await reportMail.lookup(rows[0]) });
+  } catch {
+    res.status(503).json({ success: false, message: 'Chưa cập nhật được trạng thái thư.' });
   }
 };
 

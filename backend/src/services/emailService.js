@@ -72,7 +72,7 @@ class EmailService {
     }
 
     try {
-      await client.post('/smtp/email', {
+      const response = await client.post('/smtp/email', {
         sender: { email: senderEmail, name: senderName },
         to: Array.isArray(to) ? to.map(email => ({ email })) : [{ email: to }],
         subject,
@@ -80,7 +80,7 @@ class EmailService {
         textContent: text || subject,
       });
       console.log(`Email sent via Brevo (${useCriticalAccount ? 'critical' : 'default'} account)`);
-      return { sent: true };
+      return { sent: true, messageId: response.data?.messageId };
     } catch (err) {
       const msg = err?.response?.data?.message || err.message;
       console.error(`Email delivery failed (${useCriticalAccount ? 'critical' : 'default'} account): ${msg}`);

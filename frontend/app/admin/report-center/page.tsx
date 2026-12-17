@@ -7,6 +7,7 @@ import { questionReportLabel } from '@/lib/questionReports';
 import AdminLayout from '@/components/layout/AdminLayout';
 import QuestionReportDrawer from '@/components/admin/QuestionReportDrawer';
 import ReportThankYou from '@/components/admin/ReportThankYou';
+import ReportMailProgress from '@/components/admin/ReportMailProgress';
 import { useAuthStore } from '@/lib/store/authStore';
 import { hasPermission } from '@/lib/utils/permissions';
 import { riskCenterApi, type QuestionReportDetail } from '@/lib/api/riskCenter';
@@ -366,13 +367,18 @@ function AdminReportCenterContent() {
   const count = (tab: SourceFilter, filter: string) =>
     loading || error ? '–' : reportCount(summary, tab, filter);
 
-  function thankYouButton(item: ReportCenterItem) {
-    if (!canManage || !item.reporter?.email?.trim()) return null;
+  function thankYouButton(item: ReportCenterItem, expanded = false) {
+    const canSend = canManage && !!item.reporter?.email?.trim();
+    if (!canSend && !item.thanked_at) return null;
     return (
-      <button onClick={() => setMailItem(item)}
-        className="relative mt-1 inline-flex items-center gap-1.5 rounded-lg bg-indigo-500/10 px-2 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300">
-        <FiMail />{item.thanked_at ? 'Đã cảm ơn' : 'Gửi cảm ơn'}
-      </button>
+      <div className={expanded ? 'flex flex-wrap items-start justify-between gap-3' : 'relative mt-1 flex flex-col items-start gap-1'}>
+        {item.thanked_at && <ReportMailProgress key={item.key + item.thanked_at}
+          source={item.source} id={item.source_id} sentAt={item.thanked_at} expanded={expanded} />}
+        {canSend && <button type="button" onClick={() => setMailItem(item)}
+          className="relative mt-1 inline-flex items-center gap-1.5 rounded-lg bg-indigo-500/10 px-2 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300">
+          <FiMail />{item.thanked_at ? 'Gửi lại thư' : 'Gửi cảm ơn'}
+        </button>}
+      </div>
     );
   }
 
@@ -526,7 +532,7 @@ function AdminReportCenterContent() {
               </div>
 
               <footer className="border-t border-slate-700/80 bg-[#0d172b] px-4 py-4 sm:px-6">
-                {!selectedAction && <div className="mb-2">{thankYouButton(selected)}</div>}
+            {!selectedAction && <div className="mb-2">{thankYouButton(selected, true)}</div>}
                 {canManage ? (
                   selectedAction ? (
                     <div className="space-y-3"><div className="flex items-center justify-between"><p className="text-sm font-black text-white">{ACTION_META[selectedAction]?.label}</p><button onClick={() => { setSelectedAction(''); setActionNote(''); }} className="text-xs font-bold text-slate-400 hover:text-white">Hủy</button></div><textarea value={actionNote} onChange={(event) => setActionNote(event.target.value)} rows={3} placeholder={ACTION_META[selectedAction]?.prompt} className="w-full resize-none rounded-xl border border-slate-700 bg-[#030817] px-4 py-3 text-sm text-slate-100 outline-none placeholder:text-slate-600 focus:border-indigo-400" /><button onClick={submitAction} disabled={actioning} className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-black disabled:opacity-50 ${ACTION_META[selectedAction]?.buttonClass}`}>{actioning ? <FiRefreshCw className="animate-spin" /> : <FiCheck />} Xác nhận thao tác</button></div>
@@ -550,7 +556,7 @@ function AdminReportCenterContent() {
         {selectedQuestionReport && (
           <QuestionReportDrawer
             detail={selectedQuestionReport}
-            thankYouButton={questionItem && thankYouButton(questionItem)}
+          thankYouButton={questionItem && thankYouButton(questionItem, true)}
             onClose={() => setSelectedQuestionReport(null)}
             onAction={handleQuestionAction}
             canResolve={canManage && questionItem?.status !== 'archived'}

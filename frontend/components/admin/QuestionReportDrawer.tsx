@@ -155,13 +155,13 @@ export default function QuestionReportDrawer({
               <Badge text={questionReportLabel(detail.report_type)} colorClass={SEVERITY_COLORS[detail.severity]} />
               <Badge text={REPORT_STATUS_LABELS[detail.status] || detail.status} colorClass={STATUS_COLORS[detail.status]} />
               <span className="text-xs font-bold text-gray-400">Question ID #{detail.question_id}</span>
-              {thankYouButton}
             </div>
           </div>
           <button onClick={onClose} className="shrink-0 rounded-xl p-2 text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-800"><FiX size={18} /></button>
         </div>
 
         <div className="min-w-0 space-y-5 px-4 py-5 sm:px-6">
+          {thankYouButton}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">
               <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase text-indigo-500"><FiHash /> Đề và câu bị báo</div>

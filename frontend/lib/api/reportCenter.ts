@@ -123,7 +123,22 @@ function normalizePagination(payload: any, itemCount: number): ReportCenterPagin
   };
 }
 
+export interface ReportMailStatus {
+  sent_at: string;
+  delivered_at?: string | null;
+  opened_at?: string | null;
+  failed_at?: string | null;
+  checked_at?: string | null;
+  unavailable?: boolean;
+  unverified?: boolean;
+  expired?: boolean;
+}
+
 export const reportCenterApi = {
+  async getMailStatus(source: ReportSource, id: number | string) {
+    return unwrap<ReportMailStatus>(await api.get(`/admin/report-center/items/${source}/${id}/mail-status`));
+  },
+
   async sendThankYou(item: ReportCenterItem, subject: string, message: string) {
     await api.post(`/admin/report-center/items/${item.source}/${item.source_id}/thank-you`, {
       expectedEmail: item.reporter?.email?.trim(), subject, message,

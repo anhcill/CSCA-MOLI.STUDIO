@@ -31,13 +31,16 @@ describe('admin report center controller', () => {
   };
 
   test('sends only to the recorded reporter and logs the successful send', async () => {
+    emailService.sendReportThanks.mockResolvedValueOnce({ sent: true, messageId: '<receipt@example.org>' });
     db.query.mockResolvedValueOnce({ rows: [{ reporter_email: 'student@example.com' }] });
     const res = responseMock();
     await controller.sendThankYou(mailRequest, res);
     expect(emailService.sendReportThanks).toHaveBeenCalledWith({
       email: 'student@example.com', subject: 'Cảm ơn 💌', message: 'Câu 7 · Đề A',
     });
-    expect(auditLog.log).toHaveBeenCalledWith(expect.objectContaining({ entityType: 'report_question', entityId: '10' }));
+    expect(auditLog.log).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: 'report_question', entityId: '10', afterData: { messageId: '<receipt@example.org>' },
+    }));
     expect(res.json).toHaveBeenCalledWith({ success: true });
   });
 
