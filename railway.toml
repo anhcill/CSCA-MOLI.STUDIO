@@ -1,6 +1,7 @@
 [build]
-builder = "DOCKERFILE"
-dockerfilePath = "/Dockerfile"
+# Railway detects the API's root Dockerfile. The SEO cron builds from /backend
+# without the repo-level database directory, so it needs the Node builder.
+builder = "NIXPACKS"
 
 [deploy]
 startCommand = "npm start"
