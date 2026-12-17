@@ -19,6 +19,7 @@ import { disconnectSocket, initSocket } from '@/lib/socket';
 import { getSeasonalThemeConfig } from '@/lib/seasonal/seasonalThemes';
 import { useSeasonalTheme } from '@/components/seasonal/useSeasonalTheme';
 import FirstTimeWelcomeModal from '@/components/welcome/FirstTimeWelcomeModal';
+import MaintenancePopup, { useMaintenanceWindow } from './MaintenancePopup';
 import {
   DEFAULT_WELCOME_SETTINGS,
   type WelcomeSettings,
@@ -41,6 +42,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   const seasonalTheme = useSeasonalTheme();
   const activeSeasonalConfig = getSeasonalThemeConfig(seasonalTheme);
   const { isAuthenticated, token, user } = useAuthStore();
+  const maintenance = useMaintenanceWindow();
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [welcomeSettingsReady, setWelcomeSettingsReady] = useState(false);
   const [welcomeConfig, setWelcomeConfig] = useState<WelcomeSettings | null>(null);
@@ -228,7 +230,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
 
   // First-time login welcome modal check (never flash on /login, /admin, or /exam; show once with fresh config)
   useEffect(() => {
-    if (isAdmin || isAuth || isExam) {
+    if (isAdmin || isAuth || isExam || maintenance) {
       setShowWelcomeModal(false);
       return;
     }
@@ -249,7 +251,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         setShowWelcomeModal(true);
       }
     } catch {}
-  }, [mounted, welcomeSettingsReady, welcomeConfig, isAuthenticated, user, isAdmin, isAuth, isExam]);
+  }, [mounted, welcomeSettingsReady, welcomeConfig, isAuthenticated, user, isAdmin, isAuth, isExam, maintenance]);
 
   const handleWelcomeDismiss = () => {
     setShowWelcomeModal(false);
@@ -263,6 +265,12 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       } catch {}
     }
   };
+
+  // Only the exam page can verify ownership of an unfinished attempt.
+  const examEntry = isAuthenticated && /^\/exam\/\d+\/?$/.test(pathname || '');
+  if (maintenance && !examEntry && !/^\/login\/?$/.test(pathname || '')) {
+    return <MaintenancePopup />;
+  }
 
   return (
     <>
