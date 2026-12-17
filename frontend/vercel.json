@@ -30,12 +30,6 @@
       ]
     }
   ],
-  "rewrites": [
-    {
-      "source": "/api/:path*",
-      "destination": "https://csca-molistudio-production.up.railway.app/api/:path*"
-    }
-  ],
   "env": {
     "NEXT_PUBLIC_BUNNY_STREAM_ENABLED": "true",
     "NEXT_PUBLIC_DELEGATED_LEARNING_ENABLED": "true",

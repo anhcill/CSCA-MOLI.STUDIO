@@ -401,7 +401,9 @@ async function getHistoryStats(req, res) {
   try {
     const userId = req.user.id;
     const { subject } = req.query;
-    const data = await historyStatsService.getHistoryStats(userId, subject || null);
+    const data = req.query.view === 'summary'
+      ? await historyStatsService.getHistorySummary(userId, subject || null)
+      : await historyStatsService.getHistoryStats(userId, subject || null);
     return res.json({ success: true, data });
   } catch (error) {
     console.error("History Stats Error:", error);

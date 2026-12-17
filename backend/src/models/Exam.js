@@ -145,171 +145,69 @@ const Exam = {
 
   // Lấy tất cả đề thi theo môn học
   async getBySubject(subjectCode, userId = null, subjectSlug = null) {
-    let query, params;
-
-    if (subjectSlug) {
-      // Filter by slug (URL-friendly slug like 'toan', 'vat-ly')
-      query = `
-        SELECT
-          e.*,
-          s.name as subject_name,
-          s.code as subject_code,
-          u.full_name as created_by_name,
-          COUNT(DISTINCT CASE WHEN q.question_number > 0 AND q.deleted_at IS NULL THEN q.id END) as question_count,
-          COALESCE(
-            (SELECT COUNT(*) FROM exam_attempts
-             WHERE exam_id = e.id AND user_id = $2 AND status = 'completed'),
-            0
-          ) as user_attempt_count,
-          COUNT(DISTINCT CASE WHEN ea.status <> 'practice' THEN ea.id END)::int AS popularity_attempt_count,
-          COALESCE(
-            (SELECT MAX(total_score) FROM exam_attempts
-             WHERE exam_id = e.id AND user_id = $2 AND status = 'completed'),
-            0
-          ) as user_best_score,
-          COALESCE(
-            ROUND(
-              COUNT(DISTINCT CASE WHEN
-                ea.status = 'completed' AND
-                COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100) >= 60
-              THEN ea.id END)::DECIMAL /
-              NULLIF(COUNT(DISTINCT CASE WHEN ea.status = 'completed' THEN ea.id END), 0) * 100, 1
-            ), 0
-          )::DECIMAL as pass_rate,
-          COALESCE(
-            (
-              SELECT q.difficulty
-              FROM exam_attempts ea2
-              JOIN questions q ON ea2.exam_id = q.exam_id
-              WHERE ea2.exam_id = e.id AND ea2.status = 'completed' AND q.difficulty IS NOT NULL AND q.deleted_at IS NULL
-              GROUP BY q.difficulty
-              ORDER BY COUNT(*) DESC
-              LIMIT 1
-            ), e.difficulty_level
-          ) as overall_difficulty,
-          COALESCE(
-            (
-              SELECT total_score FROM exam_attempts
-              WHERE exam_id = e.id AND user_id = $2 AND status = 'completed'
-              ORDER BY submit_time DESC
-              LIMIT 1
-            ), 0
-          ) as user_last_score
+    // Aggregate each one-to-many relationship before joining it to the exam.
+    // A question must not be counted once per attempt (or vice versa).
+    const subjectColumn = subjectSlug ? 's.slug' : 's.code';
+    const query = `
+      WITH selected AS MATERIALIZED (
+        SELECT e.*, s.name AS subject_name, s.code AS subject_code, u.full_name AS created_by_name
         FROM exams e
-        INNER JOIN subjects s ON e.subject_id = s.id
-        LEFT JOIN users u ON e.created_by = u.id
-        LEFT JOIN questions q ON e.id = q.exam_id AND q.deleted_at IS NULL
-        LEFT JOIN exam_attempts ea ON e.id = ea.exam_id
-        WHERE s.slug = $1
-          AND e.status = 'published'
-          AND e.deleted_at IS NULL
-          AND e.start_time IS NULL
+        JOIN subjects s ON s.id = e.subject_id
+        LEFT JOIN users u ON u.id = e.created_by
+        WHERE ${subjectColumn} = $1
+          AND e.status = 'published' AND e.deleted_at IS NULL AND e.start_time IS NULL
           AND COALESCE(e.exam_type, 'mock') <> 'topic_practice'
           AND NOT (
             EXISTS (
-              SELECT 1
-              FROM admin_exam_source_files sf
-              WHERE sf.exam_id = e.id
-                AND sf.is_exam_paper = TRUE
-                AND sf.file_type = 'pdf'
-                AND sf.file_data IS NOT NULL
-            )
-            AND EXISTS (
-              SELECT 1
-              FROM question_topic_mapping qtm
-              JOIN questions topic_q ON topic_q.id = qtm.question_id
-              WHERE topic_q.exam_id = e.id
-                AND topic_q.deleted_at IS NULL
-                AND topic_q.question_number > 0
+              SELECT 1 FROM admin_exam_source_files sf
+              WHERE sf.exam_id = e.id AND sf.is_exam_paper = TRUE
+                AND sf.file_type = 'pdf' AND sf.file_data IS NOT NULL
+            ) AND EXISTS (
+              SELECT 1 FROM question_topic_mapping qtm
+              JOIN questions q ON q.id = qtm.question_id
+              WHERE q.exam_id = e.id AND q.deleted_at IS NULL AND q.question_number > 0
             )
           )
-        GROUP BY e.id, s.id, u.id
-        ORDER BY COALESCE(e.publish_date, e.created_at) DESC, e.id DESC
-      `;
-      params = [subjectSlug, userId];
-    } else {
-      // Filter by subject code (MATH, PHYSICS, etc.)
-      query = `
-        SELECT
-          e.*,
-          s.name as subject_name,
-          s.code as subject_code,
-          u.full_name as created_by_name,
-          COUNT(DISTINCT CASE WHEN q.question_number > 0 AND q.deleted_at IS NULL THEN q.id END) as question_count,
-          COALESCE(
-            (SELECT COUNT(*) FROM exam_attempts
-             WHERE exam_id = e.id AND user_id = $2 AND status = 'completed'),
-            0
-          ) as user_attempt_count,
-          COUNT(DISTINCT CASE WHEN ea.status <> 'practice' THEN ea.id END)::int AS popularity_attempt_count,
-          COALESCE(
-            (SELECT MAX(total_score) FROM exam_attempts
-             WHERE exam_id = e.id AND user_id = $2 AND status = 'completed'),
-            0
-          ) as user_best_score,
-          COALESCE(
-            ROUND(
-              COUNT(DISTINCT CASE WHEN
-                ea.status = 'completed' AND
-                COALESCE(ea.score_percentage, ea.total_score::DECIMAL / NULLIF(e.total_points, 0) * 100) >= 60
-              THEN ea.id END)::DECIMAL /
-              NULLIF(COUNT(DISTINCT CASE WHEN ea.status = 'completed' THEN ea.id END), 0) * 100, 1
-            ), 0
-          )::DECIMAL as pass_rate,
-          COALESCE(
-            (
-              SELECT q.difficulty
-              FROM exam_attempts ea2
-              JOIN questions q ON ea2.exam_id = q.exam_id
-              WHERE ea2.exam_id = e.id AND ea2.status = 'completed' AND q.difficulty IS NOT NULL AND q.deleted_at IS NULL
-              GROUP BY q.difficulty
-              ORDER BY COUNT(*) DESC
-              LIMIT 1
-            ), e.difficulty_level
-          ) as overall_difficulty,
-          COALESCE(
-            (
-              SELECT total_score FROM exam_attempts
-              WHERE exam_id = e.id AND user_id = $2 AND status = 'completed'
-              ORDER BY submit_time DESC
-              LIMIT 1
-            ), 0
-          ) as user_last_score
-        FROM exams e
-        INNER JOIN subjects s ON e.subject_id = s.id
-        LEFT JOIN users u ON e.created_by = u.id
-        LEFT JOIN questions q ON e.id = q.exam_id AND q.deleted_at IS NULL
-        LEFT JOIN exam_attempts ea ON e.id = ea.exam_id
-        WHERE s.code = $1
-          AND e.status = 'published'
-          AND e.deleted_at IS NULL
-          AND e.start_time IS NULL
-          AND COALESCE(e.exam_type, 'mock') <> 'topic_practice'
-          AND NOT (
-            EXISTS (
-              SELECT 1
-              FROM admin_exam_source_files sf
-              WHERE sf.exam_id = e.id
-                AND sf.is_exam_paper = TRUE
-                AND sf.file_type = 'pdf'
-                AND sf.file_data IS NOT NULL
-            )
-            AND EXISTS (
-              SELECT 1
-              FROM question_topic_mapping qtm
-              JOIN questions topic_q ON topic_q.id = qtm.question_id
-              WHERE topic_q.exam_id = e.id
-                AND topic_q.deleted_at IS NULL
-                AND topic_q.question_number > 0
-            )
-          )
-        GROUP BY e.id, s.id, u.id
-        ORDER BY COALESCE(e.publish_date, e.created_at) DESC, e.id DESC
-      `;
-      params = [subjectCode, userId];
-    }
-
-    const result = await pool.query(query, params);
+      ), difficulty_counts AS (
+        SELECT q.exam_id, q.difficulty, COUNT(*) AS frequency,
+               COUNT(*) FILTER (WHERE q.question_number > 0) AS numbered
+        FROM questions q JOIN selected e ON e.id = q.exam_id
+        WHERE q.deleted_at IS NULL
+        GROUP BY q.exam_id, q.difficulty
+      ), question_stats AS (
+        SELECT exam_id, SUM(numbered)::bigint AS question_count,
+               (array_agg(difficulty ORDER BY frequency DESC, difficulty)
+                 FILTER (WHERE difficulty IS NOT NULL))[1] AS typical
+        FROM difficulty_counts GROUP BY exam_id
+      ), attempt_stats AS (
+        SELECT a.exam_id,
+               COUNT(*) FILTER (WHERE a.status <> 'practice')::int AS popularity,
+               COUNT(*) FILTER (WHERE a.status = 'completed') AS completed,
+               COUNT(*) FILTER (WHERE a.status = 'completed' AND
+                 COALESCE(a.score_percentage, a.total_score::decimal / NULLIF(e.total_points, 0) * 100) >= 60) AS passed
+        FROM exam_attempts a JOIN selected e ON e.id = a.exam_id
+        GROUP BY a.exam_id
+      ), personal AS (
+        SELECT a.exam_id, COUNT(*) AS attempts, MAX(a.total_score) AS best,
+               (array_agg(a.total_score ORDER BY a.submit_time DESC, a.id DESC))[1] AS latest
+        FROM exam_attempts a JOIN selected e ON e.id = a.exam_id
+        WHERE a.user_id = $2 AND a.status = 'completed'
+        GROUP BY a.exam_id
+      )
+      SELECT e.*, COALESCE(q.question_count, 0) AS question_count,
+             COALESCE(p.attempts, 0) AS user_attempt_count,
+             COALESCE(a.popularity, 0) AS popularity_attempt_count,
+             COALESCE(p.best, 0) AS user_best_score,
+             COALESCE(ROUND(a.passed::decimal / NULLIF(a.completed, 0) * 100, 1), 0)::decimal AS pass_rate,
+             COALESCE(CASE WHEN a.completed > 0 THEN q.typical END, e.difficulty_level) AS overall_difficulty,
+             COALESCE(p.latest, 0) AS user_last_score
+      FROM selected e
+      LEFT JOIN question_stats q ON q.exam_id = e.id
+      LEFT JOIN attempt_stats a ON a.exam_id = e.id
+      LEFT JOIN personal p ON p.exam_id = e.id
+      ORDER BY COALESCE(e.publish_date, e.created_at) DESC, e.id DESC
+    `;
+    const result = await pool.query(query, [subjectSlug || subjectCode, userId]);
     return result.rows;
   },
 

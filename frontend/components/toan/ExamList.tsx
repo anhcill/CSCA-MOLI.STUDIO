@@ -22,7 +22,7 @@ import {
 import { FaCrown } from 'react-icons/fa';
 import { HiOutlineSparkles } from 'react-icons/hi2';
 import examApi, { Exam, SUBJECT_SLUG_TO_CODE } from '@/lib/api/exams';
-import { getHistoryStats, type HistoryStatsData } from '@/lib/api/insights';
+import { getHistorySummary, type HistorySummary } from '@/lib/api/insights';
 import { useAuthStore } from '@/lib/store/authStore';
 import { canAccessContent, type TierLevel } from '@/lib/utils/permissions';
 import { ProUpgradeModal } from '@/components/common/ProModal';
@@ -77,7 +77,9 @@ export default function ExamList({ subjectCode = '', subjectSlug }: ExamListProp
   const user = useAuthStore((s) => s.user);
   const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(true);
-  const [historyStats, setHistoryStats] = useState<HistoryStatsData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [historyStats, setHistoryStats] = useState<HistorySummary | null>(null);
   const [vipModalExam, setVipModalExam] = useState<{ title: string; id: number } | null>(null);
   const [filter, setFilter] = useState<FilterType>('all');
   const [examTypeTab, setExamTypeTab] = useState<ExamTypeTab>('regular');
@@ -124,21 +126,31 @@ export default function ExamList({ subjectCode = '', subjectSlug }: ExamListProp
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    loadExams();
-  }, [subjectCode, subjectSlug]);
+    let current = true;
+    setLoading(true);
+    setFailed(false);
+    examApi.getExamsBySubject(subjectCode, subjectSlug, user?.id)
+      .then((items) => { if (current) setExams(items); })
+      .catch(() => {
+        if (current) {
+          setExams([]);
+          setFailed(true);
+        }
+      })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [subjectCode, subjectSlug, user?.id, retry]);
 
   useEffect(() => {
-    if (!user) {
-      setHistoryStats(null);
-      return;
-    }
+    setHistoryStats(null);
+    if (!user?.id) return;
 
     let cancelled = false;
     const historySubjectCode = subjectSlug
       ? (SUBJECT_SLUG_TO_CODE[subjectSlug] || subjectCode)
       : subjectCode;
 
-    getHistoryStats(historySubjectCode || undefined)
+    getHistorySummary(historySubjectCode || undefined)
       .then((data) => {
         if (!cancelled) setHistoryStats(data);
       })
@@ -150,7 +162,7 @@ export default function ExamList({ subjectCode = '', subjectSlug }: ExamListProp
     return () => {
       cancelled = true;
     };
-  }, [user, subjectCode, subjectSlug]);
+  }, [user?.id, subjectCode, subjectSlug]);
 
   // Keyboard shortcut: focus search on /
   useEffect(() => {
@@ -163,25 +175,6 @@ export default function ExamList({ subjectCode = '', subjectSlug }: ExamListProp
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, []);
-
-  const loadExams = async () => {
-    try {
-      setLoading(true);
-      const response = await examApi.getExamsBySubject(subjectCode, subjectSlug);
-      // Validate: ensure data is an array
-      if (!Array.isArray(response)) {
-        console.error('[ExamList] API returned non-array data:', response);
-        setExams([]);
-        return;
-      }
-      setExams(response);
-    } catch (error: any) {
-      console.error('[ExamList] Error loading exams:', error?.response?.data || error?.message || error);
-      setExams([]);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleExamClick = (exam: Exam) => {
     if (isVipExam(exam) && !canAccessExam(exam)) {
@@ -729,6 +722,16 @@ export default function ExamList({ subjectCode = '', subjectSlug }: ExamListProp
             </div>
           </div>
         ))}
+      </div>
+    );
+  }
+
+  if (failed) {
+    return (
+      <div role="alert" className="rounded-3xl bg-white p-8 text-center dark:bg-slate-900">
+        <p>Chưa tải được danh sách đề thi.</p>
+        <button type="button" onClick={() => setRetry(n => n + 1)}
+          className="mt-4 rounded-xl bg-rose-600 px-5 py-2 font-bold text-white">Thử lại</button>
       </div>
     );
   }

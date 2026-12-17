@@ -54,17 +54,10 @@ const nextConfig = {
 
   // API Proxy - chuyển /api requests sang Railway backend
   async rewrites() {
-    return [
-      {
-        // Exclude streaming endpoint (handled by its own route)
-        source: "/api/ai/ask-stream",
-        destination: `${backendApiUrl}/ai/ask-stream`,
-      },
-      {
-        source: "/api/:path*",
-        destination: `${backendApiUrl}/:path*`,
-      },
-    ];
+    // Resolve app/api (including the dynamic subject route) before the Railway fallback.
+    return {
+      fallback: [{ source: "/api/:path*", destination: `${backendApiUrl}/:path*` }],
+    };
   },
 
   // Image optimization

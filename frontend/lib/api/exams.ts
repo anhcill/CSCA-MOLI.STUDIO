@@ -161,14 +161,47 @@ export const SUBJECT_CODE_TO_SLUG: Record<string, string> = Object.fromEntries(
   Object.entries(SUBJECT_SLUG_TO_CODE).map(([slug, code]) => [code, slug])
 );
 
+// Keep only in-flight reads and one short, single-use navigation preview.
+// A completed list must be fetched again after returning from an exam.
+const pendingLists = new Map<string, Promise<Exam[]>>();
+let preview: { key: string; until: number; request: Promise<Exam[]> } | null = null;
+
+function getExamsBySubject(subjectCode: string, subjectSlug?: string, userId?: string | number, preload = false) {
+  const key = JSON.stringify([userId ?? null, subjectCode, subjectSlug]);
+  if (preview && preview.key === key && preview.until > Date.now()) {
+    const { request } = preview;
+    if (!preload) preview = null;
+    return request;
+  }
+  preview = null;
+  const pending = pendingLists.get(key);
+  if (pending) return pending;
+
+  const request = axios.get(`/subjects/${encodeURIComponent(subjectCode)}/exams`, {
+    params: subjectSlug ? { subjectSlug } : undefined,
+  }).then(({ data }) => {
+    if (!Array.isArray(data?.data)) throw new Error('Invalid exam list');
+    return data.data as Exam[];
+  }).finally(() => pendingLists.delete(key));
+  pendingLists.set(key, request);
+  if (preload) {
+    preview = { key, until: Date.now() + 5000, request };
+    const clear = () => { if (preview?.request === request) preview = null; };
+    request.catch(clear);
+    setTimeout(clear, 5000);
+  }
+  return request;
+}
+
+export function preloadSubjectExams(path: string, userId?: string | number) {
+  const slug = /^\/(toan|vat-ly|hoa|tiengtrung-xahoi|tiengtrung-tunhien)\/de-mo-phong\/?$/.exec(path)?.[1];
+  if (!slug) return;
+  const code = slug.startsWith('tiengtrung-') ? 'CHINESE' : SUBJECT_SLUG_TO_CODE[slug];
+  void getExamsBySubject(code, slug, userId, true).catch(() => {});
+}
+
 const examApi = {
-  // Lấy danh sách đề thi theo môn
-  async getExamsBySubject(subjectCode: string, subjectSlug?: string): Promise<Exam[]> {
-    const response = await axios.get(`/subjects/${subjectCode}/exams`, {
-      params: subjectSlug ? { subjectSlug } : undefined
-    });
-    return response.data.data;
-  },
+  getExamsBySubject,
 
   // Lấy chi tiết đề thi
   async getExamDetail(examId: number, includeAnswers = false) {

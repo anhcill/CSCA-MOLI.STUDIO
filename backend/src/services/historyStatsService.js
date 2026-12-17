@@ -455,4 +455,10 @@ async function getRecentAttempts(dbClient, userId, limit, subjectCode = null) {
   }));
 }
 
-module.exports = { getHistoryStats };
+// The subject exam list only displays these two sections of the history report.
+async function getHistorySummary(userId, subjectCode = null) {
+  const { overview, passFail } = await getAttemptStatsBundle(pool, userId, subjectCode);
+  return { overview, passFail };
+}
+
+module.exports = { getHistoryStats, getHistorySummary };

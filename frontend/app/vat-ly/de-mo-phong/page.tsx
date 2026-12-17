@@ -1,5 +1,3 @@
-export const dynamic = 'force-dynamic';
-
 import FocusedExamPage from '@/components/layout/FocusedExamPage';
 
 export default function VatLyDeMoPhongPage() {

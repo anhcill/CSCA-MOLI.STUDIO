@@ -14,6 +14,7 @@ import OnlineClassAnnouncement from '@/components/layout/OnlineClassAnnouncement
 import ExamCountdownNotice from '@/components/exam/ExamCountdownNotice';
 import { useServiceWorker } from '@/hooks/useServiceWorker';
 import { useAuthStore } from '@/lib/store/authStore';
+import { preloadSubjectExams } from '@/lib/api/exams';
 import axios from '@/lib/utils/axios';
 import { disconnectSocket, initSocket } from '@/lib/socket';
 import { getSeasonalThemeConfig } from '@/lib/seasonal/seasonalThemes';
@@ -43,6 +44,21 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   const activeSeasonalConfig = getSeasonalThemeConfig(seasonalTheme);
   const { isAuthenticated, token, user } = useAuthStore();
   const maintenance = useMaintenanceWindow();
+  useEffect(() => {
+    if (maintenance) return;
+    const start = (event: Event) => {
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(link instanceof HTMLAnchorElement) || link.origin !== location.origin ||
+          link.pathname === location.pathname || link.target === '_blank') return;
+      preloadSubjectExams(link.pathname, user?.id);
+    };
+    document.addEventListener('pointerdown', start, true);
+    document.addEventListener('focusin', start, true);
+    return () => {
+      document.removeEventListener('pointerdown', start, true);
+      document.removeEventListener('focusin', start, true);
+    };
+  }, [user?.id, maintenance]);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [welcomeSettingsReady, setWelcomeSettingsReady] = useState(false);
   const [welcomeConfig, setWelcomeConfig] = useState<WelcomeSettings | null>(null);

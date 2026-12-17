@@ -591,6 +591,13 @@ export interface HistoryStatsData {
   improvement: ImprovementStats;
 }
 
+export type HistorySummary = Pick<HistoryStatsData, 'overview' | 'passFail'>;
+
+export async function getHistorySummary(subject?: string): Promise<HistorySummary> {
+  const res = await axios.get(`${BASE}/history-stats`, { params: { subject, view: 'summary' } });
+  return res.data.data;
+}
+
 export async function getHistoryStats(subject?: string): Promise<HistoryStatsData> {
   const res = await axios.get(`${BASE}/history-stats`, {
     params: subject ? { subject } : undefined,
