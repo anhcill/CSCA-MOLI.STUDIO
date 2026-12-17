@@ -1,4 +1,9 @@
 require("dotenv").config(); // reload env - 2026-02-19
+// Keep the maintenance process independent of PostgreSQL, Socket.IO and workers.
+if (process.env.MOLY_MAINTENANCE_MODE === "1") {
+  require("../scripts/maintenance.cjs").startMaintenanceServer();
+  return;
+}
 const http = require("http");
 const express = require("express");
 const cors = require("cors");

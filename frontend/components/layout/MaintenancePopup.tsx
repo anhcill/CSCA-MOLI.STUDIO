@@ -7,11 +7,23 @@ import { canAccessAdminPanel } from '@/lib/utils/permissions';
 const opensAt = Date.parse('2026-12-18T08:00:00+07:00');
 const startsAt = Date.parse('2026-12-18T05:00:00+07:00');
 
+function isLocalDevelopmentHost() {
+  if (process.env.NODE_ENV !== 'production') return true;
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+}
+
 export function useMaintenanceWindow() {
   const { user, isAuthenticated } = useAuthStore();
   const [active, setActive] = useState(false);
 
   useEffect(() => {
+    if (isLocalDevelopmentHost()) {
+      setActive(false);
+      return;
+    }
+
     let timer: number | undefined;
     function sync() {
       window.clearTimeout(timer);
@@ -31,6 +43,7 @@ export function useMaintenanceWindow() {
     };
   }, []);
 
+  if (isLocalDevelopmentHost()) return false;
   return active && !(isAuthenticated && canAccessAdminPanel(user));
 }
 

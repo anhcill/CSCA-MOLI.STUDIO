@@ -1,5 +1,6 @@
 const { pool } = require("../config/database");
 const { scorePercentage, scaleTenPointScore } = require("../utils/examScoring");
+const { checkStartGate, withStartGate } = require('../services/examDeployGate');
 
 function createAttemptError(message, statusCode) {
   const error = new Error(message);
@@ -133,8 +134,8 @@ const ExamAttempt = {
     return result.rows[0] || null;
   },
 
-  async abandonInProgress(userId, examId) {
-    await pool.query(
+  async abandonInProgress(userId, examId, connection = pool) {
+    await connection.query(
       `UPDATE exam_attempts
        SET status = 'abandoned', end_time = COALESCE(end_time, CURRENT_TIMESTAMP)
        WHERE user_id = $1 AND exam_id = $2 AND status = 'in_progress'`,
@@ -159,7 +160,7 @@ const ExamAttempt = {
   async start(userId, examId, options = {}) {
     const paperLanguageMode = options.paperLanguageMode || null;
     if (options.practiceMode) {
-      const result = await pool.query(
+      const result = await withStartGate(pool, client => client.query(
         `INSERT INTO exam_attempts (user_id, exam_id, attempt_number, status, paper_language_mode)
          VALUES (
            $1,
@@ -170,7 +171,7 @@ const ExamAttempt = {
          )
          RETURNING *`,
         [userId, examId, paperLanguageMode]
-      );
+      ));
       return result.rows[0];
     }
 
@@ -208,6 +209,7 @@ const ExamAttempt = {
           throw error;
         }
 
+        await checkStartGate(client);
         const result = await client.query(
           `INSERT INTO exam_attempts (user_id, exam_id, attempt_number, status, paper_language_mode)
            VALUES (
@@ -230,10 +232,6 @@ const ExamAttempt = {
       }
     }
 
-    if (options.restart) {
-      await this.abandonInProgress(userId, examId);
-    }
-
     let retries = 3;
     while (retries > 0) {
       try {
@@ -244,7 +242,7 @@ const ExamAttempt = {
         `;
         const checkResult = await pool.query(checkQuery, [userId, examId]);
 
-        if (checkResult.rows.length > 0) {
+        if (!options.restart && checkResult.rows.length > 0) {
           return checkResult.rows[0]; // Return existing attempt
         }
 
@@ -261,7 +259,10 @@ const ExamAttempt = {
           RETURNING *
         `;
 
-        const result = await pool.query(insertQuery, [userId, examId, paperLanguageMode]);
+        const result = await withStartGate(pool, async client => {
+          if (options.restart) await this.abandonInProgress(userId, examId, client);
+          return client.query(insertQuery, [userId, examId, paperLanguageMode]);
+        });
         return result.rows[0];
       } catch (err) {
         if (err.code === '23505' && err.constraint === 'exam_attempts_user_id_exam_id_attempt_number_key') {

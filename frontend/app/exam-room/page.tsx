@@ -159,12 +159,9 @@ export default function ExamRoomPage() {
                SERVER ĐANG HOẠT ĐỘNG
              </div>
              
-             <h1 className="text-3xl lg:text-4xl font-black tracking-tight mb-2 drop-shadow-md">
+             <h1 className="text-3xl lg:text-4xl font-black tracking-tight mb-5 drop-shadow-md">
                Sảnh Thi Đấu <span className="text-orange-200">Trung Tâm</span>
              </h1>
-             <p className="text-rose-100 text-sm md:text-base leading-relaxed mb-6 max-w-xl">
-               Nơi riêng dành cho kỳ thi theo lịch: xem thông tin và vào thi đúng giờ. Đề luyện tập tự do không hiển thị lẫn tại đây.
-             </p>
              
              <div className="flex flex-wrap gap-3">
                <button 

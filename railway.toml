@@ -1,6 +1,12 @@
 [build]
-builder = "NIXPACKS"
+builder = "DOCKERFILE"
+dockerfilePath = "/Dockerfile"
 
 [deploy]
 startCommand = "npm start"
-healthCheckPath = "/health"
+healthcheckPath = "/health"
+healthcheckTimeout = 180
+drainingSeconds = 30
+
+[environments.production.deploy]
+preDeployCommand = ["node scripts/safe-exam-deploy.cjs"]

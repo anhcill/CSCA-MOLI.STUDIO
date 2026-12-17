@@ -655,7 +655,11 @@ const examController = {
         },
       });
     } catch (error) {
-      console.error("Start exam error:", error);
+      if (error.appCode === 'DEPLOY_IN_PROGRESS') {
+        res.set('Retry-After', String(error.retryAfter));
+      } else {
+        console.error("Start exam error:", error);
+      }
       res.status(error.statusCode || 500).json({
         success: false,
         message: error.statusCode ? error.message : "Lỗi khi bắt đầu làm bài",

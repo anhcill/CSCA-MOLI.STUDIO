@@ -12,7 +12,7 @@ import {
   FiTarget,
   FiTrendingUp,
 } from 'react-icons/fi';
-import { BsGraphUp, BsLightbulb, BsStars } from 'react-icons/bs';
+import { BsLightbulb, BsStars } from 'react-icons/bs';
 import { HiOutlineSparkles } from 'react-icons/hi2';
 import BackButton from '@/components/layout/BackButton';
 import {
@@ -47,6 +47,7 @@ interface SubjectStudyShellProps {
   className?: string;
   showFeatureCards?: boolean;
   headerAction?: React.ReactNode;
+  useCustomTitle?: boolean;
 }
 
 const DEFAULT_SUBTITLE = 'Luyện tập theo đề, xem lịch sử điểm và để AI phân tích lộ trình cải thiện sau mỗi lần làm bài.';
@@ -57,7 +58,6 @@ const SIDE_LINKS = [
   { key: 'cong-thuc', icon: FiFileText, labelKey: 'course.section.formulas', href: '/cong-thuc' },
   { key: 'tu-vung', icon: BsStars, labelKey: 'course.section.vocabulary', href: '/tu-vung' },
   { key: 'lich-su', icon: FiClock, labelKey: 'course.section.history', href: '/lich-su' },
-  { key: 'ai-phan-tich', icon: BsGraphUp, labelKey: 'course.section.ai', href: '/lo-trinh' },
   { key: 'ly-thuyet', icon: BsLightbulb, labelKey: 'course.section.theory', href: '/ly-thuyet' },
   { key: 'lo-trinh', icon: FiTrendingUp, labelKey: 'course.section.progress', href: '/lo-trinh' },
   { key: 'cai-dat', icon: FiSettings, labelKey: 'course.section.settings', href: '/profile' },
@@ -103,6 +103,7 @@ export default function SubjectStudyShell({
   children,
   className = '',
   headerAction,
+  useCustomTitle = false,
 }: SubjectStudyShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { t, format } = useLanguage();
@@ -110,7 +111,7 @@ export default function SubjectStudyShell({
   const normalizedSubject = normalizeContentSubject(subjectSlug);
   const subjectLabel = normalizedSubject ? t(SUBJECT_LABEL_KEYS[normalizedSubject] || normalizedSubject) : '';
   const titleKey = TITLE_KEYS[activeSection];
-  const localizedTitle = titleKey
+  const localizedTitle = !useCustomTitle && titleKey
     ? format(titleKey, { subject: subjectLabel || title })
     : title;
   const localizedSubtitle = subtitle === DEFAULT_SUBTITLE
@@ -207,7 +208,9 @@ export default function SubjectStudyShell({
         <nav className="space-y-1.5">
           {visibleSideLinks.map((item) => {
             const Icon = item.icon;
-            const active = activeSection === item.key;
+            const active =
+              activeSection === item.key ||
+              (item.key === 'lo-trinh' && activeSection === 'ai-phan-tich');
             return (
               <Link
                 key={item.key}
@@ -296,7 +299,9 @@ export default function SubjectStudyShell({
         >
           {visibleSideLinks.map((item) => {
             const Icon = item.icon;
-            const active = activeSection === item.key;
+            const active =
+              activeSection === item.key ||
+              (item.key === 'lo-trinh' && activeSection === 'ai-phan-tich');
             return (
               <Link
                 key={item.key}

@@ -12,6 +12,7 @@ const { seedLaunchVocabulary } = require("../services/vocabularySeedService");
 async function runOptimizations() {
   const start = Date.now();
   try {
+    await pool.query(fs.readFileSync(path.resolve(__dirname, "../../../database/migrations/20261218_exam_deploy_gate.sql"), "utf8"));
     await pool.query(fs.readFileSync(path.resolve(__dirname, "../../../database/migrations/20261217_privacy.sql"), "utf8"));
     // Ticket tables
     await Ticket.initTables();

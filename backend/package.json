@@ -5,6 +5,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
+    "deploy:check": "node scripts/safe-exam-deploy.cjs --check",
+    "test:deploy": "node --test test/safeExamDeploy.test.cjs test/examTiming.test.cjs test/examAttemptSingleAttempt.test.cjs",
     "dev": "nodemon src/index.js",
     "seo:auto": "node scripts/auto_seo_blog.js",
     "seo:auto:dry": "node scripts/auto_seo_blog.js --dry-run",
