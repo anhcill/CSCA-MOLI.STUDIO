@@ -42,6 +42,20 @@ type Props = {
 export default function MaintenancePopup({ onResume, submitted }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const signedIn = useAuthStore((state) => state.isAuthenticated);
+  const [lastExam, setLastExam] = useState<string | null>(null);
+  useEffect(() => {
+    if (!signedIn || onResume || submitted || window.location.pathname.startsWith('/exam/')) return;
+    // Return only to the exam preflight, which verifies the user's existing attempt.
+    try {
+      for (const key of ['moli:currentRoute', 'moli:previousRoute']) {
+        const match = sessionStorage.getItem(key)?.match(/^\/exam\/(\d+)\/?(?:\?|$)/);
+        if (match) {
+          setLastExam('/exam/' + match[1]);
+          break;
+        }
+      }
+    } catch { /* Storage may be disabled. The maintenance screen still works. */ }
+  }, [signedIn, onResume, submitted]);
   useEffect(() => {
     const box = dialog.current;
     if (!box) return;
@@ -75,6 +89,10 @@ export default function MaintenancePopup({ onResume, submitted }: Props) {
             className="mt-5 w-full rounded-2xl bg-[#a93535] px-4 py-3 font-bold text-white hover:bg-[#8b2929]">
             Quay lại bài thi
           </button>
+        ) : signedIn && lastExam && !submitted ? (
+          <a href={lastExam} className="mt-5 inline-block text-sm font-bold text-[#78405c] underline underline-offset-4">
+            Kiểm tra bài đang làm dở
+          </a>
         ) : !signedIn && (
           <a href="/login" className="mt-5 inline-block text-sm font-semibold text-[#78405c] underline underline-offset-4">
             Đăng nhập quản trị
