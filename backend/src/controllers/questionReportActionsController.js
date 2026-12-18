@@ -224,6 +224,8 @@ const QuestionReportActions = {
           qr.*,
           q.question_number, q.question_text, q.question_text_cn,
           q.question_type,
+          COALESCE(q.passage_text, parent.passage_text) AS passage_text,
+          COALESCE(q.passage_image_url, parent.passage_image_url) AS passage_image_url,
           (
             SELECT STRING_AGG(a.answer_key, ',' ORDER BY a.answer_key)
             FROM answers a
@@ -236,6 +238,7 @@ const QuestionReportActions = {
           resolver.full_name AS resolved_by_name
         FROM question_reports qr
         LEFT JOIN questions q ON q.id = qr.question_id
+        LEFT JOIN questions parent ON parent.id = q.passage_group_id AND parent.exam_id = q.exam_id
         LEFT JOIN exams e ON e.id = qr.exam_id
         LEFT JOIN users reporter ON reporter.id = qr.reporter_id
         LEFT JOIN users resolver ON resolver.id = qr.resolved_by

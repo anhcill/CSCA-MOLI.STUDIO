@@ -127,6 +127,8 @@ export interface RegradeLog {
 }
 
 export interface QuestionReportDetail extends QuestionReport {
+  passage_text?: string | null;
+  passage_image_url?: string | null;
   question_text_cn?: string | null;
   question_type?: string | null;
   correct_answer?: string | null;

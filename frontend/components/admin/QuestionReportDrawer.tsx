@@ -189,11 +189,21 @@ export default function QuestionReportDrawer({
             <RichMathText value={questionReportDescription(detail.report_type, detail.description)} className="text-sm text-gray-800 dark:text-slate-100" />
           </div>
 
+          {(detail.passage_text || detail.passage_image_url) && (
+            <section>
+              <p className="mb-2 text-xs font-bold uppercase text-gray-600 dark:text-slate-300">Đoạn văn chung</p>
+              <div className="max-h-72 overflow-auto rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm leading-7 text-gray-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
+                {detail.passage_text && <RichMathText value={detail.passage_text} readableBreaks />}
+                {detail.passage_image_url && <img src={detail.passage_image_url} alt="Hình của đoạn văn" className="max-h-80 max-w-full object-contain" />}
+              </div>
+            </section>
+          )}
+
           <div>
             <p className="mb-2 text-xs font-bold uppercase text-gray-400">Nội dung câu hỏi</p>
             <div className="max-h-96 max-w-full overflow-x-auto overflow-y-auto rounded-xl border border-gray-100 bg-gray-50 p-4 text-sm text-gray-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
-              <RichMathText value={detail.question_text || 'N/A'} className="text-[15px] leading-7 text-gray-900 dark:text-slate-100 [&_.katex-display]:overflow-x-auto" />
-              {detail.question_text_cn && <RichMathText value={detail.question_text_cn} className="mt-3 border-t border-gray-200 pt-3 text-sm leading-7 text-gray-500 dark:border-slate-800 dark:text-slate-300 [&_.katex-display]:overflow-x-auto" />}
+              <RichMathText value={detail.question_text || detail.question_text_cn || 'N/A'} className="text-[15px] leading-7 text-gray-900 dark:text-slate-100 [&_.katex-display]:overflow-x-auto" />
+              {detail.question_text && detail.question_text_cn && detail.question_text_cn.trim() !== detail.question_text.trim() && <RichMathText value={detail.question_text_cn} className="mt-3 border-t border-gray-200 pt-3 text-sm leading-7 text-gray-500 dark:border-slate-800 dark:text-slate-300 [&_.katex-display]:overflow-x-auto" />}
               {detail.question_image && <img src={detail.question_image} alt={`Hình câu ${detail.question_number || detail.question_id}`} className="mt-4 h-auto max-h-80 max-w-full rounded-lg border border-gray-200 object-contain dark:border-slate-700" />}
             </div>
           </div>
@@ -216,7 +226,7 @@ export default function QuestionReportDrawer({
               <p className="mb-2 text-xs font-bold uppercase text-gray-400">Lời giải</p>
               <div className="max-h-80 overflow-y-auto rounded-xl bg-gray-50 p-4 text-xs text-gray-600 dark:bg-slate-800 dark:text-slate-300">
                 {detail.explanation && <RichMathText value={detail.explanation} className="text-sm leading-7 text-gray-700 dark:text-slate-200 [&_.katex-display]:overflow-x-auto" readableBreaks />}
-                {detail.explanation_cn && <RichMathText value={detail.explanation_cn} className="mt-3 border-t border-gray-200 pt-3 text-sm leading-7 text-gray-600 dark:border-slate-700 dark:text-slate-300 [&_.katex-display]:overflow-x-auto" readableBreaks />}
+                {detail.explanation_cn && detail.explanation_cn.trim() !== detail.explanation?.trim() && <RichMathText value={detail.explanation_cn} className="mt-3 border-t border-gray-200 pt-3 text-sm leading-7 text-gray-600 dark:border-slate-700 dark:text-slate-300 [&_.katex-display]:overflow-x-auto" readableBreaks />}
               </div>
             </div>
           )}
