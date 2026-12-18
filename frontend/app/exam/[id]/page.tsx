@@ -22,7 +22,6 @@ import InkResultBackground, {
 import RichMathText from '@/components/common/RichMathText';
 import AiAnalyzingOverlay from '@/components/common/AiAnalyzingOverlay';
 import { useExamOffline } from '@/hooks/useExamOffline';
-import MaintenancePopup, { useMaintenanceWindow } from '@/components/layout/MaintenancePopup';
 import { FiWifiOff, FiRefreshCw } from 'react-icons/fi';
 import {
   formatLanguageModeLabel,
@@ -142,9 +141,6 @@ export default function ExamPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuthStore();
-  const maintenance = useMaintenanceWindow();
-  const [acknowledgedAttempt, setAcknowledgedAttempt] = useState<number | null>(null);
-  const [submittedDuringMaintenance, setSubmittedDuringMaintenance] = useState(false);
   const topicWorkspace = searchParams.get('workspace');
   const isTopicFileRoute = topicWorkspace === 'topic';
   const isTopicQuestionRoute = topicWorkspace === 'topic-questions';
@@ -493,13 +489,8 @@ export default function ExamPage() {
 
   useEffect(() => {
     if (!queuedSubmit || isOffline || pendingCount > 0 || !attemptId || !examId) return;
-    if (maintenance) {
-      setStarted(false);
-      setSubmittedDuringMaintenance(true);
-      return;
-    }
     router.push(getResultHref(attemptId));
-  }, [queuedSubmit, isOffline, pendingCount, attemptId, examId, getResultHref, router, maintenance]);
+  }, [queuedSubmit, isOffline, pendingCount, attemptId, examId, getResultHref, router]);
 
   useEffect(() => {
     if (!offlineNotice || isOffline || pendingCount > 0 || isSyncing) return;
@@ -678,7 +669,6 @@ export default function ExamPage() {
   };
 
   const startExam = async (options: { restart?: boolean; practice?: boolean } = {}) => {
-    if (maintenance && (!preflight?.in_progress_attempt || isTopicFileRoute || options.restart || options.practice)) return;
     if (examId === null || Number.isNaN(examId)) {
       return;
     }
@@ -961,11 +951,6 @@ export default function ExamPage() {
       if (document.fullscreenElement) {
         await document.exitFullscreen().catch(() => {});
       }
-      if (maintenance) {
-        setStarted(false);
-        setSubmittedDuringMaintenance(true);
-        return;
-      }
       // Redirect to result page
       router.push(getResultHref(submittingAttemptId));
     } catch (error: any) {
@@ -1032,19 +1017,6 @@ export default function ExamPage() {
        return q;
     });
   }, [questions]);
-
-  if (submittedDuringMaintenance) {
-    if (maintenance) return <MaintenancePopup submitted />;
-    return <a href={getResultHref(attemptId!)} className="block p-8 text-center underline">Xem kết quả bài thi</a>;
-  }
-
-  if (maintenance && !loading && !started) {
-    const pending = preflight?.in_progress_attempt;
-    if (!pending || isTopicFileRoute) return <MaintenancePopup />;
-    if (acknowledgedAttempt !== pending.id) {
-      return <MaintenancePopup onResume={() => setAcknowledgedAttempt(pending.id)} />;
-    }
-  }
 
   if (loading) {
     return (
@@ -1559,7 +1531,7 @@ export default function ExamPage() {
                     <FiPlay size={18} /> {attemptLimitReached ? 'Bạn đã dùng lượt thi' : 'Bắt đầu làm bài'}
                   </button>
                 )}
-                {!maintenance && !isOfficialExam && !isTopicFileRoute && (
+                {!isOfficialExam && !isTopicFileRoute && (
                 <button
                   onClick={() => startExam({ practice: true })}
                   disabled={loading || !languageReady}
