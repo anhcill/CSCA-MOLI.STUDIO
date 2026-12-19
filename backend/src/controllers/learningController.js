@@ -212,6 +212,19 @@ const getExternalQuiz = externalHandler((req, res) =>
   }),
 );
 
+const completeExternalActivity = externalHandler((req, res) =>
+  courseIntegrationRuntime.workspace.completeExternalActivity({
+    ...commonActionContext(req, res),
+    activity: {
+      kind: req.body?.kind,
+      rating: req.body?.rating,
+      feedback: req.body?.feedback,
+      prompt: req.body?.prompt,
+      surveyId: req.body?.surveyId,
+    },
+  }),
+);
+
 const startExternalQuizAttempt = externalHandler((req, res) =>
   courseIntegrationRuntime.workspace.startExternalQuizAttempt({
     ...commonActionContext(req, res),
@@ -357,6 +370,7 @@ module.exports = {
   streamExternalFile,
   streamExternalSubmissionAsset,
   getExternalQuiz,
+  completeExternalActivity,
   startExternalQuizAttempt,
   saveExternalQuizAnswers,
   submitExternalQuizAttempt,

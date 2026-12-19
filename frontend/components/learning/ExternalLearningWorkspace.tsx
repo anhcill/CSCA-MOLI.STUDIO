@@ -29,6 +29,7 @@ import type {
 } from '@/lib/types/courses';
 import { formatSyncedLessonTitle, publicCourseModeLabel, publicCourseProfileLabel } from '@/lib/coursePresentation';
 import { ExternalUnitContentTabs, type ExternalTabId } from './ExternalUnitContentTabs';
+import { ExternalActivity } from './ExternalActivity';
 import { LearningFooter } from './LearningFooter';
 import { LearningHeader } from './LearningHeader';
 import { LearningRoomLoading } from './LearningRoomLoading';
@@ -88,7 +89,7 @@ function groupUnitsIntoSections(
       slug: `u-${unit.unitProjectionId}`,
       title: unit.title,
       summary: unit.summary,
-      lessonType: unit.videoPartCount > 0 || unit.unitType === 'class_session' ? 'video' : 'article',
+      lessonType: unit.videoPartCount > 0 ? 'video' : unit.quizCount > 0 || unit.assignmentCount > 0 ? 'quiz' : 'article',
       sortOrder: unit.sortOrder,
       durationSeconds: unit.durationSeconds,
       isFreePreview: unit.isPublicPreview,
@@ -850,7 +851,13 @@ export function ExternalLearningWorkspace({
     ?? activeUnit?.watchProgress?.completionPercent
     ?? navContext.activeUnitSummary?.watchedPercent
     ?? null;
-  const isUnitMarkedCompleted = liveUnitCompleted || Boolean(navContext.activeUnitSummary?.isCompleted);
+  const summary = navContext.activeUnitSummary;
+  const isUnitMarkedCompleted = Boolean(summary?.isCompleted || liveUnitCompleted);
+  const gates = summary?.videoRequirements ?? [];
+  const showPlayer = Boolean(activeVideo && !gates.length && !isLocked);
+  const wide = theaterMode && showPlayer;
+  const quizTotal = activeUnit?.quizzes?.length ?? 0;
+  const assignmentTotal = activeUnit?.assignments?.length ?? 0;
 
   return (
     <div className="min-h-screen bg-[#f5efe8] text-[#18243a] transition-colors duration-300 dark:bg-[#050d1d] dark:text-[#f1e5d3]">
@@ -868,7 +875,7 @@ export function ExternalLearningWorkspace({
         }}
       />
 
-      <div className={`relative mx-auto grid max-w-[1600px] gap-5 px-4 py-5 sm:px-6 lg:items-start lg:px-8 ${theaterMode ? 'lg:grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_430px]'}`}>
+      <div className={`relative mx-auto grid max-w-[1600px] gap-5 px-4 py-5 sm:px-6 lg:items-start lg:px-8 ${wide ? 'lg:grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_430px]'}`}>
         <main className="min-w-0 space-y-5">
           {workspace.isPublicPreviewAccess ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-gradient-to-r from-amber-50 to-orange-50 px-5 py-3.5 text-sm text-amber-950 shadow-sm dark:border-amber-700/60 dark:from-amber-950/50 dark:to-orange-950/30 dark:text-amber-100">
@@ -939,13 +946,13 @@ export function ExternalLearningWorkspace({
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                       <FiCheck className="h-3 w-3" /> Đã hoàn thành
                     </span>
-                  ) : unitDisplayPct !== null && !workspace.isPublicPreviewAccess ? (
+                  ) : showPlayer && unitDisplayPct !== null && !workspace.isPublicPreviewAccess ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200">
                       Đã xem {Math.round(unitDisplayPct)}%
                     </span>
                   ) : null}
                 </div>
-                <h1 className="mt-1 truncate text-sm font-black sm:text-base">
+                <h1 className="mt-1 break-words text-sm font-black sm:text-base">
                   {activeUnit?.title || navContext.activeUnitSummary?.title || 'Bài học'}
                 </h1>
               </div>
@@ -962,18 +969,18 @@ export function ExternalLearningWorkspace({
                     {savingQuickBookmark ? 'Đang lưu...' : `Lưu mốc (${formatClock(livePositionSeconds)})`}
                   </button>
                 ) : null}
-                <button
+                {showPlayer && <button
                   type="button"
                   onClick={toggleTheaterMode}
                   className="hidden items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-white/90 transition hover:bg-white/15 lg:inline-flex"
                 >
                   {theaterMode ? <FiColumns className="h-3.5 w-3.5" /> : <FiMaximize2 className="h-3.5 w-3.5" />}
                   {theaterMode ? 'Hiện cột lộ trình' : 'Chế độ rộng'}
-                </button>
+                </button>}
               </div>
             </div>
 
-            {videoParts.length > 1 && !isLocked ? (
+            {showPlayer && videoParts.length > 1 ? (
               <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#0b1b38] px-4 py-2">
                 {videoParts.map((part, idx) => (
                   <button
@@ -995,8 +1002,18 @@ export function ExternalLearningWorkspace({
               </div>
             ) : null}
 
-            <div className={`relative aspect-video w-full min-h-0 bg-black ${theaterMode ? 'lg:max-h-[76vh]' : ''}`}>
-              {isLocked ? (
+            <div className={showPlayer ? `relative aspect-video w-full min-h-0 bg-black ${wide ? 'lg:max-h-[76vh]' : ''}` : 'relative'}>
+              {!showPlayer && !isLocked ? (
+                <div className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm font-semibold text-teal-200">
+                  {gates.length > 0 && <span className="w-full text-amber-200">Để mở video, hãy hoàn thành {gates.map(g => g.title).join(', ')}.</span>}
+                  {quizTotal > 0 && <span>{quizTotal} bài trắc nghiệm</span>}
+                  {assignmentTotal > 0 && <span>{assignmentTotal} bài tự luận</span>}
+                  {activeUnit?.survey && <span>Khảo sát</span>}
+                  {!quizTotal && !assignmentTotal && !activeUnit?.survey && (
+                    <span>{summary?.readingOnly || activeUnit?.theory || activeUnit?.files?.length || activeUnit?.vocabulary?.length || activeUnit?.formulas?.length ? 'Học liệu' : summary?.videoPartCount ? 'Video chưa sẵn sàng' : 'Buổi học chưa có nội dung'}</span>
+                  )}
+                </div>
+              ) : isLocked ? (
                 <div className="flex h-full flex-col items-center justify-center bg-gradient-to-br from-[#08152b] to-[#13223e] p-6 text-center text-white">
                   <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/20 text-3xl text-amber-300">
                     <FiLock />
@@ -1115,27 +1132,15 @@ export function ExternalLearningWorkspace({
                     </button>
                   </div>
                 </div>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center p-6 text-center text-slate-300">
-                  <FiPlayCircle className="h-10 w-10 text-[#49b6ac]" />
-                  <p className="mt-3 font-bold">Bài học này tập trung vào lý thuyết, từ vựng, công thức và tài liệu bên dưới.</p>
-                </div>
-              )}
+              ) : null}
             </div>
           </section>
 
-          <LearningFooter
-            courseSlug={courseSlug}
-            previousLessonId={navContext.prev?.id ?? null}
-            previousLessonTitle={navContext.prev?.title ?? null}
-            previousHref={navContext.prev?.href ?? null}
-            nextLessonId={navContext.next?.id ?? null}
-            nextLessonTitle={navContext.next?.title ?? null}
-            nextHref={navContext.next?.href ?? null}
-            currentTitle={activeUnit?.title || navContext.activeUnitSummary?.title || 'Bài học'}
-          />
-
-          <div id="external-workspace-tabs">
+          {!isLocked && remoteProfileId && !workspace.isPublicPreviewAccess && activeUnit?.survey && (
+            <ExternalActivity key={unitParamId + '-' + activeUnit.survey.id} profileId={remoteProfileId}
+              unitId={unitParamId} survey={activeUnit.survey} refresh={silentRefreshWorkspace} />
+          )}
+          {!isLocked && <div id="external-workspace-tabs">
             <ExternalUnitContentTabs
               courseId={workspace.course.id}
               courseSlug={courseSlug}
@@ -1161,10 +1166,24 @@ export function ExternalLearningWorkspace({
               onAssignmentSubmitted={() => { void silentRefreshWorkspace(); }}
               onAdvanceToNextUnit={navContext.next?.href ? () => router.push(navContext.next!.href!) : undefined}
             />
-          </div>
+          </div>}
+          {!isLocked && remoteProfileId && !workspace.isPublicPreviewAccess && summary?.readingOnly && !isUnitMarkedCompleted && (
+            <ExternalActivity key={unitParamId} profileId={remoteProfileId} unitId={unitParamId} refresh={silentRefreshWorkspace} />
+          )}
+          <LearningFooter
+            courseSlug={courseSlug}
+            previousLessonId={navContext.prev?.id ?? null}
+            previousLessonTitle={navContext.prev?.title ?? null}
+            previousHref={navContext.prev?.href ?? null}
+            nextLessonId={navContext.next?.id ?? null}
+            nextLessonTitle={navContext.next?.title ?? null}
+            nextHref={navContext.next?.href ?? null}
+            currentTitle={activeUnit?.title || navContext.activeUnitSummary?.title || 'Bài học'}
+          />
+
         </main>
 
-        {!theaterMode ? (
+        {!wide ? (
           <LearningSidebar
             courseSlug={courseSlug}
             sections={sections}

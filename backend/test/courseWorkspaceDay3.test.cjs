@@ -1011,7 +1011,7 @@ test("Day 3 workspace HTTP endpoints enforce JWT identity, preview-only fallback
             progress: { completedUnits: 1, totalUnits: 2, overallPercent: 50 },
             units: [
               { id: "1001", type: "lesson", isLocked: false, isCompleted: true, progressPercent: 100 },
-              { id: "1002", type: "lesson", isLocked: false, isCompleted: false, progressPercent: 35 },
+              { id: "1002", type: "lesson", isLocked: false, isCompleted: false, progressPercent: 0, hasVideo: false, quizCount: 1, assignmentCount: 0 },
             ],
             activeUnit: {
               id: "1001",
@@ -1188,6 +1188,12 @@ test("Day 3 workspace HTTP endpoints enforce JWT identity, preview-only fallback
   assert.equal(mintedCalls.length, 1);
   assert.equal(mintedCalls[0].externalUserId, `moly:${entitledUser.id}`);
   assert.equal(wsRes.body.data.activeUnit.projectionSlug, `u-${uPreview.id}`);
+  // A stale video projection must not override a quiz-only unit in the current workspace.
+  const quizOnly = wsRes.body.data.units.find(unit => unit.remoteUnitId === "1002");
+  assert.equal(quizOnly.videoPartCount, 0);
+  assert.equal(quizOnly.durationSeconds, 0);
+  assert.equal(quizOnly.quizCount, 1);
+  assert.equal(quizOnly.isCompleted, false);
 
   // 4) Sequential lock -> 403 UNIT_LOCKED propagated from CSCA-Course v2
   activeStubScenario = "unit_locked";

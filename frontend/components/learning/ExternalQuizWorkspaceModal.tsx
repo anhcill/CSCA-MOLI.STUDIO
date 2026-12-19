@@ -298,9 +298,7 @@ export function ExternalQuizWorkspaceModal({
       || !nextUnit.isLocked
     ),
   );
-  const watchPercentDisplay = Math.round(
-    submitResponse?.unitProgress?.completionPercent ?? currentUnitWatchPercent ?? 0,
-  );
+
 
   const renderChoiceCard = (
     q: ExternalQuizQuestionDto,
@@ -1192,14 +1190,14 @@ export function ExternalQuizWorkspaceModal({
                     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 p-4 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/35 dark:text-amber-200">
                       <span className="inline-flex items-center gap-2 font-bold">
                         <FiLock className="shrink-0" />
-                        Bạn đã đạt bài tập! Hãy xem video bài học đủ 50% (hiện tại {watchPercentDisplay}%) để mở khóa &ldquo;{nextUnit.title}&rdquo;.
+                        Bạn đã đạt bài trắc nghiệm. {nextUnit.lockReason || 'Hãy hoàn thành các yêu cầu còn lại để mở bài tiếp theo.'}
                       </span>
                       <button
                         type="button"
                         onClick={onClose}
                         className="shrink-0 rounded-lg bg-amber-700 px-3 py-1.5 font-black text-white hover:bg-amber-800"
                       >
-                        Quay lại xem video
+                        Quay lại bài học
                       </button>
                     </div>
                   ) : null

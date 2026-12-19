@@ -709,6 +709,15 @@ export const learningApi = {
     };
   },
 
+  async completeExternalActivity(profileId: string, unitId: string, activity: {
+    kind: 'read' | 'survey'; surveyId?: string; rating?: number; feedback?: string; prompt?: string;
+  }) {
+    await axios.post(
+      `/learning/external/offerings/${encodeURIComponent(profileId)}/units/${encodeURIComponent(unitId)}/activity`,
+      { ...activity, idempotencyKey: generateIdempotencyKey() },
+    );
+  },
+
   async getExternalUnitDetail({
     profileId,
     unitId,

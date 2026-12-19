@@ -54,6 +54,8 @@ router.put(
 
 router.use(authenticate);
 
+router.post("/external/offerings/:profileId/units/:unitId/activity", progressLimiter, controller.completeExternalActivity);
+
 // Day 6: External delegated quizzes & assignments
 router.get(
   "/external/offerings/:profileId/units/:unitId/quizzes/:quizId",

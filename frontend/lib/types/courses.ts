@@ -675,6 +675,10 @@ export interface ExternalWorkspaceUnitSummaryDto {
   watchedPercent: number;
   lockReason: string | null;
   videoPartCount: number;
+  hasSurvey?: boolean;
+  readingOnly?: boolean;
+  pendingActivity?: string | null;
+  videoRequirements?: Array<{ id: string; title: string; mode: string; passingScore: number }>;
   hasTheory: boolean;
   vocabCount: number;
   formulaCount: number;
@@ -897,6 +901,7 @@ export interface ExternalQaThreadDto {
 }
 
 export interface ExternalUnitDetailDto {
+  survey?: { id: string; prompt: string; rating: number | null; feedback: string | null } | null;
   id: string;
   unitProjectionId?: number;
   projectionSlug?: string;

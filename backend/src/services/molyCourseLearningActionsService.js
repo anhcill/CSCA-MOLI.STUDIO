@@ -444,6 +444,16 @@ function createMolyCourseLearningActionsService({
     return result;
   }
 
+  async function completeExternalActivity({ profileId, unitId, user, req, res, delegatedSessionToken, correlationId, idempotencyKey, activity }) {
+    const ctx = await resolveEntitledUnitActionContext({ profileId, unitId, user, req, res });
+    const corr = resolveCorrelationId(correlationId);
+    return runDelegated(ctx, { user, req, delegatedSessionToken, correlationId: corr }, sessionToken =>
+      client.completeDelegatedActivity({
+        sessionToken, profileId: ctx.remoteProfileId, unitId: ctx.remoteUnitId,
+        activity, correlationId: corr, idempotencyKey,
+      }));
+  }
+
   async function startExternalQuizAttempt({
     profileId,
     unitId,
@@ -1259,6 +1269,7 @@ function createMolyCourseLearningActionsService({
     streamExternalUnitFile,
     streamExternalSubmissionAsset,
     getExternalQuiz,
+    completeExternalActivity,
     startExternalQuizAttempt,
     saveExternalQuizAnswers,
     submitExternalQuizAttempt,

@@ -11,7 +11,7 @@ import {
 import type { CurriculumSectionDto } from '@/lib/types/courses';
 
 function lessonIcon(type: string) {
-  return type === 'video' ? <FiPlay /> : <FiFileText />;
+  return type === 'video' ? <FiPlay /> : type === 'quiz' ? <FiCheckCircle /> : <FiFileText />;
 }
 
 function durationLabel(seconds: number) {
@@ -90,7 +90,11 @@ export function LearningSidebar({
                           {showLessonNumbers ? <span className="mr-1 font-black">{sectionIndex + 1}.{lessonIndex + 1}</span> : null}
                           {item.title}
                         </span>
-                        {item.durationSeconds > 0 ? <span className={`shrink-0 text-[11px] tabular-nums ${active ? 'text-white/70' : 'text-[#8f867e] dark:text-slate-500'}`}>{durationLabel(item.durationSeconds)}</span> : null}
+                        {item.lessonType === 'quiz' ? (
+                            <span className="shrink-0 rounded bg-current/10 px-1.5 py-1 text-[11px] font-bold">
+                              {item.quizCount ? 'Quiz × ' + item.quizCount : 'Bài tập'}
+                            </span>
+                          ) : item.durationSeconds > 0 ? <span className={`shrink-0 text-[11px] tabular-nums ${active ? 'text-white/70' : 'text-[#8f867e] dark:text-slate-500'}`}>{durationLabel(item.durationSeconds)}</span> : null}
                       </>
                     );
                     const allowLockedNavigation = Boolean(item.href);

@@ -206,7 +206,15 @@ export function ExternalUnitContentTabs({
   onAssignmentSubmitted,
   onAdvanceToNextUnit,
 }: Props) {
-  const [activeTab, setActiveTab] = useState<ExternalTabId>('theory');
+  const hasTheory = Boolean(unit?.theory?.contentHtml || unit?.theory?.summary || unit?.theory?.transcript
+    || unit?.theory?.keyTakeaways?.length || unit?.theory?.timestamps?.length);
+  const hasWork = Boolean(unit?.quizzes?.length || unit?.assignments?.length);
+  const preferWork = hasWork && (Boolean(unitSummary?.videoRequirements?.length)
+    || (!unit?.video && !unit?.videos?.length) || !hasTheory);
+  const initialTab: ExternalTabId = preferWork ? 'assessments' : hasTheory ? 'theory'
+    : unit?.files?.length ? 'files' : unit?.vocabulary?.length ? 'vocabulary'
+    : unit?.formulas?.length ? 'formulas' : 'theory';
+  const [activeTab, setActiveTab] = useState<ExternalTabId>(initialTab);
   const [vocabMode, setVocabMode] = useState<'list' | 'flashcard'>('list');
   const [viewerFile, setViewerFile] = useState<ExternalUnitFileDto | null>(null);
   const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
@@ -229,7 +237,10 @@ export function ExternalUnitContentTabs({
   const qaThreads = unit?.qaThreads ?? [];
 
   useEffect(() => {
-    setActiveTab('theory');
+    setActiveTab(initialTab);
+  }, [activeUnitProjectionId, initialTab]);
+
+  useEffect(() => {
     setVocabMode('list');
     setViewerFile(null);
     setFileDownloadError('');
@@ -317,6 +328,9 @@ export function ExternalUnitContentTabs({
     { id: 'qa', label: `Hỏi đáp (${qaSummary.total})`, icon: FiHelpCircle, badge: qaSummary.unread },
     { id: 'curriculum', label: `Danh sách bài (${units.length})`, icon: FiList },
   ];
+
+  const first = tabs.findIndex(tab => tab.id === initialTab);
+  if (first > 0) tabs.unshift(...tabs.splice(first, 1));
 
   const timestamps = unit?.theory?.timestamps ?? [];
   const takeaways = unit?.theory?.keyTakeaways ?? [];

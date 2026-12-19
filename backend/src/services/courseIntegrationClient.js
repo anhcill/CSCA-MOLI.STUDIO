@@ -1352,6 +1352,14 @@ function createCourseIntegrationClient({
     });
   }
 
+  function completeDelegatedActivity({ sessionToken, profileId, unitId, activity, correlationId, idempotencyKey }) {
+    return delegatedMutate(
+      `/learning/offerings/${encodeURIComponent(profileId)}/units/${encodeURIComponent(unitId)}/activity`,
+      activity,
+      { sessionToken, method: "POST", correlationId, idempotencyKey, maxTransportAttempts: 1 },
+    );
+  }
+
   function startDelegatedQuizAttempt({ sessionToken, quizId, profileId = null, unitId = null, newAttempt = false, idempotencyKey = null, correlationId, maxTransportAttempts = 1, timeoutMs } = {}) {
     const qid = encodeURIComponent(String(quizId || "").trim());
     return delegatedMutate(
@@ -1762,6 +1770,7 @@ function createCourseIntegrationClient({
     streamDelegatedFile,
     streamDelegatedSubmissionAsset,
     fetchDelegatedQuiz,
+    completeDelegatedActivity,
     startDelegatedQuizAttempt,
     saveDelegatedQuizAnswers,
     submitDelegatedQuizAttempt,
