@@ -9,7 +9,7 @@ class EmailService {
     this.apiKey = process.env.BREVO_API_KEY;
     this.criticalApiKey = process.env.BREVO_CRITICAL_API_KEY || this.apiKey;
     this.bulkApiKey = process.env.BREVO_BULK_API_KEY || '';
-    this.senderEmail = process.env.EMAIL_SENDER || 'cloudlystudio05@gmail.com';
+    this.senderEmail = process.env.EMAIL_SENDER || 'notification@molystudio.online';
     this.senderName = process.env.EMAIL_SENDER_NAME || 'Moly CSCA';
     this.criticalSenderEmail = process.env.EMAIL_CRITICAL_SENDER || this.senderEmail;
     this.criticalSenderName = process.env.EMAIL_CRITICAL_SENDER_NAME || this.senderName;
@@ -57,35 +57,95 @@ class EmailService {
     });
   }
 
-  async _send({ to, subject, html, text, account = 'default', throwOnError = false }) {
+  async _getSuppressedEmails(recipients) {
+    const normalized = [...new Set(
+      (Array.isArray(recipients) ? recipients : [recipients])
+        .map(email => String(email || '').trim().toLowerCase())
+        .filter(Boolean)
+    )];
+    if (!normalized.length) return new Set();
+
+    try {
+      const db = this._db || require('../config/database');
+      if (process.env.JEST_WORKER_ID && !this._db && !db.query?._isMockFunction) {
+        return new Set();
+      }
+      const isDefaultDbQuery = db.query && db.query.name === 'query' && db.pool && typeof db.pool.query === 'function';
+      const runner = isDefaultDbQuery ? db.pool : db;
+      if (!runner || typeof runner.query !== 'function') return new Set();
+
+      const result = await runner.query(
+        `SELECT LOWER(email) AS email
+         FROM email_suppressions
+         WHERE LOWER(email) = ANY($1::text[])
+           AND reason IN ('hard_bounce', 'complaint')`,
+        [normalized]
+      );
+      return new Set(
+        (result?.rows || [])
+          .map(row => String(row.email || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
+    } catch {
+      return new Set();
+    }
+  }
+
+  async _send({ to, subject, html, text, account = 'default', throwOnError = false, bypassSuppression = false }) {
     const useCriticalAccount = account === 'critical';
     const apiKey = useCriticalAccount ? this.criticalApiKey : this.apiKey;
     const client = useCriticalAccount ? this.criticalClient : this.client;
     const senderEmail = useCriticalAccount ? this.criticalSenderEmail : this.senderEmail;
     const senderName = useCriticalAccount ? this.criticalSenderName : this.senderName;
+
+    const rawRecipients = (Array.isArray(to) ? to : [to])
+      .map(email => String(email || '').trim())
+      .filter(Boolean);
+    if (!rawRecipients.length) {
+      const error = new Error('No recipient email provided');
+      if (throwOnError) throw error;
+      return { ok: false, sent: false, error: error.message };
+    }
+
+    let recipients = rawRecipients;
+    if (!bypassSuppression) {
+      const suppressed = await this._getSuppressedEmails(rawRecipients);
+      if (suppressed.size > 0) {
+        recipients = rawRecipients.filter(email => !suppressed.has(email.toLowerCase()));
+        if (!recipients.length) {
+          console.warn(`Email skipped due to suppression list (${useCriticalAccount ? 'critical' : 'default'} account)`);
+          return { ok: false, sent: false, skipped: true, reason: 'suppressed' };
+        }
+      }
+    }
+
     if (!apiKey) {
       const variableName = useCriticalAccount ? 'BREVO_CRITICAL_API_KEY' : 'BREVO_API_KEY';
       const error = new Error(`${variableName} not configured`);
       console.warn(`${error.message}, email skipped`);
       if (throwOnError) throw error;
-      return { sent: false, error: error.message };
+      return { ok: false, sent: false, error: error.message };
     }
 
     try {
-      const response = await client.post('/smtp/email', {
+      const payload = {
         sender: { email: senderEmail, name: senderName },
-        to: Array.isArray(to) ? to.map(email => ({ email })) : [{ email: to }],
+        to: recipients.map(email => ({ email })),
         subject,
         htmlContent: html,
         textContent: text || subject,
-      });
+      };
+      if (this.replyToEmail) {
+        payload.replyTo = { email: this.replyToEmail, name: senderName };
+      }
+      const response = await client.post('/smtp/email', payload);
       console.log(`Email sent via Brevo (${useCriticalAccount ? 'critical' : 'default'} account)`);
-      return { sent: true, messageId: response.data?.messageId };
+      return { ok: true, sent: true, messageId: response.data?.messageId };
     } catch (err) {
       const msg = err?.response?.data?.message || err.message;
       console.error(`Email delivery failed (${useCriticalAccount ? 'critical' : 'default'} account): ${msg}`);
       if (throwOnError) throw err;
-      return { sent: false, error: msg };
+      return { ok: false, sent: false, error: msg };
     }
   }
 
@@ -574,12 +634,17 @@ class EmailService {
     return `
       <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:16px 18px;margin:20px 0">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-          ${items.map((item, index) => `
+          ${items.map((item, index) => {
+            const content = item && typeof item === 'object' && typeof item.html === 'string'
+              ? item.html
+              : this.escapeHtml(item);
+            return `
             <tr>
               <td valign="top" style="width:18px;padding:0 8px ${index === items.length - 1 ? '0' : '10px'} 0;color:#71717a;font-size:14px;line-height:1.6">•</td>
-              <td valign="top" style="padding:0 0 ${index === items.length - 1 ? '0' : '10px'};color:#3f3f46;font-size:14px;line-height:1.6">${this.escapeHtml(item)}</td>
+              <td valign="top" style="padding:0 0 ${index === items.length - 1 ? '0' : '10px'};color:#3f3f46;font-size:14px;line-height:1.6">${content}</td>
             </tr>
-          `).join('')}
+          `;
+          }).join('')}
         </table>
       </div>`;
   }
@@ -708,16 +773,17 @@ class EmailService {
       html: this._wrapper({
         title: 'Cảm ơn bạn 💌',
         category: 'Phản hồi từ Moly CSCA',
-        preheader: this.escapeHtml(subject),
+        preheader: subject,
         content: `<div style="font-size:16px;line-height:1.75;color:#334155;overflow-wrap:anywhere">${this.escapeHtml(message).replace(/\r?\n/g, '<br>')}</div>`,
       }),
     });
   }
 
   async sendWelcomeEmail(email, name) {
-    const safeName = this.escapeHtml(name || 'bạn');
+    const displayName = name || 'bạn';
+    const homeUrl = this.frontendUrl();
     const content = `
-      ${this.heroCard({ title: 'Chào mừng đến với Moly CSCA', subtitle: `Xin chào ${safeName}, tài khoản của bạn đã sẵn sàng.` })}
+      ${this.heroCard({ title: 'Chào mừng đến với Moly CSCA', subtitle: `Xin chào ${displayName}, tài khoản của bạn đã sẵn sàng.` })}
       <p style="margin:0 0 16px;color:#3f3f46">Từ bây giờ bạn có thể truy cập đầy đủ các công cụ ôn thi CSCA trên nền tảng:</p>
       ${this.checklist([
         'Làm đề mô phỏng CSCA và xem lại lỗi sai sau mỗi bài.',
@@ -726,11 +792,12 @@ class EmailService {
         'Sử dụng xu tích lũy để giảm giá đơn hàng hoặc mở lượt phân tích AI.',
       ])}
       ${this.callout('<strong>Gợi ý:</strong> Bạn có thể làm một đề ngắn trước để hệ thống ghi nhận năng lực và gợi ý lộ trình phù hợp.')}
-      ${this.button('Bắt đầu học', this.frontendUrl())}`;
+      ${this.button('Bắt đầu học', homeUrl)}`;
 
-    await this._send({
+    return this._send({
       to: email,
       subject: 'Chào mừng đến với Moly CSCA',
+      text: `Xin chào ${displayName},\n\nChào mừng bạn đến với Moly CSCA. Tài khoản của bạn đã sẵn sàng.\nBắt đầu học ngay tại: ${homeUrl}`,
       html: this._wrapper({
         title: 'Chào mừng đến với Moly CSCA',
         category: 'Tài khoản',
@@ -741,19 +808,28 @@ class EmailService {
   }
 
   async sendVerificationEmail(email, name, verifyUrl) {
-    const safeName = this.escapeHtml(name || 'bạn');
+    const displayName = name || 'bạn';
     const content = `
-      ${this.heroCard({ title: 'Xác nhận địa chỉ email', subtitle: `Xin chào ${safeName}, vui lòng xác nhận email để hoàn tất đăng ký.` })}
+      ${this.heroCard({ title: 'Xác nhận địa chỉ email', subtitle: `Xin chào ${displayName}, vui lòng xác nhận email để hoàn tất đăng ký.` })}
       <p style="margin:0 0 4px;color:#3f3f46">Nhấn nút bên dưới để xác nhận địa chỉ email cho tài khoản Moly CSCA của bạn.</p>
       ${this.button('Xác nhận email', verifyUrl)}
       ${this.linkBox(verifyUrl)}
       ${this.callout('Liên kết có hiệu lực trong <strong>24 giờ</strong>. Nếu bạn không thực hiện đăng ký này, bạn có thể bỏ qua email.')}`;
 
-    await this._send({
+    return this._send({
       to: email,
       subject: 'Xác nhận email tài khoản - Moly CSCA',
       account: 'critical',
       throwOnError: true,
+      bypassSuppression: true,
+      text: [
+        `Xin chào ${displayName},`,
+        '',
+        'Vui lòng xác nhận địa chỉ email cho tài khoản Moly CSCA của bạn qua đường dẫn sau (hiệu lực 24 giờ):',
+        verifyUrl,
+        '',
+        'Nếu bạn không thực hiện đăng ký này, bạn có thể bỏ qua email.',
+      ].join('\n'),
       html: this._wrapper({
         title: 'Xác nhận email',
         category: 'Xác thực',
@@ -792,7 +868,7 @@ class EmailService {
     const content = `
       ${this.heroCard({
         title: 'Cập nhật quyền học video',
-        subtitle: `Xin chào ${safeName}, quyền truy cập khóa học của bạn vừa được cập nhật.`,
+        subtitle: `Xin chào ${name || 'bạn'}, quyền truy cập khóa học của bạn vừa được cập nhật.`,
       })}
       ${this.infoRows(rows)}
       <p style="margin:0 0 4px;color:#3f3f46">
@@ -841,7 +917,7 @@ class EmailService {
     const content = `
       ${this.heroCard({
         title: `Xác nhận thanh toán ${label}`,
-        subtitle: `Xin chào ${safeName}, đơn hàng của bạn đã được kích hoạt.`,
+        subtitle: `Xin chào ${name || 'bạn'}, đơn hàng của bạn đã được kích hoạt.`,
       })}
       ${this.infoRows(rows)}
       ${this.callout('Quyền học đã được mở khóa. Bạn có thể truy cập mục <strong>Khóa học của tôi</strong> trên Moly CSCA để bắt đầu học.')}
@@ -893,7 +969,7 @@ class EmailService {
       ${this.callout('Gói dịch vụ đã được kích hoạt trên tài khoản của bạn.')}
       ${this.button('Truy cập Moly CSCA', this.frontendUrl())}`;
 
-    await this._send({
+    return this._send({
       to: email,
       subject: `Xác nhận thanh toán - ${packageName}`,
       html: this._wrapper({
@@ -906,11 +982,11 @@ class EmailService {
   }
 
   async sendOtpEmail({ email, name, otp, reason }) {
-    const safeName = this.escapeHtml(name || 'bạn');
+    const displayName = name || 'bạn';
     const safeOtp = this.escapeHtml(otp);
     const reasonLabel = reason === 'login' ? 'đăng nhập' : reason === 'password_change' ? 'đổi mật khẩu' : 'xác thực';
     const content = `
-      ${this.heroCard({ title: 'Mã xác thực tài khoản', subtitle: `Xin chào ${safeName}, chúng tôi vừa nhận được yêu cầu ${reasonLabel}.` })}
+      ${this.heroCard({ title: 'Mã xác thực tài khoản', subtitle: `Xin chào ${displayName}, chúng tôi vừa nhận được yêu cầu ${reasonLabel}.` })}
       <p style="margin:0 0 4px;color:#3f3f46">Nhập mã xác thực dưới đây để tiếp tục:</p>
       <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:22px 20px;text-align:center;margin:20px 0">
         <p style="margin:0;font-size:32px;line-height:1;font-weight:700;letter-spacing:8px;color:#111827;font-family:'SFMono-Regular',Consolas,Monaco,monospace">${safeOtp}</p>
@@ -918,11 +994,22 @@ class EmailService {
       </div>
       ${this.callout('Không chia sẻ mã xác thực này cho bất kỳ ai. Đội ngũ Moly CSCA không bao giờ yêu cầu bạn cung cấp OTP qua tin nhắn hay điện thoại.')}`;
 
-    await this._send({
+    const text = [
+      `Xin chào ${displayName},`,
+      '',
+      `Mã xác thực cho yêu cầu ${reasonLabel} tài khoản Moly CSCA của bạn là: ${otp}`,
+      'Mã có hiệu lực trong 5 phút.',
+      '',
+      'Không chia sẻ mã xác thực này cho bất kỳ ai.',
+    ].join('\n');
+
+    return this._send({
       to: email,
       subject: 'Mã xác thực Moly CSCA',
       account: 'critical',
       throwOnError: true,
+      bypassSuppression: true,
+      text,
       html: this._wrapper({
         title: 'Mã xác thực Moly CSCA',
         category: 'Bảo mật',
@@ -940,11 +1027,22 @@ class EmailService {
       ${this.linkBox(resetUrl)}
       ${this.callout('Liên kết chỉ có hiệu lực trong <strong>15 phút</strong>. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email và kiểm tra lại bảo mật tài khoản.')}`;
 
-    await this._send({
+    const text = [
+      'Bạn vừa yêu cầu đặt lại mật khẩu cho tài khoản Moly CSCA.',
+      '',
+      'Mở đường dẫn sau để tạo mật khẩu mới (hiệu lực 15 phút):',
+      resetUrl,
+      '',
+      'Nếu bạn không gửi yêu cầu này, hãy bỏ qua email và kiểm tra lại bảo mật tài khoản.',
+    ].join('\n');
+
+    return this._send({
       to: email,
       subject: 'Đặt lại mật khẩu - Moly CSCA',
       account: 'critical',
       throwOnError: true,
+      bypassSuppression: true,
+      text,
       html: this._wrapper({
         title: 'Đặt lại mật khẩu',
         category: 'Bảo mật',
@@ -957,6 +1055,7 @@ class EmailService {
   async sendVipExpirationReminder({ email, name, daysLeft, expiresAt }) {
     const safeName = this.escapeHtml(name || 'bạn');
     const formattedDate = this.formatDate(expiresAt);
+    const renewUrl = this.frontendUrl('/vip');
     const content = `
       ${this.heroCard({ title: `Gói của bạn sắp hết hạn sau ${daysLeft} ngày`, subtitle: `Ngày hết hạn dự kiến: ${formattedDate}.` })}
       <p style="margin:0 0 16px;color:#3f3f46">Chào ${safeName}, bạn có thể gia hạn sớm để duy trì liền mạch quá trình ôn tập:</p>
@@ -966,12 +1065,19 @@ class EmailService {
         'Không bị gián đoạn lộ trình luyện thi hiện tại.',
       ])}
       ${this.callout('Thời hạn gia hạn mới sẽ được cộng nối tiếp, không làm mất số ngày còn lại.')}
-      ${this.button('Gia hạn ngay', this.frontendUrl('/vip'))}`;
+      ${this.button('Gia hạn ngay', renewUrl)}`;
 
-    await this._send({
+    const text = [
+      `Chào ${name || 'bạn'},`,
+      `Gói Moly CSCA của bạn sắp hết hạn sau ${daysLeft} ngày (dự kiến: ${formattedDate}).`,
+      `Gia hạn sớm tại: ${renewUrl}`,
+    ].join('\n');
+
+    return this._send({
       to: email,
       subject: `Gói Moly CSCA sắp hết hạn (còn ${daysLeft} ngày)`,
       account: 'critical',
+      text,
       html: this._wrapper({
         title: 'Thông báo gia hạn gói',
         category: 'Gói học',
@@ -982,11 +1088,14 @@ class EmailService {
   }
 
   async sendVipActivatedEmail({ email, name, packageName, durationDays, expiresAt }) {
-    const formattedDate = this.formatDate(expiresAt);
+    const displayName = name || 'bạn';
+    const pkgLabel = packageName || 'Gói VIP Moly CSCA';
+    const formattedDate = expiresAt ? this.formatDate(expiresAt) : 'Không giới hạn';
+    const homeUrl = this.frontendUrl();
     const content = `
-      ${this.heroCard({ title: 'Nâng cấp gói thành công', subtitle: `Xin chào ${name || 'bạn'}, bạn đã kích hoạt ${packageName}.` })}
+      ${this.heroCard({ title: 'Nâng cấp gói thành công', subtitle: `Xin chào ${displayName}, bạn đã kích hoạt ${pkgLabel}.` })}
       ${this.infoRows([
-        { label: 'Gói', value: packageName },
+        { label: 'Gói', value: pkgLabel },
         { label: 'Thời hạn', value: `${durationDays} ngày` },
         { label: 'Hết hạn', value: formattedDate },
       ])}
@@ -995,54 +1104,81 @@ class EmailService {
         'Phân tích kết quả và gợi ý ôn tập từ AI.',
         'Xem lại toàn bộ lịch sử làm bài, lời giải và thống kê tiến độ.',
       ])}
-      ${this.button('Bắt đầu học', this.frontendUrl())}`;
+      ${this.button('Bắt đầu học', homeUrl)}`;
 
-    await this._send({
+    const text = [
+      `Xin chào ${displayName},`,
+      '',
+      `Gói ${pkgLabel} đã được kích hoạt trên tài khoản Moly CSCA của bạn.`,
+      `Thời hạn: ${durationDays} ngày`,
+      `Hết hạn: ${formattedDate}`,
+      '',
+      `Bắt đầu học tại: ${homeUrl}`,
+    ].join('\n');
+
+    return this._send({
       to: email,
-      subject: `Đã kích hoạt ${packageName} - Moly CSCA`,
+      subject: `Đã kích hoạt ${pkgLabel} - Moly CSCA`,
       account: 'critical',
+      text,
       html: this._wrapper({
         title: 'Gói đã kích hoạt',
         category: 'Gói học',
-        preheader: `Gói ${packageName} đã được kích hoạt trên tài khoản của bạn.`,
+        preheader: `Gói ${pkgLabel} đã được kích hoạt trên tài khoản của bạn.`,
         content,
       }),
     });
   }
 
   async sendVipPendingInviteEmail({ email, name, packageName, durationDays, subjectLabels = [], expiresAt = null }) {
-    const safeName = this.escapeHtml(name || 'bạn');
-    const safePkg = this.escapeHtml(packageName || 'Gói VIP Moly CSCA');
+    const displayName = name || 'bạn';
+    const pkgLabel = packageName || 'Gói VIP Moly CSCA';
     const subjectText = Array.isArray(subjectLabels) && subjectLabels.length > 0
       ? subjectLabels.join(', ')
       : 'Toàn bộ môn theo gói';
+    const durationText = expiresAt
+      ? `Đến ${this.formatDate(expiresAt)}`
+      : `${durationDays} ngày kể từ lúc kích hoạt`;
+    const registerUrl = this.frontendUrl('/register');
     const rows = [
-      { label: 'Gói được cấp sẵn', value: safePkg },
-      { label: 'Phạm vi môn học', value: this.escapeHtml(subjectText) },
-      { label: 'Thời hạn', value: expiresAt ? `Đến ${this.formatDate(expiresAt)}` : `${durationDays} ngày kể từ lúc kích hoạt` },
-      { label: 'Email nhận quyền', value: this.escapeHtml(email) },
+      { label: 'Gói được cấp sẵn', value: pkgLabel },
+      { label: 'Phạm vi môn học', value: subjectText },
+      { label: 'Thời hạn', value: durationText },
+      { label: 'Email nhận quyền', value: email },
     ];
     const content = `
       ${this.heroCard({
         title: 'Bạn có gói VIP chờ kích hoạt',
-        subtitle: `Xin chào ${safeName}, Moly CSCA đã cấp sẵn ${safePkg} cho email của bạn.`,
+        subtitle: `Xin chào ${displayName}, Moly CSCA đã cấp sẵn ${pkgLabel} cho email của bạn.`,
       })}
       ${this.infoRows(rows)}
       ${this.checklist([
-        `Đăng ký hoặc đăng nhập Moly CSCA bằng đúng email <strong>${this.escapeHtml(email)}</strong> (Email/Mật khẩu hoặc Google).`,
-        'Quyền lợi VIP sẽ tự động kích hoạt ngay lập tức sau khi bạn vào hệ thống.',
+        { html: `Đăng ký hoặc đăng nhập Moly CSCA bằng đúng email <strong>${this.escapeHtml(email)}</strong> (Email/Mật khẩu kèm xác minh email hoặc đăng nhập Google).` },
+        'Quyền lợi VIP sẽ tự động kích hoạt ngay sau khi email của bạn được xác minh.',
         'Toàn bộ đề thi, tài liệu và từ vựng thuộc phạm vi gói sẽ được mở ngay.',
       ])}
-      ${this.button('Đăng ký / Đăng nhập nhận VIP', this.frontendUrl('/register'))}`;
+      ${this.button('Đăng ký / Đăng nhập nhận VIP', registerUrl)}`;
 
-    await this._send({
+    const text = [
+      `Xin chào ${displayName},`,
+      '',
+      `Moly CSCA đã cấp sẵn ${pkgLabel} cho email ${email}.`,
+      `Phạm vi môn học: ${subjectText}`,
+      `Thời hạn: ${durationText}`,
+      '',
+      `Đăng ký hoặc đăng nhập bằng đúng email ${email} (Email/Mật khẩu kèm xác minh email hoặc Google) để kích hoạt VIP tại:`,
+      registerUrl,
+    ].join('\n');
+
+    return this._send({
       to: email,
-      subject: `Mời nhận ${packageName || 'gói VIP'} đã cấp sẵn - Moly CSCA`,
+      subject: `Mời nhận ${pkgLabel} đã cấp sẵn - Moly CSCA`,
       account: 'critical',
+      text,
       html: this._wrapper({
         title: 'Gói VIP chờ kích hoạt',
         category: 'Gói học',
-        preheader: `Đăng ký hoặc đăng nhập Moly CSCA bằng ${email} để nhận ngay ${packageName || 'gói VIP'}.`,
+        preheader: `Đăng ký hoặc đăng nhập Moly CSCA bằng ${email} để nhận ngay ${pkgLabel}.`,
         content,
       }),
     });
@@ -1062,7 +1198,7 @@ class EmailService {
       ${this.callout('Bạn có thể gia hạn bất cứ lúc nào khi cần mở lại toàn bộ quyền lợi ôn thi.')}
       ${this.button('Xem các gói hiện có', this.frontendUrl('/vip'))}`;
 
-    await this._send({
+    return this._send({
       to: email,
       subject: 'Thông báo gói Moly CSCA đã hết hạn',
       account: 'critical',
@@ -1076,16 +1212,16 @@ class EmailService {
   }
 
   async sendSecurityAlert({ email, name, event, ip, location, device, time }) {
-    const safeName = this.escapeHtml(name || 'bạn');
+    const displayName = name || 'bạn';
     const eventLabel = {
-      login: 'Có yêu cầu đăng nhập',
+      login: 'Có yêu cầu đăng nhập từ thiết bị mới',
       device_replaced: 'Một thiết bị đăng nhập vừa được thay thế',
       password_change: 'Mật khẩu vừa được thay đổi',
       suspicious: 'Hoạt động đáng ngờ',
     }[event] || 'Thông báo bảo mật';
 
     const content = `
-      ${this.heroCard({ title: eventLabel, subtitle: `Xin chào ${safeName}, hệ thống ghi nhận hoạt động mới trên tài khoản của bạn.` })}
+      ${this.heroCard({ title: eventLabel, subtitle: `Xin chào ${displayName}, hệ thống ghi nhận hoạt động mới trên tài khoản của bạn.` })}
       ${this.infoRows([
         { label: 'Thời gian', value: time || 'Không xác định' },
         { label: 'Địa chỉ IP', value: ip || 'Không xác định' },
@@ -1097,7 +1233,7 @@ class EmailService {
         : '<strong>Nếu không phải bạn thực hiện</strong>, hãy đổi mật khẩu ngay và kiểm tra lại các thiết bị đăng nhập.')}
       ${this.button('Kiểm tra tài khoản', this.frontendUrl('/profile'))}`;
 
-    await this._send({
+    return this._send({
       to: email,
       subject: `[Moly CSCA] ${eventLabel}`,
       html: this._wrapper({
@@ -1125,7 +1261,7 @@ class EmailService {
       ${this.callout('Bạn có thể mở chi tiết câu trả lời hoặc đặt thêm câu hỏi tiếp theo ngay trong ticket.')}
       ${this.button('Xem câu trả lời', ticketUrl)}`;
 
-    await this._send({
+    return this._send({
       to: email,
       subject: 'Phản hồi mới từ cố vấn - Moly CSCA',
       html: this._wrapper({
@@ -1139,14 +1275,14 @@ class EmailService {
 
   async sendSeoBlogReviewNotification({ email, post, quality, cannibalization, dryRun = false }) {
     const recipient = String(email || process.env.SEO_BLOG_NOTIFY_EMAIL || 'ducanhle28072003@gmail.com').trim();
-    const safeTitle = this.escapeHtml(post?.title || '(Chưa có tiêu đề)');
-    const safeKeyword = this.escapeHtml(post?.primary_keyword || '');
-    const safeCategory = this.escapeHtml(post?.category || 'Luyện thi CSCA');
-    const safeSlug = this.escapeHtml(post?.slug || '');
-    const safeMetaTitle = this.escapeHtml(post?.meta_title || '');
-    const safeMetaDesc = this.escapeHtml(post?.meta_description || '');
+    const rawTitle = post?.title || '(Chưa có tiêu đề)';
+    const rawKeyword = post?.primary_keyword || '';
+    const rawCategory = post?.category || 'Luyện thi CSCA';
+    const rawSlug = post?.slug || '';
+    const rawMetaTitle = post?.meta_title || '';
+    const rawMetaDesc = post?.meta_description || '';
     const safeExcerpt = this.escapeHtml(post?.excerpt || '');
-    const safeModel = this.escapeHtml(post?.generated_model || 'AI');
+    const rawModel = post?.generated_model || 'AI';
     const score = quality?.score ?? 0;
     const wordCount = quality?.wordCount ?? 0;
     const readTime = post?.read_time || quality?.readTime || 1;
@@ -1156,7 +1292,7 @@ class EmailService {
       ? this.frontendUrl(`/admin/seo-blog?postId=${post.id}`)
       : this.frontendUrl('/admin/seo-blog');
     const secondary = Array.isArray(post?.secondary_keywords) && post.secondary_keywords.length
-      ? this.escapeHtml(post.secondary_keywords.join(', '))
+      ? post.secondary_keywords.join(', ')
       : '—';
 
     const statusBadge = passed
@@ -1188,20 +1324,20 @@ class EmailService {
     const content = `
       ${this.heroCard({
         title: `${dryRun ? '[DRY-RUN] ' : ''}Bài SEO mới đã sẵn sàng duyệt`,
-        subtitle: `${safeTitle}`,
+        subtitle: rawTitle,
       })}
       <div style="margin:0 0 16px">${statusBadge}</div>
       ${coverBlock}
       ${this.infoRows([
-        { label: 'Trạng thái bài', value: post?.status === 'draft' ? 'Bản nháp (chờ admin duyệt & nhấn đăng tay)' : this.escapeHtml(post?.status || 'draft') },
-        { label: 'Chuyên mục', value: safeCategory },
-        { label: 'Từ khóa chính', value: safeKeyword },
+        { label: 'Trạng thái bài', value: post?.status === 'draft' ? 'Bản nháp (chờ admin duyệt & nhấn đăng tay)' : (post?.status || 'draft') },
+        { label: 'Chuyên mục', value: rawCategory },
+        { label: 'Từ khóa chính', value: rawKeyword },
         { label: 'Từ khóa phụ', value: secondary },
         { label: 'Điểm SEO / Độ dài', value: `${score}/100 · ${wordCount} từ · ${readTime} phút đọc · ${faqCount} câu FAQ` },
-        { label: 'Slug dự kiến', value: `/blog/${safeSlug}` },
-        { label: 'SEO Title', value: `${safeMetaTitle} (${(post?.meta_title || '').length} ký tự)` },
-        { label: 'Meta Description', value: `${safeMetaDesc} (${(post?.meta_description || '').length} ký tự)` },
-        { label: 'Model AI', value: safeModel },
+        { label: 'Slug dự kiến', value: `/blog/${rawSlug}` },
+        { label: 'SEO Title', value: `${rawMetaTitle} (${rawMetaTitle.length} ký tự)` },
+        { label: 'Meta Description', value: `${rawMetaDesc} (${rawMetaDesc.length} ký tự)` },
+        { label: 'Model AI', value: rawModel },
       ])}
       <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:14px 16px;margin:0 0 18px;color:#3f3f46;font-size:13px;line-height:1.65">
         <strong>Tóm tắt (Excerpt):</strong><br/>${safeExcerpt}
@@ -1228,13 +1364,13 @@ class EmailService {
 
   async sendSeoBlogErrorNotification({ email, errorMessage, context = '' }) {
     const recipient = String(email || process.env.SEO_BLOG_NOTIFY_EMAIL || 'ducanhle28072003@gmail.com').trim();
-    const safeError = this.escapeHtml(errorMessage || 'Lỗi không xác định');
-    const safeContext = this.escapeHtml(context || 'auto_seo_blog cron');
+    const rawError = errorMessage || 'Lỗi không xác định';
+    const rawContext = context || 'auto_seo_blog cron';
     const content = `
       ${this.heroCard({ title: 'Cron SEO Blog hôm nay gặp sự cố', subtitle: 'Hệ thống tự động tạo bài nháp SEO chưa hoàn tất được tác vụ.' })}
       ${this.infoRows([
-        { label: 'Tác vụ', value: safeContext },
-        { label: 'Chi tiết lỗi', value: safeError },
+        { label: 'Tác vụ', value: rawContext },
+        { label: 'Chi tiết lỗi', value: rawError },
         { label: 'Thời gian', value: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) },
       ])}
       ${this.callout('Vui lòng kiểm tra log của Railway Cron Service hoặc cấu hình AI/Database rồi chạy lại nếu cần.')}
@@ -1247,10 +1383,10 @@ class EmailService {
       html: this._wrapper({
         title: 'Cảnh báo lỗi SEO Blog Cron',
         category: 'Hệ thống',
-        preheader: safeError,
+        preheader: rawError,
         content,
       }),
-      text: `Cron SEO Blog gặp sự cố (${context}): ${errorMessage}`,
+      text: `Cron SEO Blog gặp sự cố (${rawContext}): ${rawError}`,
     });
   }
 }

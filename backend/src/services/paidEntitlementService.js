@@ -2,8 +2,8 @@
 
 const db = require("../config/database");
 
-// Historical successful purchases intentionally keep the device policy active
-// after expiry/logout. Revocation does not erase proof that the account paid.
+// Historical successful purchases and live-class VIP grants intentionally keep
+// the 2-device paid policy active after expiry/logout.
 async function hasPaidEntitlementHistory(userId, client = db) {
   const { rows } = await client.query(
     `SELECT EXISTS (
@@ -19,13 +19,15 @@ async function hasPaidEntitlementHistory(userId, client = db) {
      OR EXISTS (
        SELECT 1
        FROM user_vip_entitlements e
-       JOIN transactions t ON t.id = e.transaction_id
+       LEFT JOIN transactions t ON t.id = e.transaction_id
        JOIN users u ON u.id = e.user_id
        WHERE e.user_id = $1
          AND COALESCE(u.role, 'student') <> 'admin'
-         AND e.source = 'payment'
-         AND e.transaction_id IS NOT NULL
-         AND (t.status = 'completed' OR t.paid_at IS NOT NULL)
+         AND e.source IN ('payment', 'internal_live_sync')
+         AND (
+           e.source = 'internal_live_sync'
+           OR (e.transaction_id IS NOT NULL AND (t.status = 'completed' OR t.paid_at IS NOT NULL))
+         )
      )
      OR EXISTS (
        SELECT 1

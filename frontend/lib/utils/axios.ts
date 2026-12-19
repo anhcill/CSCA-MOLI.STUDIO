@@ -169,6 +169,7 @@ axiosInstance.interceptors.request.use(
       config.withCredentials = true;
     }
     if (config.url?.startsWith('/auth/')) {
+      config.withCredentials = true;
       const previousSessionToken = getPreviousSessionToken();
       if (previousSessionToken) config.headers['X-Previous-Session'] = previousSessionToken;
     }
@@ -224,6 +225,20 @@ axiosInstance.interceptors.response.use(
       // Network error while offline → reject silently, keep user logged in
       if (isJwtExpired(cachedToken || sessionStorage.getItem('token'))) {
         notifyOfflineAuthRequired();
+      }
+      return Promise.reject(error);
+    }
+
+    if (error.response?.status === 403 && responseCode === 'DEVICE_LIMIT_LOCKED') {
+      const lockedMessage =
+        error.response?.data?.message ||
+        'Tài khoản đã bị tạm khóa do vượt quá giới hạn thiết bị. Vui lòng liên hệ Admin qua Zalo 0815913408.';
+      if (typeof window !== 'undefined') {
+        (window as any).moliToast?.(lockedMessage, 'error');
+        if (window.location.pathname !== '/login') {
+          clearStoredAuth(false);
+          window.location.href = '/login?error=device_limit_locked';
+        }
       }
       return Promise.reject(error);
     }

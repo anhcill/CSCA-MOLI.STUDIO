@@ -91,6 +91,46 @@ router.post("/device-login-requests/:token/otp/verify", otpLimiter, authControll
 // Device session management
 router.get("/sessions", authenticate, async (req, res) => {
   try {
+    const paidPolicy = await DeviceSessionService.hasPaidDevicePolicy(req.user.id);
+    if (paidPolicy) {
+      await DeviceSessionService.hydrateRememberedDevices(req.user.id);
+      const [rememberedDevices, sessions, currentDeviceKey] = await Promise.all([
+        DeviceSessionService.getRememberedDevices(req.user.id),
+        DeviceSessionService.getActiveSessions(req.user.id),
+        DeviceSessionService.getSessionDeviceKey(req.user.jti, req.user.id),
+      ]);
+      const usage = rememberedDevices.reduce((acc, device) => {
+        const type = device.device_type === "mobile" ? "mobile" : "desktop";
+        acc[type] = (acc[type] || 0) + 1;
+        return acc;
+      }, { mobile: 0, desktop: 0 });
+      return res.json({
+        success: true,
+        data: {
+          paidPolicy: true,
+          adminOnly: true,
+          maxDevices: 2,
+          usedDevices: rememberedDevices.length,
+          rememberedDevices: rememberedDevices.map((device) => ({
+            id: device.id,
+            device_type: device.device_type || "desktop",
+            device_info: device.device_info,
+            ip_address: device.ip_address,
+            first_seen_at: device.first_seen_at,
+            last_seen_at: device.last_seen_at,
+            last_login_at: device.last_login_at,
+            isCurrent: Boolean(currentDeviceKey && device.device_key === currentDeviceKey),
+          })),
+          sessions,
+          limits: { mobile: 2, desktop: 2 },
+          usage,
+          currentJti: req.user.jti,
+          contactPhone: "0815913408",
+          contactUrl: "https://zalo.me/0815913408",
+        },
+      });
+    }
+
     const sessions = await DeviceSessionService.getActiveSessions(req.user.id);
     const limits = await DeviceSessionService.getDeviceLimits(req.user.id);
     const usage = sessions.reduce((acc, session) => {
@@ -101,6 +141,9 @@ router.get("/sessions", authenticate, async (req, res) => {
     res.json({
       success: true,
       data: {
+        paidPolicy: false,
+        adminOnly: false,
+        rememberedDevices: [],
         sessions,
         limits: { mobile: limits.mobile, desktop: limits.desktop },
         usage,

@@ -127,7 +127,7 @@ async function resolveGrantItem(client, rawItem) {
     allowedSubjects,
     fixedExpiresAt,
     extendFromExisting: rawItem.extendFromExisting !== false,
-    externalRef: rawItem.externalRef ? String(rawItem.externalRef).trim().slice(0, 120) : null,
+    externalRef: rawItem.externalRef ? String(rawItem.externalRef).trim().slice(0, 160) : null,
   };
 }
 
@@ -152,6 +152,27 @@ async function insertManualTransaction(client, { userId, pkgId, durationDays, pk
   }
 }
 
+async function findExistingEntitlementByExternalRef(client, externalRef) {
+  if (!externalRef) return null;
+  await client.query('SAVEPOINT sp_lookup_ext_ref');
+  try {
+    const res = await client.query(
+      `SELECT id, user_id, package_id, tier, allowed_subjects, expires_at, source, is_active, external_ref
+       FROM user_vip_entitlements
+       WHERE external_ref = $1
+       LIMIT 1`,
+      [externalRef]
+    );
+    await client.query('RELEASE SAVEPOINT sp_lookup_ext_ref');
+    return res.rows[0] || null;
+  } catch (err) {
+    await client.query('ROLLBACK TO SAVEPOINT sp_lookup_ext_ref');
+    await client.query('RELEASE SAVEPOINT sp_lookup_ext_ref');
+    if (err.code === '42703' || err.code === '42P01') return null;
+    throw err;
+  }
+}
+
 async function grantVipForEmail({
   email,
   fullName = null,
@@ -163,6 +184,7 @@ async function grantVipForEmail({
   actorLabel = 'Admin',
   externalRef = null,
   sendEmail = true,
+  awaitEmail = false,
 }) {
   const normalizedEmail = normalizeEmail(email);
   if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
@@ -184,13 +206,14 @@ async function grantVipForEmail({
     for (let i = 0; i < itemList.length; i++) {
       const resolved = await resolveGrantItem(client, itemList[i]);
       if (!resolved.externalRef && externalRef) {
-        resolved.externalRef = itemList.length === 1 ? externalRef : `${externalRef}#${i + 1}`;
+        const cleanRef = String(externalRef).trim().slice(0, 150);
+        resolved.externalRef = itemList.length === 1 ? cleanRef : `${cleanRef}#${i + 1}`;
       }
       resolvedItems.push(resolved);
     }
 
     const userRes = await client.query(
-      `SELECT id, email, full_name, username
+      `SELECT id, email, full_name, username, is_vip, subscription_tier, vip_expires_at, vip_allowed_subjects
        FROM users
        WHERE LOWER(email) = $1
        LIMIT 1`,
@@ -201,18 +224,54 @@ async function grantVipForEmail({
     if (userObj) {
       const grantedItems = [];
       let latestUserSummary = null;
+      let newGrantsCount = 0;
       const nowStamp = Date.now();
 
       for (let i = 0; i < resolvedItems.length; i++) {
         const item = resolvedItems[i];
-        const summary = await User.grantVipEntitlement(userObj.id, item.durationDays, item.tier, {
-          client,
-          packageId: item.packageId,
-          allowedSubjects: item.allowedSubjects,
-          fixedExpiresAt: item.fixedExpiresAt,
-          extendFromExisting: item.extendFromExisting,
-          source,
-        });
+        if (item.externalRef) {
+          const existingEnt = await findExistingEntitlementByExternalRef(client, item.externalRef);
+          if (existingEnt) {
+            grantedItems.push({
+              ...item,
+              entitlementId: existingEnt.id,
+              expiresAt: existingEnt.expires_at || null,
+              idempotent: true,
+            });
+            continue;
+          }
+        }
+
+        let summary;
+        try {
+          summary = await User.grantVipEntitlement(userObj.id, item.durationDays, item.tier, {
+            client,
+            packageId: item.packageId,
+            allowedSubjects: item.allowedSubjects,
+            fixedExpiresAt: item.fixedExpiresAt,
+            extendFromExisting: item.extendFromExisting,
+            source,
+            externalRef: item.externalRef,
+          });
+        } catch (grantErr) {
+          if (
+            item.externalRef &&
+            grantErr?.code === '23505' &&
+            grantErr.constraint === 'uq_user_vip_entitlements_external_ref'
+          ) {
+            const existingEnt = await findExistingEntitlementByExternalRef(client, item.externalRef);
+            grantedItems.push({
+              ...item,
+              entitlementId: existingEnt?.id || null,
+              expiresAt: existingEnt?.expires_at || null,
+              idempotent: true,
+            });
+            continue;
+          }
+          throw grantErr;
+        }
+
+        newGrantsCount++;
         latestUserSummary = summary;
 
         const txCode = `MANUAL_${actorAdminId || 'SYS'}_${nowStamp}_${i + 1}`;
@@ -229,7 +288,13 @@ async function grantVipForEmail({
           ...item,
           entitlementId: summary?.entitlement_id || null,
           expiresAt: summary?.entitlement_expires_at || summary?.vip_expires_at || null,
+          idempotent: false,
         });
+      }
+
+      const allIdempotent = newGrantsCount === 0 && grantedItems.length > 0;
+      if (allIdempotent && !latestUserSummary) {
+        latestUserSummary = await User.recalculateVipSummary(userObj.id, client).catch(() => null);
       }
 
       await client.query('COMMIT');
@@ -238,7 +303,7 @@ async function grantVipForEmail({
       const maxDuration = Math.max(...grantedItems.map((it) => it.durationDays));
       const recipientName = userObj.full_name || userObj.username || fullName || 'bạn';
 
-      if (sendEmail) {
+      if (sendEmail && !allIdempotent) {
         emailJob = () => emailService.sendVipActivatedEmail({
           email: userObj.email,
           name: recipientName,
@@ -250,18 +315,25 @@ async function grantVipForEmail({
 
       responsePayload = {
         status: 'granted',
+        idempotent: allIdempotent,
         email: userObj.email,
         user: {
           id: userObj.id,
           email: userObj.email,
           full_name: userObj.full_name,
-          is_vip: latestUserSummary?.is_vip ?? true,
-          subscription_tier: latestUserSummary?.subscription_tier || grantedItems[0].tier,
-          vip_expires_at: latestUserSummary?.vip_expires_at || null,
-          vip_allowed_subjects: latestUserSummary?.vip_allowed_subjects || [],
+          is_vip: latestUserSummary?.is_vip ?? userObj.is_vip ?? true,
+          subscription_tier: latestUserSummary?.subscription_tier || userObj.subscription_tier || grantedItems[0].tier,
+          vip_expires_at: latestUserSummary?.vip_expires_at !== undefined
+            ? latestUserSummary.vip_expires_at
+            : (userObj.vip_expires_at || null),
+          vip_allowed_subjects: latestUserSummary?.vip_allowed_subjects || userObj.vip_allowed_subjects || [],
         },
         grantedItems,
-        message: `Đã cấp "${combinedPackageName}" cho ${userObj.email}`,
+        emailSent: false,
+        emailWarning: null,
+        message: allIdempotent
+          ? `Giao dịch cấp "${combinedPackageName}" cho ${userObj.email} đã được xử lý trước đó (idempotent).`
+          : `Đã cấp "${combinedPackageName}" cho ${userObj.email}`,
       };
     } else {
       if (!allowPending) {
@@ -269,10 +341,11 @@ async function grantVipForEmail({
       }
 
       const pendingGrants = [];
+      let newPendingCount = 0;
       for (const item of resolvedItems) {
         if (item.externalRef) {
           const dup = await client.query(
-            `SELECT * FROM pending_vip_grants WHERE external_ref = $1 LIMIT 1`,
+            `SELECT * FROM pending_vip_grants WHERE external_ref = $1 AND status = 'pending' LIMIT 1`,
             [item.externalRef]
           );
           if (dup.rows[0]) {
@@ -306,17 +379,19 @@ async function grantVipForEmail({
             actorLabel,
           ]
         );
+        newPendingCount++;
         pendingGrants.push(inserted.rows[0]);
       }
 
       await client.query('COMMIT');
 
+      const allPendingIdempotent = newPendingCount === 0 && pendingGrants.length > 0;
       const combinedPackageName = resolvedItems.map((it) => it.packageName).join(' + ');
       const allSubjects = [...new Set(resolvedItems.flatMap((it) => it.allowedSubjects))];
       const maxDuration = Math.max(...resolvedItems.map((it) => it.durationDays));
       const fixedExp = resolvedItems.find((it) => it.fixedExpiresAt)?.fixedExpiresAt || null;
 
-      if (sendEmail) {
+      if (sendEmail && !allPendingIdempotent) {
         emailJob = () => emailService.sendVipPendingInviteEmail({
           email: email.trim(),
           name: fullName || 'bạn',
@@ -329,9 +404,14 @@ async function grantVipForEmail({
 
       responsePayload = {
         status: 'pending_created',
+        idempotent: allPendingIdempotent,
         email: email.trim(),
         pendingGrants,
-        message: `Email ${email.trim()} chưa có tài khoản — đã tạo VIP chờ kích hoạt ("${combinedPackageName}") và gửi email mời đăng ký/đăng nhập.`,
+        emailSent: false,
+        emailWarning: null,
+        message: allPendingIdempotent
+          ? `VIP chờ kích hoạt cho ${email.trim()} đã tồn tại trước đó (idempotent).`
+          : `Email ${email.trim()} chưa có tài khoản — đã tạo VIP chờ kích hoạt ("${combinedPackageName}") và gửi email mời đăng ký/đăng nhập.`,
       };
     }
   } catch (error) {
@@ -342,7 +422,30 @@ async function grantVipForEmail({
   }
 
   if (emailJob) {
-    emailJob().catch((err) => console.error('[VIP] Email dispatch error:', err.message));
+    if (awaitEmail) {
+      try {
+        const mailRes = await emailJob();
+        const delivered = mailRes === undefined ? true : Boolean(mailRes?.ok ?? mailRes?.sent);
+        responsePayload.emailSent = delivered;
+        if (!delivered) {
+          responsePayload.emailWarning = mailRes?.reason === 'suppressed'
+            ? 'Email bị bỏ qua do địa chỉ nằm trong danh sách chặn (hard bounce / spam complaint).'
+            : (mailRes?.error || 'Không gửi được email thông báo VIP.');
+        }
+      } catch (err) {
+        console.error('[VIP] Email dispatch error:', err.message);
+        responsePayload.emailSent = false;
+        responsePayload.emailWarning = err.message || 'Không gửi được email thông báo VIP.';
+      }
+    } else {
+      emailJob()
+        .then((mailRes) => {
+          if (mailRes && mailRes.ok === false && mailRes.sent === false) {
+            console.warn('[VIP] Email dispatch skipped/failed:', mailRes.reason || mailRes.error || 'unknown');
+          }
+        })
+        .catch((err) => console.error('[VIP] Email dispatch error:', err.message));
+    }
   }
 
   return responsePayload;
@@ -393,23 +496,30 @@ async function claimPendingGrantsForUser(user) {
         continue;
       }
 
-      const summary = await User.grantVipEntitlement(user.id, grant.duration_days, grant.tier, {
-        client,
-        packageId: grant.package_id,
-        allowedSubjects: grant.allowed_subjects,
-        fixedExpiresAt: hasValidFixedExpiry ? grant.fixed_expires_at : null,
-        source: grant.source || 'pending_claim',
-      });
-      latestSummary = summary;
+      const existingEnt = grant.external_ref
+        ? await findExistingEntitlementByExternalRef(client, grant.external_ref)
+        : null;
 
-      await insertManualTransaction(client, {
-        userId: user.id,
-        pkgId: grant.package_id,
-        durationDays: grant.duration_days,
-        pkgName: grant.package_name,
-        txCode: `PENDING_${grant.id}_${nowStamp}`,
-        expiresAt: summary?.entitlement_expires_at || summary?.vip_expires_at || null,
-      });
+      if (!existingEnt) {
+        const summary = await User.grantVipEntitlement(user.id, grant.duration_days, grant.tier, {
+          client,
+          packageId: grant.package_id,
+          allowedSubjects: grant.allowed_subjects,
+          fixedExpiresAt: hasValidFixedExpiry ? grant.fixed_expires_at : null,
+          source: grant.source || 'pending_claim',
+          externalRef: grant.external_ref || null,
+        });
+        latestSummary = summary;
+
+        await insertManualTransaction(client, {
+          userId: user.id,
+          pkgId: grant.package_id,
+          durationDays: grant.duration_days,
+          pkgName: grant.package_name,
+          txCode: `PENDING_${grant.id}_${nowStamp}`,
+          expiresAt: summary?.entitlement_expires_at || summary?.vip_expires_at || null,
+        });
+      }
 
       await client.query(
         `UPDATE pending_vip_grants
@@ -455,9 +565,19 @@ async function claimPendingGrantsForUser(user) {
   };
 }
 
-async function revokeVip({ userId = null, email = null, pendingGrantId = null, cancelPending = true, killSessions = true, actorLabel = 'Admin' }) {
+async function revokeVip({
+  userId = null,
+  email = null,
+  pendingGrantId = null,
+  source = null,
+  cancelPending = true,
+  killSessions = true,
+  actorLabel = 'Admin',
+}) {
   const client = await db.pool.connect();
+  const normalizedSource = source ? String(source).trim() : null;
   let revokedUser = null;
+  let revokedEntitlementCount = 0;
   let cancelledPendingCount = 0;
 
   try {
@@ -479,7 +599,7 @@ async function revokeVip({ userId = null, email = null, pendingGrantId = null, c
 
     if (!targetUserId && targetEmail) {
       const uRes = await client.query(
-        `SELECT id, email FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+        `SELECT id, email, full_name FROM users WHERE LOWER(email) = $1 LIMIT 1`,
         [targetEmail]
       );
       if (uRes.rows[0]) {
@@ -489,38 +609,79 @@ async function revokeVip({ userId = null, email = null, pendingGrantId = null, c
     }
 
     if (targetUserId) {
-      const uRes = await client.query(
-        `UPDATE users
-         SET is_vip = FALSE,
-             subscription_tier = 'basic',
-             vip_expires_at = NULL,
-             vip_package_id = NULL,
-             vip_allowed_subjects = ARRAY[]::text[],
-             updated_at = NOW()
-         WHERE id = $1
-         RETURNING id, email, full_name, subscription_tier`,
-        [targetUserId]
-      );
-      revokedUser = uRes.rows[0] || null;
-      if (revokedUser?.email) {
-        targetEmail = normalizeEmail(revokedUser.email);
-      }
+      if (normalizedSource) {
+        // Source-scoped revoke: only deactivate entitlements from this source and recalculate
+        // so unrelated website purchases or video combos remain intact.
+        const entRes = await client.query(
+          `UPDATE user_vip_entitlements
+           SET is_active = FALSE, updated_at = NOW()
+           WHERE user_id = $1 AND is_active = TRUE AND source = $2
+           RETURNING id`,
+          [targetUserId, normalizedSource]
+        );
+        revokedEntitlementCount = entRes.rowCount || 0;
 
-      await client.query(
-        `UPDATE user_vip_entitlements
-         SET is_active = FALSE, updated_at = NOW()
-         WHERE user_id = $1 AND is_active = TRUE`,
-        [targetUserId]
-      );
+        const summary = await User.recalculateVipSummary(targetUserId, client);
+        const userMeta = await client.query(
+          `SELECT id, email, full_name, is_vip, subscription_tier, vip_expires_at, vip_allowed_subjects
+           FROM users
+           WHERE id = $1
+           LIMIT 1`,
+          [targetUserId]
+        );
+        const baseUser = userMeta.rows[0] || null;
+        if (baseUser || summary) {
+          revokedUser = {
+            ...(baseUser || {}),
+            ...(summary || {}),
+          };
+          if (revokedUser.email) {
+            targetEmail = normalizeEmail(revokedUser.email);
+          }
+        }
+      } else {
+        // Full revoke (e.g. Admin revoke or explicit revokeAllSources): wipe all VIP fields & entitlements
+        const uRes = await client.query(
+          `UPDATE users
+           SET is_vip = FALSE,
+               subscription_tier = 'basic',
+               vip_expires_at = NULL,
+               vip_package_id = NULL,
+               vip_allowed_subjects = ARRAY[]::text[],
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING id, email, full_name, subscription_tier`,
+          [targetUserId]
+        );
+        revokedUser = uRes.rows[0] || null;
+        if (revokedUser?.email) {
+          targetEmail = normalizeEmail(revokedUser.email);
+        }
+
+        const entRes = await client.query(
+          `UPDATE user_vip_entitlements
+           SET is_active = FALSE, updated_at = NOW()
+           WHERE user_id = $1 AND is_active = TRUE`,
+          [targetUserId]
+        );
+        revokedEntitlementCount = entRes.rowCount || 0;
+      }
     }
 
     if (cancelPending && targetEmail) {
-      const pRes = await client.query(
-        `UPDATE pending_vip_grants
-         SET status = 'cancelled', cancelled_at = NOW(), cancelled_by_label = $2, updated_at = NOW()
-         WHERE email_normalized = $1 AND status = 'pending'`,
-        [targetEmail, actorLabel]
-      );
+      const pRes = normalizedSource
+        ? await client.query(
+            `UPDATE pending_vip_grants
+             SET status = 'cancelled', cancelled_at = NOW(), cancelled_by_label = $2, updated_at = NOW()
+             WHERE email_normalized = $1 AND status = 'pending' AND source = $3`,
+            [targetEmail, actorLabel, normalizedSource]
+          )
+        : await client.query(
+            `UPDATE pending_vip_grants
+             SET status = 'cancelled', cancelled_at = NOW(), cancelled_by_label = $2, updated_at = NOW()
+             WHERE email_normalized = $1 AND status = 'pending'`,
+            [targetEmail, actorLabel]
+          );
       cancelledPendingCount += pRes.rowCount;
     }
 
@@ -532,7 +693,10 @@ async function revokeVip({ userId = null, email = null, pendingGrantId = null, c
     client.release();
   }
 
-  if (revokedUser && killSessions) {
+  const shouldKillSessions = Boolean(
+    revokedUser && killSessions && (!normalizedSource || revokedEntitlementCount > 0)
+  );
+  if (shouldKillSessions) {
     await DeviceSessionService.removeAllUserSessions(revokedUser.id).catch((err) =>
       console.error('[VIP] removeAllUserSessions error:', err.message)
     );
@@ -540,6 +704,7 @@ async function revokeVip({ userId = null, email = null, pendingGrantId = null, c
 
   return {
     revokedUser,
+    revokedEntitlementCount,
     cancelledPendingCount,
   };
 }
@@ -598,7 +763,9 @@ async function lookupVipStatusesByEmails(rawEmails) {
            BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre') OR '*' = ANY(e.allowed_subjects)) AS has_all,
            BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_premium,
            BOOL_OR(e.expires_at IS NULL) AS has_permanent,
+           BOOL_OR(e.expires_at IS NULL AND COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_permanent_premium,
            MAX(e.expires_at) AS max_expires_at,
+           MAX(e.expires_at) FILTER (WHERE COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS max_premium_expires_at,
            ARRAY_AGG(DISTINCT subject) FILTER (WHERE subject IS NOT NULL AND subject <> '*') AS subjects
          FROM user_vip_entitlements e
          JOIN target_users tu ON tu.id = e.user_id
@@ -617,6 +784,8 @@ async function lookupVipStatusesByEmails(rawEmails) {
          END AS subscription_tier,
          CASE
            WHEN active.user_id IS NULL THEN tu.vip_expires_at
+           WHEN active.has_premium THEN
+             CASE WHEN active.has_permanent_premium THEN NULL ELSE active.max_premium_expires_at END
            WHEN active.has_permanent THEN NULL
            ELSE active.max_expires_at
          END AS vip_expires_at,

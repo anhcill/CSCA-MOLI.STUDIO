@@ -10,6 +10,7 @@
  */
 require('dotenv').config();
 const db = require('../src/config/database');
+const User = require('../src/models/User');
 const emailService = require('../src/services/emailService');
 const DeviceSessionService = require('../src/services/deviceSessionService');
 const UserActivity = require('../src/models/UserActivity');
@@ -17,38 +18,58 @@ const UserActivity = require('../src/models/UserActivity');
 async function revokeExpiredVips() {
   console.log(`[VIP Auto-Revoke] Bắt đầu thu hồi VIP hết hạn...`);
 
-  // Tìm tất cả user hết hạn (is_vip=TRUE nhưng vip_expires_at <= now)
-  const expiredRes = await db.query(`
-    SELECT id, email, full_name, username, vip_expires_at, subscription_tier
-    FROM users
-    WHERE is_vip = TRUE
-      AND vip_expires_at IS NOT NULL
-      AND vip_expires_at <= NOW()
+  // 1. Deactivate expired user_vip_entitlements first and record affected user IDs
+  const expiredEntRes = await db.query(`
+    UPDATE user_vip_entitlements
+    SET is_active = FALSE, updated_at = NOW()
+    WHERE is_active = TRUE
+      AND expires_at IS NOT NULL
+      AND expires_at <= NOW()
+    RETURNING user_id
   `);
+  const expiredEntitlementUserIds = [...new Set(expiredEntRes.rows.map(r => Number(r.user_id)).filter(Boolean))];
 
-  if (expiredRes.rows.length === 0) {
+  // 2. Find users whose summary expired OR whose entitlements just expired
+  const candidatesRes = await db.query(
+    `SELECT u.id, u.email, u.full_name, u.username, u.vip_expires_at, u.subscription_tier,
+            EXISTS (
+              SELECT 1
+              FROM user_vip_entitlements e
+              WHERE e.user_id = u.id
+                AND e.is_active = TRUE
+                AND (e.expires_at IS NULL OR e.expires_at > NOW())
+            ) AS has_remaining_entitlement
+     FROM users u
+     WHERE (u.is_vip = TRUE AND u.vip_expires_at IS NOT NULL AND u.vip_expires_at <= NOW())
+        OR u.id = ANY($1::int[])`,
+    [expiredEntitlementUserIds]
+  );
+
+  if (candidatesRes.rows.length === 0) {
     console.log(`[VIP Auto-Revoke] Không có user VIP nào hết hạn.`);
-    return { revoked: 0, failed: 0 };
+    return { revoked: 0, recalculated: 0, failed: 0 };
   }
 
-  console.log(`[VIP Auto-Revoke] Tìm thấy ${expiredRes.rows.length} user hết hạn. Bắt đầu revoke...`);
+  console.log(`[VIP Auto-Revoke] Tìm thấy ${candidatesRes.rows.length} user cần xử lý VIP hết hạn...`);
 
   let revoked = 0;
+  let recalculated = 0;
   let failed = 0;
 
-  for (const user of expiredRes.rows) {
+  for (const user of candidatesRes.rows) {
     const name = user.full_name || user.username || 'bạn';
     try {
-      // Revoke sessions → tokens die immediately
-      await DeviceSessionService.removeAllUserSessions(user.id);
+      // Recalculate summary from remaining active entitlements (never falsely revokes users with active entitlements)
+      const updatedSummary = await User.recalculateVipSummary(user.id);
 
-      // Update user to basic
-      await db.query(
-        `UPDATE users
-         SET is_vip = FALSE, subscription_tier = 'basic', updated_at = NOW()
-         WHERE id = $1`,
-        [user.id]
-      );
+      if (user.has_remaining_entitlement || updatedSummary?.is_vip === true) {
+        recalculated++;
+        console.log(`  ℹ️ Recalculated (still active VIP via remaining entitlement): user#${user.id}`);
+        continue;
+      }
+
+      // Truly expired: revoke sessions → tokens die immediately
+      await DeviceSessionService.removeAllUserSessions(user.id);
 
       // Log activity via UserActivity model
       UserActivity.log(user.id, 'system.revoke_expired_vip', {
@@ -61,22 +82,22 @@ async function revokeExpiredVips() {
       emailService.sendVipExpiredEmail({
         email: user.email,
         name,
-        expiredAt: user.vip_expires_at,
-      }).catch(err => console.error(`[Auto-Revoke] Email error for ${user.email}:`, err.message));
+        expiredAt: user.vip_expires_at || new Date(),
+      }).catch(err => console.error(`[Auto-Revoke] Email error for user#${user.id}:`, err.message));
 
       revoked++;
-      console.log(`  ✅ Revoked: ${user.email} (${user.subscription_tier} → basic)`);
+      console.log(`  ✅ Revoked: user#${user.id} (${user.subscription_tier} → basic)`);
     } catch (err) {
       failed++;
-      console.error(`  ❌ Lỗi revoke ${user.email}: ${err.message}`);
+      console.error(`  ❌ Lỗi revoke user#${user.id}: ${err.message}`);
     }
 
     // Delay nhẹ
     await new Promise(r => setTimeout(r, 100));
   }
 
-  console.log(`[VIP Auto-Revoke] Hoàn thành: ${revoked} revoked, ${failed} failed.`);
-  return { revoked, failed };
+  console.log(`[VIP Auto-Revoke] Hoàn thành: ${revoked} revoked, ${recalculated} recalculated, ${failed} failed.`);
+  return { revoked, recalculated, failed };
 }
 
 async function sendExpirationReminders() {
@@ -95,7 +116,7 @@ async function sendExpirationReminders() {
     const targetEnd = new Date(targetDate);
     targetEnd.setHours(23, 59, 59, 999);
 
-    // Tìm users sắp hết hạn trong ngày đó (chưa nhắn)
+    // Tìm users sắp hết hạn trong ngày đó (chưa nhắn, và không có entitlement dài hạn/vĩnh viễn còn hiệu lực)
     const result = await db.query(`
       SELECT u.id, u.email, u.full_name, u.username, u.vip_expires_at,
              t.package_name, t.package_duration
@@ -111,6 +132,13 @@ async function sendExpirationReminders() {
         AND u.vip_expires_at IS NOT NULL
         AND u.vip_expires_at >= $1
         AND u.vip_expires_at <= $2
+        AND NOT EXISTS (
+          SELECT 1
+          FROM user_vip_entitlements e
+          WHERE e.user_id = u.id
+            AND e.is_active = TRUE
+            AND (e.expires_at IS NULL OR e.expires_at > $2)
+        )
         AND NOT EXISTS (
           SELECT 1 FROM vip_reminder_logs l
           WHERE l.user_id = u.id AND l.days_before = $3
@@ -129,14 +157,21 @@ async function sendExpirationReminders() {
       const expiresAt = user.vip_expires_at;
 
       try {
-        await emailService.sendVipExpirationReminder({
+        const mailResult = await emailService.sendVipExpirationReminder({
           email: user.email,
           name,
           daysLeft: days,
           expiresAt,
         });
 
-        // Ghi log đã gửi để tránh gửi trùng
+        const delivered = Boolean(mailResult && (mailResult.ok === true || mailResult.sent === true));
+        if (!delivered) {
+          totalFailed++;
+          console.error(`  ❌ Không gửi được nhắc ${days} ngày cho user#${user.id}: ${mailResult?.error || mailResult?.reason || 'unknown'}`);
+          continue;
+        }
+
+        // Chỉ ghi log đã gửi khi email thực sự được gửi thành công
         await db.query(`
           INSERT INTO vip_reminder_logs (user_id, days_before, expires_at, sent_at)
           VALUES ($1, $2, $3, NOW())
@@ -144,10 +179,10 @@ async function sendExpirationReminders() {
         `, [user.id, days, expiresAt]);
 
         totalSent++;
-        console.log(`  ✅ Đã gửi: ${user.email} (${days} ngày)`);
+        console.log(`  ✅ Đã gửi: user#${user.id} (${days} ngày)`);
       } catch (err) {
         totalFailed++;
-        console.error(`  ❌ Lỗi gửi cho ${user.email}: ${err.message}`);
+        console.error(`  ❌ Lỗi gửi cho user#${user.id}: ${err.message}`);
       }
 
       // Delay nhẹ để tránh spam Brevo API
@@ -162,6 +197,7 @@ async function sendExpirationReminders() {
   `).catch(() => {}); // non-blocking
 
   console.log(`[VIP Reminder] Hoàn thành: ${totalSent} gửi thành công, ${totalFailed} thất bại.`);
+  return { totalSent, totalFailed };
 }
 
 async function main() {
@@ -177,9 +213,16 @@ async function main() {
   console.log('='.repeat(60));
 }
 
-main()
-  .then(() => process.exit(0))
-  .catch(err => {
-    console.error('[VIP Cron] Lỗi nghiêm trọng:', err);
-    process.exit(1);
-  });
+if (require.main === module) {
+  main()
+    .then(() => process.exit(0))
+    .catch(err => {
+      console.error('[VIP Cron] Lỗi nghiêm trọng:', err);
+      process.exit(1);
+    });
+}
+
+module.exports = {
+  revokeExpiredVips,
+  sendExpirationReminders,
+};

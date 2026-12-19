@@ -1,6 +1,7 @@
 const Ticket = require("../models/Ticket");
 const emailService = require("../services/emailService");
 const pool = require("../config/database");
+const { getPrimaryFrontendUrl } = require("../utils/frontendUrl");
 
 const hasText = (value) => String(value || "").trim().length > 0;
 const QA_CATEGORIES = ["exam_question"];
@@ -77,7 +78,7 @@ const adminQaController = {
             ticketId: id,
             preview,
             advisorName,
-            ticketUrl: `${process.env.FRONTEND_URL || "http://localhost:3000"}${feedback ? "/gop-y" : "/hoi-dap"}/${id}`,
+            ticketUrl: `${getPrimaryFrontendUrl()}${feedback ? "/gop-y" : "/hoi-dap"}/${id}`,
           }).catch((err) => console.error("QA reply email error:", err.message));
 
           await pool.query(

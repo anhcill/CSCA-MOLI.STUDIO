@@ -168,14 +168,17 @@ router.get("/subscriptions", async (req, res, next) => {
 
     const data = rowsResult.rows.map((row) => {
       const startsAt = row.created_at || new Date().toISOString();
-      const expiresAt = row.vip_expires_at || new Date(new Date(startsAt).getTime() + 365 * 86400000).toISOString();
+      const isPermanent = !row.vip_expires_at;
+      const expiresAt = row.vip_expires_at || null;
+      const isActive = isPermanent || new Date(expiresAt) > new Date();
       return {
         id: `user:${row.id}:subscription`,
         customerId: row.id,
         packageName: row.subscription_tier || (row.is_vip ? "vip" : "basic"),
         startsAt,
         expiresAt,
-        status: new Date(expiresAt) > new Date() ? "Active" : "Expired",
+        isPermanent,
+        status: isActive ? "Active" : "Expired",
       };
     });
     return res.json(pageResponse(data, page, limit, Number(countResult.rows[0]?.total || 0)));
@@ -248,7 +251,9 @@ router.post("/vip/grant", async (req, res, next) => {
     }
 
     const results = [];
-    for (const entry of rawItems) {
+    const emailThrottleMs = Math.max(0, Number.parseInt(process.env.VIP_BATCH_EMAIL_DELAY_MS || "150", 10) || 150);
+    for (let idx = 0; idx < rawItems.length; idx++) {
+      const entry = rawItems[idx];
       const email = String(entry?.email || "").trim();
       try {
         const grantItems = Array.isArray(entry?.grantItems) && entry.grantItems.length > 0
@@ -276,18 +281,35 @@ router.post("/vip/grant", async (req, res, next) => {
           actorLabel: `Internal:${actorName}`,
           externalRef: entry?.externalRef || null,
           sendEmail: entry?.sendEmail !== false,
+          awaitEmail: true,
         });
+
+        const mergedPendingSubjects = Array.isArray(granted.pendingGrants) && granted.pendingGrants.length > 0
+          ? (() => {
+              const all = [...new Set(
+                granted.pendingGrants.flatMap((p) => (Array.isArray(p.allowed_subjects) ? p.allowed_subjects : []))
+              )];
+              return all.includes("*") ? ["*"] : all;
+            })()
+          : [];
 
         results.push({
           email,
           success: true,
           status: granted.status,
+          idempotent: Boolean(granted.idempotent),
           message: granted.message,
           userId: granted.user?.id || null,
           vipExpiresAt: granted.user?.vip_expires_at || granted.pendingGrants?.[0]?.fixed_expires_at || null,
-          allowedSubjects: granted.user?.vip_allowed_subjects || granted.pendingGrants?.[0]?.allowed_subjects || [],
+          allowedSubjects: granted.user?.vip_allowed_subjects || mergedPendingSubjects,
           pendingGrantIds: (granted.pendingGrants || []).map((p) => p.id),
+          emailSent: Boolean(granted.emailSent),
+          emailWarning: granted.emailWarning || null,
         });
+
+        if (granted.emailSent && emailThrottleMs > 0 && idx < rawItems.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, emailThrottleMs));
+        }
       } catch (itemErr) {
         results.push({
           email,
@@ -295,6 +317,8 @@ router.post("/vip/grant", async (req, res, next) => {
           status: "failed",
           code: itemErr.code || "VIP_GRANT_ERROR",
           message: itemErr.message || "Lỗi cấp VIP",
+          emailSent: false,
+          emailWarning: null,
         });
       }
     }
@@ -323,9 +347,14 @@ router.post("/vip/revoke", async (req, res, next) => {
       return res.status(400).json({ success: false, message: "Cần cung cấp email hoặc pendingGrantId." });
     }
 
+    const source = req.body?.revokeAllSources === true
+      ? null
+      : (String(req.body?.source || "internal_live_sync").trim() || "internal_live_sync");
+
     const outcome = await vipGrantService.revokeVip({
       email: email || null,
       pendingGrantId,
+      source,
       cancelPending: req.body?.cancelPending !== false,
       killSessions: req.body?.killSessions !== false,
       actorLabel: `Internal:${actorName}`,
@@ -335,10 +364,12 @@ router.post("/vip/revoke", async (req, res, next) => {
       success: true,
       data: {
         revokedUserId: outcome.revokedUser?.id || null,
+        revokedEntitlementCount: outcome.revokedEntitlementCount || 0,
         cancelledPendingCount: outcome.cancelledPendingCount,
+        remainingVip: Boolean(outcome.revokedUser?.is_vip),
       },
       message: outcome.revokedUser
-        ? `Đã thu hồi VIP của ${outcome.revokedUser.email}`
+        ? `Đã thu hồi VIP${source ? ` (nguồn ${source})` : ""} của ${outcome.revokedUser.email}`
         : outcome.cancelledPendingCount > 0
           ? "Đã hủy VIP chờ kích hoạt."
           : "Không tìm thấy VIP hoặc gói chờ kích hoạt cho email này.",

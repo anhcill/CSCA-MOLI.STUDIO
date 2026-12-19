@@ -62,7 +62,7 @@ interface AuthState {
   setUser: (user: User) => void;
   setTokens: (token: string, refreshToken: string) => void;
   login: (user: User, token: string, refreshToken: string) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   updateUser: (user: Partial<User>) => void;
   setLoading: (loading: boolean) => void;
   setRememberMe: (remember: boolean) => void;
@@ -141,15 +141,20 @@ export const useAuthStore = create<AuthState>()(
         });
       },
 
-      logout: () => {
+      logout: async () => {
         const token = typeof window !== 'undefined'
           ? sessionStorage.getItem('token') || get().token
           : get().token;
 
         if (token) {
-          axios.post('/auth/logout', undefined, {
-            headers: { Authorization: `Bearer ${token}` },
-          }).catch(() => {});
+          try {
+            await axios.post('/auth/logout', undefined, {
+              headers: { Authorization: `Bearer ${token}` },
+              timeout: 3000,
+            });
+          } catch {
+            // Proceed clearing local auth state even if network/server fails
+          }
         }
 
         clearStoredAuth();

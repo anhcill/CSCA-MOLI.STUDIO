@@ -54,6 +54,17 @@ type DeviceSession = {
   created_at?: string;
 };
 
+type RememberedDevice = {
+  id: number;
+  device_info?: string;
+  device_type?: DeviceType;
+  ip_address?: string;
+  first_seen_at?: string;
+  last_seen_at?: string;
+  last_login_at?: string;
+  isCurrent?: boolean;
+};
+
 type DeviceLimits = Record<DeviceType, number>;
 
 const DEVICE_LABELS: Record<DeviceType, string> = {
@@ -169,6 +180,9 @@ export default function ProfilePage() {
   const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
 
   const [sessions, setSessions] = useState<DeviceSession[]>([]);
+  const [rememberedDevices, setRememberedDevices] = useState<RememberedDevice[]>([]);
+  const [sessionPaidPolicy, setSessionPaidPolicy] = useState(false);
+  const [sessionMaxDevices, setSessionMaxDevices] = useState(2);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [sessionsError, setSessionsError] = useState('');
   const [sessionsFetched, setSessionsFetched] = useState(false);
@@ -291,6 +305,10 @@ export default function ProfilePage() {
     axios.get('/auth/sessions')
       .then(res => {
         const data = res.data?.data || {};
+        const isPaid = Boolean(data?.paidPolicy);
+        setSessionPaidPolicy(isPaid);
+        setSessionMaxDevices(Number(data?.maxDevices || (isPaid ? 2 : 4)));
+        setRememberedDevices(Array.isArray(data?.rememberedDevices) ? data.rememberedDevices : []);
         setSessions(data?.sessions || []);
         setSessionDeviceLimits(data?.limits || { mobile: 1, desktop: 1 });
         setSessionDeviceUsage(data?.usage || { mobile: 0, desktop: 0 });
@@ -1236,22 +1254,37 @@ export default function ProfilePage() {
                 <div className="space-y-6">
                   <div className="flex flex-col gap-2 border-b border-gray-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <h3 className="text-lg font-black text-gray-900 tracking-tight">Thiết bị đang đăng nhập</h3>
-                      <p className="text-xs font-semibold text-gray-400">Đang dùng {usedDeviceSlots}/{totalDeviceSlots} slot</p>
+                      <h3 className="text-lg font-black text-gray-900 tracking-tight">
+                        {sessionPaidPolicy ? 'Thiết bị đã ghi nhớ (Gói học)' : 'Thiết bị đang đăng nhập'}
+                      </h3>
+                      <p className="text-xs font-semibold text-gray-400">
+                        {sessionPaidPolicy
+                          ? `Đang dùng ${rememberedDevices.length}/${sessionMaxDevices} thiết bị ghi nhớ`
+                          : `Đang dùng ${usedDeviceSlots}/${totalDeviceSlots} slot`}
+                      </p>
                     </div>
-                    <div className="grid grid-cols-2 gap-2 text-xs font-bold text-gray-500">
-                      {(['mobile', 'desktop'] as DeviceType[]).map(type => (
-                        <div key={type} className="rounded-2xl border border-gray-100 bg-gray-50 px-3 py-2 text-center">
-                          <span className="block text-gray-900">{sessionDeviceUsage[type]}/{sessionDeviceLimits[type]}</span>
-                          <span>{DEVICE_LABELS[type]}</span>
-                        </div>
-                      ))}
-                    </div>
+                    {sessionPaidPolicy ? (
+                      <div className="rounded-2xl border border-indigo-100 bg-indigo-50/70 px-4 py-2 text-center text-xs font-bold text-indigo-700">
+                        <span className="block text-sm font-black text-indigo-900">
+                          {rememberedDevices.length}/{sessionMaxDevices} thiết bị
+                        </span>
+                        <span>Chính sách gói học</span>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2 text-xs font-bold text-gray-500">
+                        {(['mobile', 'desktop'] as DeviceType[]).map(type => (
+                          <div key={type} className="rounded-2xl border border-gray-100 bg-gray-50 px-3 py-2 text-center">
+                            <span className="block text-gray-900">{sessionDeviceUsage[type]}/{sessionDeviceLimits[type]}</span>
+                            <span>{DEVICE_LABELS[type]}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-xs text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <p className="font-medium leading-relaxed">
-                      💡 <span className="font-bold">Chính sách thiết bị:</span> Tài khoản mua gói học được giới hạn tối đa 2 thiết bị. Nếu cần gỡ bỏ hoặc đổi sang thiết bị mới, vui lòng liên hệ Admin qua Zalo <span className="font-bold">0815913408</span>.
+                      💡 <span className="font-bold">Chính sách thiết bị:</span> Tài khoản mua gói học được giới hạn tối đa 2 thiết bị ghi nhớ (tự quản lý bởi hệ thống bảo vệ tài khoản). Nếu cần gỡ bỏ hoặc đổi sang thiết bị mới, vui lòng liên hệ Admin qua Zalo <span className="font-bold">0815913408</span>.
                     </p>
                     <a
                       href="https://zalo.me/0815913408"
@@ -1281,9 +1314,58 @@ export default function ProfilePage() {
                         <FiAlertTriangle size={20} className="text-red-400" />
                       </div>
                       <p className="text-sm font-bold text-gray-500">{sessionsError}</p>
-                      <button onClick={() => { setSessions([]); setSessionsFetched(false); }}
+                      <button onClick={() => { setSessions([]); setRememberedDevices([]); setSessionsFetched(false); }}
                         className="mt-3 text-xs font-bold text-indigo-700 dark:text-indigo-300 underline hover:text-indigo-900 dark:hover:text-indigo-200">Thử tải lại</button>
                     </div>
+                  ) : sessionPaidPolicy ? (
+                    rememberedDevices.length === 0 ? (
+                      <div className="rounded-3xl border border-gray-100 bg-gray-50/50 py-8 text-center">
+                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100">
+                          <FiMonitor size={20} className="text-gray-400" />
+                        </div>
+                        <p className="text-sm font-bold text-gray-500">Chưa có thiết bị nào được ghi nhớ</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {rememberedDevices.map((device, index) => {
+                          const dType: DeviceType = device.device_type === 'mobile' ? 'mobile' : 'desktop';
+                          const Icon = DEVICE_ICONS[dType];
+                          const lastSeen = device.last_seen_at || device.last_login_at
+                            ? new Date(device.last_seen_at || device.last_login_at || '').toLocaleDateString('vi-VN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                            : '—';
+                          return (
+                            <div key={device.id || index} className="flex flex-col gap-3 rounded-2xl border border-gray-100 p-4 transition hover:border-gray-200 hover:bg-gray-50/30 sm:flex-row sm:items-center">
+                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-gray-100 bg-gray-50">
+                                <Icon size={18} className="text-gray-500" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="truncate text-sm font-bold text-gray-800">
+                                    {device.device_info || `${DEVICE_LABELS[dType]} #${index + 1}`}
+                                  </p>
+                                  {device.isCurrent && (
+                                    <span className="shrink-0 rounded-lg bg-emerald-100 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-emerald-800">Hiện tại</span>
+                                  )}
+                                  <span className="shrink-0 rounded-lg bg-indigo-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-indigo-700">
+                                    Slot {index + 1}/{sessionMaxDevices}
+                                  </span>
+                                </div>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-semibold text-gray-400">
+                                  <span>{DEVICE_LABELS[dType]}</span>
+                                  <span>•</span>
+                                  <span>IP: {device.ip_address || '—'}</span>
+                                  <span>•</span>
+                                  <span>Hoạt động gần nhất: <span className="font-bold text-gray-500">{lastSeen}</span></span>
+                                </div>
+                              </div>
+                              <span className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-600 shrink-0">
+                                <FiLock size={12} /> Admin quản lý
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )
                   ) : sessions.length === 0 ? (
                     <div className="rounded-3xl border border-gray-100 bg-gray-50/50 py-8 text-center">
                       <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100">

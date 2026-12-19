@@ -3,6 +3,7 @@
 const db = require("../config/database");
 const DeviceSessionService = require("../services/deviceSessionService");
 const { hasPaidEntitlementHistory } = require("../services/paidEntitlementService");
+const { revokeMolyTrustedDevicesByHashes } = require("../services/molyTrustedDeviceService");
 
 const userIdOf = (req) => Number.parseInt(req.params.userId, 10);
 
@@ -110,6 +111,11 @@ async function resetDevicesAndUnlock(req, res) {
       );
     }
     await client.query(`UPDATE user_remembered_devices SET revoked_at = NOW(), revoked_by = $2 WHERE user_id = $1 AND revoked_at IS NULL`, [userId, req.user.id]);
+    await revokeMolyTrustedDevicesByHashes({
+      db: client,
+      userIds: [userId],
+      reason: "admin_device_reset",
+    });
     await DeviceSessionService.clearDeviceLimitLock(userId, client);
     await client.query("COMMIT");
     return res.json({ success: true, message: "Đã xóa toàn bộ thiết bị ghi nhớ và mở khóa giới hạn thiết bị." });

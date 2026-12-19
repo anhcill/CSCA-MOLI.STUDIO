@@ -8,6 +8,12 @@ const normalizeSubscriptionTier = (tier) => {
   return "vip";
 };
 
+const normalizeEmailAddress = (email) => String(email || "").trim().toLowerCase();
+
+const isDuplicateEmailError = (error) =>
+  error?.code === "23505" &&
+  (error.constraint === "users_email_key" || error.constraint === "uq_users_email_lower");
+
 /**
  * User Model
  * Handles all database operations related to users
@@ -28,7 +34,9 @@ class User {
                BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre') OR '*' = ANY(e.allowed_subjects)) AS has_all,
                BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_premium,
                BOOL_OR(e.expires_at IS NULL) AS has_permanent,
+               BOOL_OR(e.expires_at IS NULL AND COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_permanent_premium,
                MAX(e.expires_at) AS max_expires_at,
+               MAX(e.expires_at) FILTER (WHERE COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS max_premium_expires_at,
                (ARRAY_AGG(e.package_id ORDER BY e.created_at DESC, e.id DESC))[1] AS latest_package_id,
                ARRAY_AGG(DISTINCT subject) FILTER (WHERE subject IS NOT NULL AND subject <> '*') AS subjects
              FROM user_vip_entitlements e
@@ -41,7 +49,8 @@ class User {
            SELECT
              u.id, u.username, u.email, u.full_name, u.full_name as display_name,
              u.avatar, u.avatar_url, u.role, u.bio, u.phone, u.study_goal, u.target_score,
-             u.is_verified, u.is_active,
+             u.email_verified, u.is_verified, u.is_active,
+             u.device_limit_locked_at, COALESCE(u.device_limit_attempts, 0) AS device_limit_attempts,
              CASE WHEN active.user_id IS NOT NULL THEN true ELSE u.is_vip END AS is_vip,
              CASE
                WHEN active.user_id IS NULL THEN COALESCE(u.subscription_tier, 'basic')
@@ -50,6 +59,8 @@ class User {
              END AS subscription_tier,
              CASE
                WHEN active.user_id IS NULL THEN u.vip_expires_at
+               WHEN active.has_premium THEN
+                 CASE WHEN active.has_permanent_premium THEN NULL ELSE active.max_premium_expires_at END
                WHEN active.has_permanent THEN NULL
                ELSE active.max_expires_at
              END AS vip_expires_at,
@@ -85,9 +96,9 @@ class User {
       // Include password for auth comparison — callers must NOT forward this to clients
       const result = await db.query(
         `SELECT id, username, email, password, full_name, avatar, avatar_url, role, bio,
-                is_active, is_verified, terms_accepted_at, google_id, oauth_provider, is_vip, subscription_tier, vip_expires_at, vip_package_id, vip_allowed_subjects
+                is_active, email_verified, is_verified, terms_accepted_at, google_id, oauth_provider, is_vip, subscription_tier, vip_expires_at, vip_package_id, vip_allowed_subjects
          FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
-        [String(email || '').trim()]
+        [normalizeEmailAddress(email)]
       );
       return result.rows[0] || null;
     } catch (error) {
@@ -104,7 +115,7 @@ class User {
     try {
       const result = await db.query(
         `SELECT id, username, email, password, full_name, avatar, role, bio,
-                is_active, is_verified, terms_accepted_at, is_vip, subscription_tier, vip_expires_at,
+                is_active, email_verified, is_verified, terms_accepted_at, is_vip, subscription_tier, vip_expires_at,
                 vip_package_id, vip_allowed_subjects
          FROM users WHERE username = $1`,
         [username]
@@ -158,12 +169,13 @@ class User {
    */
   static async createFromGoogle(googleData) {
     const { googleId, email, name, picture, termsVersion, privacyVersion } = googleData;
+    const normalizedEmail = normalizeEmailAddress(email);
     const client = await db.pool.connect();
 
     try {
       await client.query("BEGIN");
       // Generate username from email (before @)
-      const baseUsername = email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
+      const baseUsername = normalizedEmail.split('@')[0].replace(/[^a-z0-9]/g, '') || 'user';
       let username = baseUsername;
 
       // Check if username exists, add number suffix if needed
@@ -183,12 +195,12 @@ class User {
          )
          VALUES ($1, $2, $3, $4, $5, 'google', true, true, $6, true, NOW(), $7, $8)
          RETURNING id, username, email, full_name, avatar, avatar_url, role, is_active,
-                   is_verified, terms_accepted_at, terms_version, privacy_version,
+                   email_verified, is_verified, terms_accepted_at, terms_version, privacy_version,
                    is_vip, subscription_tier, vip_expires_at, vip_package_id,
                    vip_allowed_subjects, created_at`,
         [
           username,
-          email,
+          normalizedEmail,
           name,
           picture,
           googleId,
@@ -206,11 +218,8 @@ class User {
       return result.rows[0];
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
-      if (error.code === "23505") {
-        // Unique violation
-        if (error.constraint === "users_email_key") {
-          throw new Error("Email already exists");
-        }
+      if (isDuplicateEmailError(error)) {
+        throw new Error("Email already exists");
       }
       throw error;
     } finally {
@@ -225,11 +234,12 @@ class User {
    */
   static async createFromFacebook(facebookData) {
     const { facebookId, email, name, picture, termsVersion, privacyVersion } = facebookData;
+    const normalizedEmail = normalizeEmailAddress(email);
     const client = await db.pool.connect();
 
     try {
       await client.query("BEGIN");
-      const baseUsername = email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
+      const baseUsername = normalizedEmail.split('@')[0].replace(/[^a-z0-9]/g, '') || 'user';
       let username = baseUsername;
 
       let counter = 1;
@@ -248,12 +258,12 @@ class User {
          )
          VALUES ($1, $2, $3, $4, $5, 'facebook', true, true, $6, true, NOW(), $7, $8)
          RETURNING id, username, email, full_name, avatar, avatar_url, role, is_active,
-                   is_verified, terms_accepted_at, terms_version, privacy_version,
+                   email_verified, is_verified, terms_accepted_at, terms_version, privacy_version,
                    is_vip, subscription_tier, vip_expires_at, vip_package_id,
                    vip_allowed_subjects, created_at`,
         [
           username,
-          email,
+          normalizedEmail,
           name,
           picture,
           facebookId,
@@ -271,10 +281,8 @@ class User {
       return result.rows[0];
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
-      if (error.code === "23505") {
-        if (error.constraint === "users_email_key") {
-          throw new Error("Email already exists");
-        }
+      if (isDuplicateEmailError(error)) {
+        throw new Error("Email already exists");
       }
       throw error;
     } finally {
@@ -294,9 +302,12 @@ class User {
       password,
       full_name,
       role = "student",
+      emailVerified = true,
       termsVersion,
       privacyVersion,
     } = userData;
+    const normalizedEmail = normalizeEmailAddress(email);
+    const verifiedFlag = emailVerified !== false;
     const hashedPassword = await bcrypt.hash(password, 12);
     const client = await db.pool.connect();
 
@@ -308,18 +319,19 @@ class User {
            email_verified, is_verified,
            terms_accepted_at, terms_version, privacy_version
          )
-         VALUES ($1, $2, $3, $4, $5, $6, true, true, NOW(), $7, $8)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $7, NOW(), $8, $9)
          RETURNING id, username, email, full_name, avatar, role, is_active,
-                   is_verified, terms_accepted_at, terms_version, privacy_version,
+                   email_verified, is_verified, terms_accepted_at, terms_version, privacy_version,
                    is_vip, subscription_tier, vip_expires_at, vip_package_id,
                    vip_allowed_subjects, created_at`,
         [
           username,
-          email,
+          normalizedEmail,
           hashedPassword,
           full_name || username,
           role,
           '/default-avatar.svg',
+          verifiedFlag,
           termsVersion,
           privacyVersion,
         ]
@@ -333,9 +345,9 @@ class User {
       return result.rows[0];
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
-      if (error.code === "23505") {
-        if (error.constraint === "users_email_key") throw new Error("Email already exists");
-        if (error.constraint === "users_username_key") throw new Error("Username already exists");
+      if (isDuplicateEmailError(error)) throw new Error("Email already exists");
+      if (error.code === "23505" && error.constraint === "users_username_key") {
+        throw new Error("Username already exists");
       }
       throw error;
     } finally {
@@ -348,17 +360,30 @@ class User {
    * @param {number} userId - User ID
    * @param {string} googleId - Google ID
    * @param {string} avatarUrl - Google avatar URL
+   * @param {Object} options - Optional linking flags
    * @returns {Object} Updated user
    */
-  static async linkGoogleAccount(userId, googleId, avatarUrl) {
+  static async linkGoogleAccount(userId, googleId, avatarUrl, options = {}) {
     try {
+      const invalidatePassword = options?.invalidatePassword === true;
       const result = await db.query(
         `UPDATE users
-         SET google_id = $1, oauth_provider = 'google', email_verified = true, is_verified = true,
-             avatar_url = COALESCE(avatar_url, $2), updated_at = NOW()
+         SET google_id = $1,
+             oauth_provider = 'google',
+             password = CASE
+               WHEN $4::boolean OR COALESCE(email_verified, false) = false OR COALESCE(is_verified, false) = false
+               THEN NULL
+               ELSE password
+             END,
+             email_verified = true,
+             is_verified = true,
+             avatar_url = COALESCE(avatar_url, $2),
+             updated_at = NOW()
          WHERE id = $3
-         RETURNING id, username, email, full_name, avatar, avatar_url, role, is_active, is_verified, is_vip, subscription_tier, vip_expires_at, vip_package_id, vip_allowed_subjects, created_at`,
-        [googleId, avatarUrl, userId]
+         RETURNING id, username, email, full_name, avatar, avatar_url, role, is_active,
+                   email_verified, is_verified, is_vip, subscription_tier, vip_expires_at,
+                   vip_package_id, vip_allowed_subjects, created_at`,
+        [googleId, avatarUrl, userId, invalidatePassword]
       );
       return result.rows[0];
     } catch (error) {
@@ -479,7 +504,9 @@ class User {
            BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre') OR '*' = ANY(e.allowed_subjects)) AS has_all,
            BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_premium,
            BOOL_OR(e.expires_at IS NULL) AS has_permanent,
+           BOOL_OR(e.expires_at IS NULL AND COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_permanent_premium,
            MAX(e.expires_at) AS max_expires_at,
+           MAX(e.expires_at) FILTER (WHERE COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS max_premium_expires_at,
            (ARRAY_AGG(e.package_id ORDER BY e.created_at DESC, e.id DESC))[1] AS latest_package_id,
            ARRAY_AGG(DISTINCT subject) FILTER (WHERE subject IS NOT NULL AND subject <> '*') AS subjects
          FROM user_vip_entitlements e
@@ -492,7 +519,12 @@ class User {
        UPDATE users u
        SET is_vip = true,
            subscription_tier = CASE WHEN active.has_premium THEN 'premium' ELSE 'vip' END,
-           vip_expires_at = CASE WHEN active.has_permanent THEN NULL ELSE active.max_expires_at END,
+           vip_expires_at = CASE
+             WHEN active.has_premium THEN
+               CASE WHEN active.has_permanent_premium THEN NULL ELSE active.max_premium_expires_at END
+             WHEN active.has_permanent THEN NULL
+             ELSE active.max_expires_at
+           END,
            vip_package_id = active.latest_package_id,
            vip_allowed_subjects = CASE
              WHEN active.has_all THEN ARRAY['*']::text[]
@@ -617,22 +649,71 @@ class User {
         expiresAt = new Date(baseMs + safeDays * 24 * 60 * 60 * 1000);
       }
 
-      const entitlement = await client.query(
-        `INSERT INTO user_vip_entitlements (
-           user_id, package_id, transaction_id, tier, allowed_subjects, starts_at, expires_at, source
-         )
-         VALUES ($1, $2, $3, $4, $5, NOW(), $6, $7)
-         RETURNING id, expires_at`,
-        [
-          id,
-          options.packageId || options.package_id || null,
-          options.transactionId || options.transaction_id || null,
-          normalizedTier,
-          allowedSubjects,
-          expiresAt,
-          options.source || 'payment',
-        ]
-      );
+      const externalRef = options.externalRef || options.external_ref
+        ? String(options.externalRef || options.external_ref).trim().slice(0, 160)
+        : null;
+
+      let entitlement;
+      if (externalRef) {
+        await client.query('SAVEPOINT sp_entitlement_ext_ref');
+        try {
+          entitlement = await client.query(
+            `INSERT INTO user_vip_entitlements (
+               user_id, package_id, transaction_id, tier, allowed_subjects, starts_at, expires_at, source, external_ref
+             )
+             VALUES ($1, $2, $3, $4, $5, NOW(), $6, $7, $8)
+             RETURNING id, expires_at`,
+            [
+              id,
+              options.packageId || options.package_id || null,
+              options.transactionId || options.transaction_id || null,
+              normalizedTier,
+              allowedSubjects,
+              expiresAt,
+              options.source || 'payment',
+              externalRef,
+            ]
+          );
+          await client.query('RELEASE SAVEPOINT sp_entitlement_ext_ref');
+        } catch (extErr) {
+          await client.query('ROLLBACK TO SAVEPOINT sp_entitlement_ext_ref');
+          await client.query('RELEASE SAVEPOINT sp_entitlement_ext_ref');
+          if (extErr.code !== '42703') throw extErr;
+          entitlement = await client.query(
+            `INSERT INTO user_vip_entitlements (
+               user_id, package_id, transaction_id, tier, allowed_subjects, starts_at, expires_at, source
+             )
+             VALUES ($1, $2, $3, $4, $5, NOW(), $6, $7)
+             RETURNING id, expires_at`,
+            [
+              id,
+              options.packageId || options.package_id || null,
+              options.transactionId || options.transaction_id || null,
+              normalizedTier,
+              allowedSubjects,
+              expiresAt,
+              options.source || 'payment',
+            ]
+          );
+        }
+      } else {
+        entitlement = await client.query(
+          `INSERT INTO user_vip_entitlements (
+             user_id, package_id, transaction_id, tier, allowed_subjects, starts_at, expires_at, source
+           )
+           VALUES ($1, $2, $3, $4, $5, NOW(), $6, $7)
+           RETURNING id, expires_at`,
+          [
+            id,
+            options.packageId || options.package_id || null,
+            options.transactionId || options.transaction_id || null,
+            normalizedTier,
+            allowedSubjects,
+            expiresAt,
+            options.source || 'payment',
+          ]
+        );
+      }
 
       const result = await User.recalculateVipSummary(id, client);
       if (!externalClient) await client.query('COMMIT');

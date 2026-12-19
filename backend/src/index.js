@@ -520,6 +520,26 @@ app.use((err, req, res, next) => {
   });
 });
 
+let sessionCleanupTimer = null;
+function startSessionCleanupSchedule() {
+  if (sessionCleanupTimer) return;
+  const DeviceSessionService = require("./services/deviceSessionService");
+  const runCleanup = () => {
+    DeviceSessionService.cleanupExpired().catch((err) => {
+      console.warn("[Sessions] Periodic cleanupExpired error:", err?.message || err);
+    });
+  };
+  runCleanup();
+  const intervalMs = Math.max(
+    60 * 60 * 1000,
+    Number.parseInt(process.env.SESSION_CLEANUP_INTERVAL_MS || String(6 * 60 * 60 * 1000), 10) || (6 * 60 * 60 * 1000),
+  );
+  sessionCleanupTimer = setInterval(runCleanup, intervalMs);
+  if (typeof sessionCleanupTimer.unref === "function") {
+    sessionCleanupTimer.unref();
+  }
+}
+
 // ====================================
 // SOCKET.IO
 // ====================================
@@ -552,6 +572,7 @@ try {
     console.log(`❤️  Health: http://localhost:${PORT}/health`);
 
     await runOptimizations();
+    startSessionCleanupSchedule();
     if (startCourseOutboxWorker) startCourseOutboxWorker();
   });
 
@@ -562,6 +583,7 @@ try {
   const server = app.listen(PORT, async () => {
     console.log(`🚀 Server running at http://localhost:${PORT}`);
     await runOptimizations();
+    startSessionCleanupSchedule();
     if (startCourseOutboxWorker) startCourseOutboxWorker();
   });
   configureServerTimeouts(server);

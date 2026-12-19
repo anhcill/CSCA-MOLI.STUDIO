@@ -1,5 +1,38 @@
 const ALL_SUBJECTS = '*';
 
+const SUBJECT_SLUG_TO_CODE = Object.freeze({
+  toan: 'MATH',
+  'toan-hoc': 'MATH',
+  math: 'MATH',
+  mathematics: 'MATH',
+  'vat-ly': 'PHYSICS',
+  'vat-li': 'PHYSICS',
+  physics: 'PHYSICS',
+  'hoa-hoc': 'CHEMISTRY',
+  hoa: 'CHEMISTRY',
+  chemistry: 'CHEMISTRY',
+  'tieng-trung-tn': 'CHINESE_SCI',
+  'tieng-trung-tu-nhien': 'CHINESE_SCI',
+  'chinese-sci': 'CHINESE_SCI',
+  chinese_sci: 'CHINESE_SCI',
+  tttn: 'CHINESE_SCI',
+  'tieng-trung-xh': 'CHINESE_SOC',
+  'tieng-trung-xa-hoi': 'CHINESE_SOC',
+  'chinese-soc': 'CHINESE_SOC',
+  chinese_soc: 'CHINESE_SOC',
+  ttxh: 'CHINESE_SOC',
+});
+
+const SUBJECT_CODE_TO_SLUGS = Object.freeze({
+  MATH: ['toan', 'toan-hoc', 'math', 'mathematics'],
+  PHYSICS: ['vat-ly', 'vat-li', 'physics'],
+  CHEMISTRY: ['hoa-hoc', 'hoa', 'chemistry'],
+  CHINESE_SCI: ['tieng-trung-tn', 'tieng-trung-tu-nhien', 'chinese-sci', 'chinese_sci', 'tttn'],
+  CHINESE_SOC: ['tieng-trung-xh', 'tieng-trung-xa-hoi', 'chinese-soc', 'chinese_soc', 'ttxh'],
+});
+
+const CANONICAL_SUBJECT_CODES = new Set(['MATH', 'PHYSICS', 'CHEMISTRY', 'CHINESE_SCI', 'CHINESE_SOC']);
+
 function normalizeTier(value) {
   const tier = String(value || '').trim().toLowerCase();
   if (tier === 'premium' || tier === 'pre') return 'premium';
@@ -8,7 +41,38 @@ function normalizeTier(value) {
 }
 
 function normalizeSubjectCode(value) {
-  return String(value || '').trim().toUpperCase();
+  const normalized = String(value || '').trim().toUpperCase();
+  if (normalized === 'ALL') return ALL_SUBJECTS;
+  return normalized;
+}
+
+function resolveSubjectCode(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const upper = normalizeSubjectCode(raw);
+  if (upper === ALL_SUBJECTS || CANONICAL_SUBJECT_CODES.has(upper)) {
+    return upper;
+  }
+  const slug = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (SUBJECT_SLUG_TO_CODE[slug]) {
+    return SUBJECT_SLUG_TO_CODE[slug];
+  }
+  const underscoreSlug = slug.replace(/-/g, '_');
+  if (SUBJECT_SLUG_TO_CODE[underscoreSlug]) {
+    return SUBJECT_SLUG_TO_CODE[underscoreSlug];
+  }
+  return null;
+}
+
+function isAdminRole(user) {
+  const role = String(user?.role || '').trim().toLowerCase();
+  return role === 'admin' || role === 'super_admin' || role.endsWith('_admin');
 }
 
 function normalizeSubjectList(value) {
@@ -40,7 +104,8 @@ function getEffectiveAllowedSubjects(user) {
 function canAccessSubject(user, subjectCode) {
   const subjects = getEffectiveAllowedSubjects(user);
   if (!subjectCode) return subjects.length > 0;
-  return hasAllSubjects(subjects) || subjects.includes(normalizeSubjectCode(subjectCode));
+  const resolved = resolveSubjectCode(subjectCode) || normalizeSubjectCode(subjectCode);
+  return hasAllSubjects(subjects) || subjects.includes(resolved);
 }
 
 function canAccessVipContent(user, contentTier = 'vip', subjectCode = null) {
@@ -79,8 +144,11 @@ function resolveSelectedSubjects(pkg, selectedSubjectCode) {
 
 module.exports = {
   ALL_SUBJECTS,
+  SUBJECT_CODE_TO_SLUGS,
   normalizeTier,
   normalizeSubjectCode,
+  resolveSubjectCode,
+  isAdminRole,
   normalizeSubjectList,
   hasAllSubjects,
   isActiveVipLike,

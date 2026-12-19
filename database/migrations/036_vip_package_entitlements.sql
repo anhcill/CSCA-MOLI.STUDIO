@@ -112,7 +112,10 @@ WITH active AS (
     e.user_id,
     BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre') OR '*' = ANY(e.allowed_subjects)) AS has_all,
     BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_premium,
+    BOOL_OR(e.expires_at IS NULL) AS has_permanent,
+    BOOL_OR(e.expires_at IS NULL AND COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_permanent_premium,
     MAX(e.expires_at) AS max_expires_at,
+    MAX(e.expires_at) FILTER (WHERE COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS max_premium_expires_at,
     MAX(e.package_id) AS latest_package_id,
     ARRAY_AGG(DISTINCT subject) FILTER (WHERE subject IS NOT NULL AND subject <> '*') AS subjects
   FROM user_vip_entitlements e
@@ -124,7 +127,12 @@ WITH active AS (
 UPDATE users u
 SET is_vip = true,
     subscription_tier = CASE WHEN active.has_premium THEN 'premium' ELSE 'vip' END,
-    vip_expires_at = active.max_expires_at,
+    vip_expires_at = CASE
+      WHEN active.has_premium THEN
+        CASE WHEN active.has_permanent_premium THEN NULL ELSE active.max_premium_expires_at END
+      WHEN active.has_permanent THEN NULL
+      ELSE active.max_expires_at
+    END,
     vip_package_id = active.latest_package_id,
     vip_allowed_subjects = CASE
       WHEN active.has_all THEN ARRAY['*']::text[]

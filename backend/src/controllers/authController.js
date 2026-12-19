@@ -11,6 +11,15 @@ const db = require("../config/database");
 const { getAuthorizationContext } = require("../services/rbacService");
 const adminMfaService = require("../services/adminMfaService");
 const { getPrimaryFrontendUrl } = require("../utils/frontendUrl");
+const {
+  readSsoCookie,
+  setSsoBrowserCookie,
+  shouldUseSecureSsoCookie,
+} = require("../utils/ssoPathPolicy");
+
+const MOLY_DEVICE_ID_COOKIE = "moly_device_id";
+const DEVICE_ID_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
+const DEVICE_ID_RE = /^[A-Za-z0-9_-]{16,128}$/;
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const CURRENT_TERMS_VERSION = "2026-12-16";
@@ -386,16 +395,102 @@ function parseUserAgent(ua) {
 // ─── Get client IP ───────────────────────────────────────────────────────────
 function getClientIp(req) {
   return (
-    req.headers['x-forwarded-for']?.split(',')[0]?.trim() ||
-    req.headers['x-real-ip'] ||
-    req.connection?.remoteAddress ||
+    req?.headers?.['x-forwarded-for']?.split(',')[0]?.trim() ||
+    req?.headers?.['x-real-ip'] ||
+    req?.connection?.remoteAddress ||
     '127.0.0.1'
   );
 }
 
+function getDeviceCookieSecret() {
+  return String(process.env.DEVICE_ID_COOKIE_SECRET || process.env.JWT_SECRET || '').trim();
+}
+
+function signDeviceIdCookie(rawId) {
+  const secret = getDeviceCookieSecret();
+  if (!secret) return rawId;
+  const sig = crypto
+    .createHmac("sha256", secret)
+    .update(`moly_device_id:v1:${rawId}`)
+    .digest("hex")
+    .slice(0, 16);
+  return `v1.${rawId}.${sig}`;
+}
+
+function parseDeviceIdCookie(cookieValue) {
+  const raw = String(cookieValue || "").trim();
+  if (!raw) return null;
+  const secret = getDeviceCookieSecret();
+  const signedMatch = raw.match(/^v1\.([A-Za-z0-9_-]{16,128})\.([a-f0-9]{16})$/);
+  if (signedMatch) {
+    if (!secret) return signedMatch[1];
+    const expected = crypto
+      .createHmac("sha256", secret)
+      .update(`moly_device_id:v1:${signedMatch[1]}`)
+      .digest("hex")
+      .slice(0, 16);
+    const a = Buffer.from(signedMatch[2], "utf8");
+    const b = Buffer.from(expected, "utf8");
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      return signedMatch[1];
+    }
+    return null;
+  }
+  if (!secret && DEVICE_ID_RE.test(raw)) {
+    return raw;
+  }
+  return null;
+}
+
+function readDeviceIdCookie(req) {
+  if (!req) return null;
+  const raw = readSsoCookie(req, MOLY_DEVICE_ID_COOKIE);
+  return parseDeviceIdCookie(raw);
+}
+
+function getHeaderDeviceId(req) {
+  const value = String(req?.headers?.['x-device-id'] || '').trim();
+  return DEVICE_ID_RE.test(value) ? value : null;
+}
+
 function getClientDeviceId(req) {
-  const value = String(req.headers['x-device-id'] || '').trim();
-  return /^[A-Za-z0-9_-]{16,128}$/.test(value) ? value : null;
+  return readDeviceIdCookie(req) || getHeaderDeviceId(req);
+}
+
+function ensureDeviceIdCookie(req, res, { mintIfMissing = false } = {}) {
+  const fromCookie = readDeviceIdCookie(req);
+  const fromHeader = getHeaderDeviceId(req);
+  const resolved = fromCookie || fromHeader || (mintIfMissing ? crypto.randomBytes(18).toString("base64url") : null);
+  if (resolved && res && typeof res.setHeader === "function" && !fromCookie) {
+    setSsoBrowserCookie(res, {
+      name: MOLY_DEVICE_ID_COOKIE,
+      value: signDeviceIdCookie(resolved),
+      maxAgeSeconds: DEVICE_ID_COOKIE_MAX_AGE_SECONDS,
+      path: "/",
+      secure: shouldUseSecureSsoCookie(req),
+    });
+  }
+  return resolved;
+}
+
+async function getUserDeviceLockState(user) {
+  if (!user?.id) return null;
+  if (user.device_limit_locked_at !== undefined) {
+    return {
+      device_limit_locked_at: user.device_limit_locked_at,
+      device_limit_attempts: Number(user.device_limit_attempts || 0),
+    };
+  }
+  try {
+    const result = await db.query(
+      `SELECT device_limit_locked_at, COALESCE(device_limit_attempts, 0) AS device_limit_attempts
+       FROM users WHERE id = $1 LIMIT 1`,
+      [user.id],
+    );
+    return result.rows[0] || null;
+  } catch {
+    return null;
+  }
 }
 
 // ─── Token generation ─────────────────────────────────────────────────────────
@@ -550,29 +645,42 @@ const buildCompletedAuthData = async (user, jti) => {
   };
 };
 
-const completeDeviceLoginRequest = async (req, request) => {
-  const user = await User.findById(request.user_id);
-  if (!user || !user.is_active) {
-    const err = new Error("Tài khoản không hợp lệ hoặc đã bị khóa.");
-    err.statusCode = 403;
+const completeDeviceLoginRequest = async (req, res, request) => {
+  const claimed = await DeviceSessionService.claimApprovedLoginRequest(request.challenge_token);
+  if (!claimed) {
+    const err = new Error("Yêu cầu thay thiết bị đã được sử dụng hoặc đã hết hạn.");
+    err.statusCode = 409;
+    err.code = "DEVICE_REQUEST_ALREADY_CLAIMED";
     throw err;
   }
 
+  const user = await User.findById(claimed.user_id);
+  const lockState = user ? await getUserDeviceLockState(user) : null;
+  if (!user || !user.is_active || lockState?.device_limit_locked_at) {
+    const err = new Error(
+      lockState?.device_limit_locked_at
+        ? createDeviceLimitLockedPayload(Number(lockState.device_limit_attempts || 4)).message
+        : "Tài khoản không hợp lệ hoặc đã bị khóa.",
+    );
+    err.statusCode = 403;
+    err.code = lockState?.device_limit_locked_at ? "DEVICE_LIMIT_LOCKED" : "ACCOUNT_DISABLED";
+    throw err;
+  }
+
+  const deviceId = ensureDeviceIdCookie(req, res, { mintIfMissing: true });
   let jti = crypto.randomBytes(16).toString("hex");
   const expiresAt = new Date(Date.now() + (parseInt(process.env.JWT_REFRESH_EXPIRES_MS || "604800000", 10)));
   const session = await DeviceSessionService.registerSession({
     userId: user.id,
     jti,
-    deviceInfo: request.new_device_info || req.get("User-Agent")?.substring(0, 200) || "Unknown",
-    deviceType: request.device_type || DeviceSessionService.getDeviceTypeFromUserAgent(request.new_user_agent),
-    ipAddress: request.new_ip_address || getClientIp(req),
-    userAgent: request.new_user_agent || req.get("User-Agent"),
+    deviceInfo: claimed.new_device_info || req.get?.("User-Agent")?.substring(0, 200) || "Unknown",
+    deviceType: claimed.device_type || DeviceSessionService.getDeviceTypeFromUserAgent(claimed.new_user_agent),
+    ipAddress: claimed.new_ip_address || getClientIp(req),
+    userAgent: claimed.new_user_agent || req.get?.("User-Agent"),
     expiresAt,
-    deviceId: getClientDeviceId(req),
+    deviceId,
   });
   jti = session.jti;
-
-  await DeviceSessionService.markLoginRequestCompleted(request.challenge_token);
 
   return buildCompletedAuthData(user, jti);
 };
@@ -591,78 +699,100 @@ const createAdminMfaRequiredResponse = async (user) => {
   };
 };
 
-const completeLoginForUser = async (req, user, deviceInfo = "Unknown", activityAction = "login", avatarFallback = null) => {
-  try {
-    const vipGrantService = require("../services/vipGrantService");
-    const claimed = await vipGrantService.claimPendingGrantsForUser(user);
-    if (claimed?.claimedCount > 0) {
-      const freshUser = await User.findById(user.id);
-      if (freshUser) {
-        user = { ...user, ...freshUser };
-      }
-    }
-  } catch (claimErr) {
-    console.error(`[AUTH] Pending VIP auto-claim failed for user#${user?.id}:`, claimErr.message);
-  }
-
+const completeLoginForUser = async (
+  req,
+  user,
+  deviceInfo = "Unknown",
+  activityAction = "login",
+  avatarFallback = null,
+  options = {},
+) => {
+  const resolvedDeviceId = options?.deviceId || getClientDeviceId(req);
   let jti = crypto.randomBytes(16).toString("hex");
+  let isNewDevice = false;
   const expiresAt = new Date(Date.now() + (parseInt(process.env.JWT_REFRESH_EXPIRES_MS || "604800000", 10)));
   try {
     const session = await DeviceSessionService.registerSession({
       userId: user.id,
       jti,
-      deviceInfo: req.get("User-Agent")?.substring(0, 200) || deviceInfo,
+      deviceInfo: req.get?.("User-Agent")?.substring(0, 200) || deviceInfo,
       ipAddress: getClientIp(req),
-      userAgent: req.get("User-Agent"),
+      userAgent: req.get?.("User-Agent"),
       expiresAt,
-      previousSessionToken: req.get("X-Previous-Session"),
-      deviceId: getClientDeviceId(req),
+      previousSessionToken: req.get?.("X-Previous-Session"),
+      deviceId: resolvedDeviceId,
     });
     jti = session.jti;
+    isNewDevice = session?.isNewDevice === true;
   } catch (error) {
     if (isAdminUser(user) && isDeviceLimitError(error)) {
       console.warn(`[AUTH] Admin user ${user.id} bypassed DeviceLimitError: ${error.message}`);
     } else {
       if (!isDeviceLimitError(error)) throw error;
       if (error.paidPolicy) {
-      const state = await DeviceSessionService.recordDeviceLimitViolation(user.id);
-      if (state.device_limit_locked_at) {
-        await DeviceSessionService.removeAllUserSessions(user.id).catch(() => {});
-        const locked = new Error(createDeviceLimitLockedPayload(Number(state.device_limit_attempts || 4)).message);
-        locked.statusCode = 403;
-        locked.code = "DEVICE_LIMIT_LOCKED";
-        throw locked;
+        const state = await DeviceSessionService.recordDeviceLimitViolation(user.id);
+        if (state.device_limit_locked_at) {
+          await DeviceSessionService.removeAllUserSessions(user.id).catch(() => {});
+          const locked = new Error(createDeviceLimitLockedPayload(Number(state.device_limit_attempts || 4)).message);
+          locked.statusCode = 403;
+          locked.code = "DEVICE_LIMIT_LOCKED";
+          locked.attempts = Number(state.device_limit_attempts || 4);
+          throw locked;
+        }
+        throw error;
       }
+      const deviceRequest = await DeviceSessionService.createLoginRequest({
+        userId: user.id,
+        deviceType: error.deviceType || DeviceSessionService.getDeviceTypeFromUserAgent(req.get?.("User-Agent")),
+        deviceInfo: req.get?.("User-Agent")?.substring(0, 200) || deviceInfo,
+        ipAddress: getClientIp(req),
+        userAgent: req.get?.("User-Agent"),
+        deviceId: resolvedDeviceId,
+      });
+      error.requestToken = deviceRequest.challengeToken;
+      error.approveUrl = buildDeviceApprovalUrl(deviceRequest.challengeToken);
+      error.expiresAt = deviceRequest.expiresAt;
       throw error;
     }
-    const deviceRequest = await DeviceSessionService.createLoginRequest({
-      userId: user.id,
-      deviceType: error.deviceType || DeviceSessionService.getDeviceTypeFromUserAgent(req.get("User-Agent")),
-      deviceInfo: req.get("User-Agent")?.substring(0, 200) || deviceInfo,
-      ipAddress: getClientIp(req),
-      userAgent: req.get("User-Agent"),
-    });
-    error.requestToken = deviceRequest.challengeToken;
-    error.approveUrl = buildDeviceApprovalUrl(deviceRequest.challengeToken);
-    error.expiresAt = deviceRequest.expiresAt;
-    throw error;
+  }
+
+  // Only claim pending VIP grants AFTER device session succeeds AND email is verified
+  // (Google OAuth / Facebook OAuth / CSCA-Course SSO / verified email accounts).
+  const isVerifiedAccount = user.email_verified !== false && user.is_verified !== false;
+  if (isVerifiedAccount) {
+    try {
+      const vipGrantService = require("../services/vipGrantService");
+      const claimed = await vipGrantService.claimPendingGrantsForUser(user);
+      if (claimed?.claimedCount > 0) {
+        const freshUser = await User.findById(user.id);
+        if (freshUser) {
+          user = { ...user, ...freshUser };
+        }
+      }
+    } catch (claimErr) {
+      console.error(`[AUTH] Pending VIP auto-claim failed for user#${user?.id}:`, claimErr.message);
     }
   }
 
   UserActivity.log(user.id, activityAction, {
     ip: getClientIp(req),
-    userAgent: req.get("User-Agent"),
+    userAgent: req.get?.("User-Agent"),
   });
 
   const authz = await resolveAuthorizationContext(user);
   const token = generateToken(buildTokenPayloadWithMfa(user, jti));
   const refreshToken = generateRefreshToken(buildRefreshPayloadWithMfa(user, jti));
 
-  return {
+  const authData = {
     user: buildSafeUser(user, authz, avatarFallback),
     token,
     refreshToken,
   };
+  Object.defineProperty(authData, "_isNewDevice", {
+    value: isNewDevice,
+    enumerable: false,
+  });
+  return authData;
 };
 
 const respondWithCompletedLogin = async (req, res, user, message, activityAction = "login", avatarFallback = null) => {
@@ -753,8 +883,10 @@ const register = async (req, res) => {
       return res.status(400).json({ success: false, message: pwError });
     }
 
+    const normalizedEmail = String(email).trim().toLowerCase();
+
     // Check duplicates
-    const existingEmail = await User.findByEmail(email);
+    const existingEmail = await User.findByEmail(normalizedEmail);
     if (existingEmail) {
       return res
         .status(409)
@@ -768,19 +900,77 @@ const register = async (req, res) => {
         .json({ success: false, message: "Tên đăng nhập đã được sử dụng" });
     }
 
-    // Create user
+    // Pending VIP anti-hijack: if this email has an unclaimed pending VIP grant,
+    // require real email ownership verification (or Google OAuth) before activating VIP.
+    let hasPendingVip = false;
+    try {
+      const pendingRes = await db.query(
+        `SELECT 1
+         FROM pending_vip_grants
+         WHERE email_normalized = $1
+           AND status = 'pending'
+         LIMIT 1`,
+        [normalizedEmail],
+      );
+      hasPendingVip = pendingRes.rows.length > 0;
+    } catch (pendingErr) {
+      if (pendingErr?.code !== "42P01") {
+        console.warn("[AUTH] Pending VIP pre-register check failed:", pendingErr.message);
+      }
+    }
+
+    if (hasPendingVip) {
+      const user = await User.create({
+        username,
+        email: normalizedEmail,
+        password,
+        full_name,
+        emailVerified: false,
+        termsVersion: CURRENT_TERMS_VERSION,
+        privacyVersion: CURRENT_PRIVACY_VERSION,
+      });
+
+      let emailVerificationSent = false;
+      try {
+        const { verifyUrl } = await createEmailVerification(user.id);
+        await emailService.sendVerificationEmail(
+          user.email,
+          user.full_name || username,
+          verifyUrl,
+        );
+        emailVerificationSent = true;
+      } catch (verifyMailErr) {
+        console.error("[AUTH] Pending VIP verification email error:", verifyMailErr.message);
+      }
+
+      return res.status(201).json({
+        success: true,
+        requiresEmailVerification: true,
+        hasPendingVip: true,
+        message: "Đăng ký thành công! Email này có gói VIP chờ kích hoạt — vui lòng kiểm tra hộp thư để xác nhận email (hoặc đăng nhập bằng Google) để nhận VIP.",
+        data: {
+          email: user.email,
+          emailVerificationSent,
+          requiresEmailVerification: true,
+          hasPendingVip: true,
+        },
+      });
+    }
+
+    // Create normal free user (preserves seamless free signup)
     const user = await User.create({
       username,
-      email,
+      email: normalizedEmail,
       password,
       full_name,
       termsVersion: CURRENT_TERMS_VERSION,
       privacyVersion: CURRENT_PRIVACY_VERSION,
     });
 
-    emailService.sendWelcomeEmail(email, user.full_name || username).catch(() => {});
+    emailService.sendWelcomeEmail(normalizedEmail, user.full_name || username).catch(() => {});
 
-    const data = await completeLoginForUser(req, user, "Web Registration", "register");
+    const deviceId = ensureDeviceIdCookie(req, res, { mintIfMissing: true });
+    const data = await completeLoginForUser(req, user, "Web Registration", "register", null, { deviceId });
 
     return res.status(201).json({
       success: true,
@@ -871,17 +1061,20 @@ const login = async (req, res) => {
 
     const clientIp = getClientIp(req);
     const device = parseUserAgent(req.get('User-Agent'));
-    const data = await completeLoginForUser(req, user, "Unknown", "login");
+    const deviceId = ensureDeviceIdCookie(req, res, { mintIfMissing: true });
+    const data = await completeLoginForUser(req, user, "Unknown", "login", null, { deviceId });
 
-    emailService.sendSecurityAlert({
-      email: user.email,
-      name: user.full_name || user.username,
-      event: 'login',
-      ip: clientIp,
-      location: null,
-      device,
-      time: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
-    }).catch(err => console.error('Login security email error:', err.message));
+    if (data._isNewDevice) {
+      emailService.sendSecurityAlert({
+        email: user.email,
+        name: user.full_name || user.username,
+        event: 'login',
+        ip: clientIp,
+        location: null,
+        device,
+        time: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+      }).catch(err => console.error('Login security email error:', err.message));
+    }
 
     return res.json({
       success: true,
@@ -974,10 +1167,17 @@ const logout = async (req, res) => {
       });
     }
 
-    if (jti && exp) {
-      const expiresAt = new Date(exp * 1000);
+    if (jti) {
+      const refreshTtlMs = parseInt(process.env.JWT_REFRESH_EXPIRES_MS || "604800000", 10);
+      const safeRefreshTtlMs = Number.isFinite(refreshTtlMs) && refreshTtlMs > 0 ? refreshTtlMs : 7 * 24 * 60 * 60 * 1000;
+      const minExpiresAt = new Date(Date.now() + safeRefreshTtlMs);
+      const accessExp = exp ? new Date(exp * 1000) : minExpiresAt;
+      const expiresAt = accessExp > minExpiresAt ? accessExp : minExpiresAt;
       await db.query(
-        "INSERT INTO token_blacklist (token_jti, user_id, expires_at) VALUES ($1, $2, $3) ON CONFLICT (token_jti) DO NOTHING",
+        `INSERT INTO token_blacklist (token_jti, user_id, expires_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (token_jti) DO UPDATE
+         SET expires_at = GREATEST(token_blacklist.expires_at, EXCLUDED.expires_at)`,
         [jti, id, expiresAt],
       );
       // Also remove from device sessions
@@ -1029,6 +1229,13 @@ const refreshToken = async (req, res) => {
         .json({ success: false, message: "Không tìm thấy người dùng" });
     }
 
+    const deviceLock = await getUserDeviceLockState(user);
+    if (deviceLock?.device_limit_locked_at) {
+      return res
+        .status(403)
+        .json(createDeviceLimitLockedPayload(Number(deviceLock.device_limit_attempts || 4)));
+    }
+
     if (!user.is_active) {
       return res
         .status(403)
@@ -1043,28 +1250,24 @@ const refreshToken = async (req, res) => {
       });
     }
 
-    let sessionJti = decoded.jti;
-    if (sessionJti) {
-      const activeSession = await DeviceSessionService.assertActiveSession(sessionJti, user.id);
-      if (!activeSession) {
-        return res.status(401).json({
-          success: false,
-          message: "Phiên đăng nhập đã hết hiệu lực, vui lòng đăng nhập lại",
-          code: "SESSION_REVOKED",
-        });
-      }
-      await DeviceSessionService.touchSession(sessionJti, user.id).catch(() => {});
-    } else {
-      const sessions = await DeviceSessionService.getActiveSessions(user.id);
-      sessionJti = sessions[0]?.jti;
-      if (!sessionJti) {
-        return res.status(401).json({
-          success: false,
-          message: "Phiên đăng nhập đã hết hiệu lực, vui lòng đăng nhập lại",
-          code: "SESSION_REVOKED",
-        });
-      }
+    const sessionJti = decoded.jti;
+    if (!sessionJti) {
+      return res.status(401).json({
+        success: false,
+        message: "Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại",
+        code: "SESSION_REVOKED",
+      });
     }
+
+    const activeSession = await DeviceSessionService.assertActiveSession(sessionJti, user.id);
+    if (!activeSession) {
+      return res.status(401).json({
+        success: false,
+        message: "Phiên đăng nhập đã hết hiệu lực, vui lòng đăng nhập lại",
+        code: "SESSION_REVOKED",
+      });
+    }
+    await DeviceSessionService.touchSession(sessionJti, user.id).catch(() => {});
 
     const newToken = generateToken(buildTokenPayloadWithMfa(user, sessionJti));
     const newRefreshToken = generateRefreshToken(buildRefreshPayloadWithMfa(user, sessionJti));
@@ -1073,6 +1276,8 @@ const refreshToken = async (req, res) => {
       return res.status(401).json({ success: false, code: "SESSION_REVOKED",
         message: "Phiên đăng nhập đã hết hiệu lực, vui lòng đăng nhập lại" });
     }
+
+    ensureDeviceIdCookie(req, res, { mintIfMissing: true });
 
     return res.json({
       success: true,
@@ -1206,6 +1411,8 @@ const facebookAuthStart = async (req, res) => {
     const acceptedTerms = req.query.acceptedTerms === 'true';
     const state = createFacebookState(redirectTarget, acceptedTerms, req.query.intent === 'register' && req.query.ageConfirmed === 'true');
     const redirectUri = getFacebookRedirectUri(req);
+
+    ensureDeviceIdCookie(req, res, { mintIfMissing: true });
 
     const authUrl = `https://www.facebook.com/${FACEBOOK_OAUTH_VERSION}/dialog/oauth?client_id=${encodeURIComponent(
       facebookAppId,
@@ -1346,11 +1553,30 @@ const facebookAuthCallback = async (req, res) => {
       }
     }
 
+    if (user.device_limit_locked_at) {
+      return res.redirect(
+        buildRedirectWithHash(redirectTarget, {
+          error: 'device_limit_locked',
+          message: createDeviceLimitLockedPayload(Number(user.device_limit_attempts || 4)).message,
+        }),
+      );
+    }
+
     if (!user.is_active) {
       return res.redirect(
         buildRedirectWithHash(redirectTarget, {
           error: 'account_disabled',
           message: 'Tài khoản đã bị vô hiệu hóa',
+        }),
+      );
+    }
+
+    const fbDeviceLock = await getUserDeviceLockState(user);
+    if (fbDeviceLock?.device_limit_locked_at) {
+      return res.redirect(
+        buildRedirectWithHash(redirectTarget, {
+          error: 'device_limit_locked',
+          message: createDeviceLimitLockedPayload(Number(fbDeviceLock.device_limit_attempts || 4)).message,
         }),
       );
     }
@@ -1364,7 +1590,8 @@ const facebookAuthCallback = async (req, res) => {
       );
     }
 
-    const data = await completeLoginForUser(req, user, "Facebook OAuth", "facebook_login", avatarUrl);
+    const deviceId = ensureDeviceIdCookie(req, res, { mintIfMissing: true });
+    const data = await completeLoginForUser(req, user, "Facebook OAuth", "facebook_login", avatarUrl, { deviceId });
 
     return res.redirect(
       buildRedirectWithHash(redirectTarget, {
@@ -1375,16 +1602,21 @@ const facebookAuthCallback = async (req, res) => {
   } catch (error) {
     console.error('Facebook auth callback error:', error.message);
     if (error?.code === "DEVICE_LIMIT_LOCKED") {
-      return res.status(403).json(createDeviceLimitLockedPayload(Number(error.attempts || 4)));
-    }
-    if (isDeviceLimitError(error)) {
       return res.redirect(
         buildRedirectWithHash(redirectTarget, {
-          error: 'device_limit_reached',
-          message: error.message,
-          requestToken: error.requestToken,
+          error: 'device_limit_locked',
+          message: error.message || createDeviceLimitLockedPayload(Number(error.attempts || 4)).message,
         }),
       );
+    }
+    if (isDeviceLimitError(error)) {
+      const hashParams = {
+        error: 'device_limit_reached',
+        message: error.message,
+      };
+      if (error.paidPolicy) hashParams.paidPolicy = '1';
+      if (error.requestToken) hashParams.requestToken = error.requestToken;
+      return res.redirect(buildRedirectWithHash(redirectTarget, hashParams));
     }
     return res.redirect(
       buildRedirectWithHash(redirectTarget, {
@@ -1442,8 +1674,15 @@ const googleAuth = async (req, res) => {
       const existingUser = await User.findByEmail(email);
 
       if (existingUser) {
-        // Email đã tồn tại với password → Link Google vào account đó
-        user = await User.linkGoogleAccount(existingUser.id, googleId, picture);
+        // If auto-linking Google onto an unverified local account (possible pre-hijack),
+        // invalidate the local password and revoke any prior sessions.
+        const wasUnverified = existingUser.email_verified === false || existingUser.is_verified === false;
+        user = await User.linkGoogleAccount(existingUser.id, googleId, picture, {
+          invalidatePassword: wasUnverified,
+        });
+        if (wasUnverified) {
+          await DeviceSessionService.removeAllUserSessions(existingUser.id).catch(() => {});
+        }
       } else {
         if (req.body.intent !== 'register' || req.body.ageConfirmed !== true || acceptedTerms !== true) {
           return res.status(400).json({
@@ -1466,10 +1705,23 @@ const googleAuth = async (req, res) => {
       }
     }
 
+    if (user.device_limit_locked_at) {
+      return res
+        .status(403)
+        .json(createDeviceLimitLockedPayload(Number(user.device_limit_attempts || 4)));
+    }
+
     if (!user.is_active) {
       return res
         .status(403)
         .json({ success: false, message: "Tài khoản đã bị vô hiệu hóa" });
+    }
+
+    const googleDeviceLock = await getUserDeviceLockState(user);
+    if (googleDeviceLock?.device_limit_locked_at) {
+      return res
+        .status(403)
+        .json(createDeviceLimitLockedPayload(Number(googleDeviceLock.device_limit_attempts || 4)));
     }
 
     if (isAdminUser(user)) {
@@ -1477,7 +1729,8 @@ const googleAuth = async (req, res) => {
       return res.json(mfaResponse);
     }
 
-    const data = await completeLoginForUser(req, user, "Google OAuth", "google_login", picture);
+    const deviceId = ensureDeviceIdCookie(req, res, { mintIfMissing: true });
+    const data = await completeLoginForUser(req, user, "Google OAuth", "google_login", picture, { deviceId });
 
     return res.json({
       success: true,
@@ -1695,6 +1948,13 @@ const verifyOtpController = async (req, res) => {
     if (!user) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng.' });
     }
+    const otpDeviceLock = await getUserDeviceLockState(user);
+    if (otpDeviceLock?.device_limit_locked_at) {
+      return res.status(403).json(createDeviceLimitLockedPayload(Number(otpDeviceLock.device_limit_attempts || 4)));
+    }
+    if (!user.is_active) {
+      return res.status(403).json({ success: false, message: 'Tài khoản đã bị vô hiệu hóa' });
+    }
 
     if (isAdminUser(user)) {
       const mfaResponse = await createAdminMfaRequiredResponse(user);
@@ -1702,6 +1962,7 @@ const verifyOtpController = async (req, res) => {
     }
 
     // Xác thực thành công — tạo token
+    const deviceId = ensureDeviceIdCookie(req, res, { mintIfMissing: true });
     let jti = crypto.randomBytes(16).toString("hex");
     const expiresAt = new Date(Date.now() + (parseInt(process.env.JWT_REFRESH_EXPIRES_MS || '604800000')));
     const session = await DeviceSessionService.registerSession({
@@ -1712,7 +1973,7 @@ const verifyOtpController = async (req, res) => {
       userAgent: req.get('User-Agent'),
       expiresAt,
       previousSessionToken: req.get('X-Previous-Session'),
-      deviceId: getClientDeviceId(req),
+      deviceId,
     });
     jti = session.jti;
 
@@ -1879,19 +2140,43 @@ const getDeviceLoginRequestStatus = async (req, res) => {
       return res.status(410).json({ success: false, code: "DEVICE_REQUEST_EXPIRED", message: "Yêu cầu thay thiết bị đã hết hạn." });
     }
     if (request.status === "completed" && request.replacement_jti) {
+      if (request.claimed_at) {
+        return res.status(409).json({
+          success: false,
+          code: "DEVICE_REQUEST_ALREADY_CLAIMED",
+          message: "Yêu cầu thay thiết bị đã được sử dụng.",
+        });
+      }
       if (new Date(request.expires_at) < new Date()) {
         return res.status(410).json({ success: false, code: "DEVICE_REQUEST_EXPIRED", message: "Yêu cầu thay thiết bị đã hết hạn." });
       }
-      const user = await User.findById(request.user_id);
-      const active = await DeviceSessionService.assertActiveSession(request.replacement_jti, request.user_id);
-      if (!user || !active) {
+      const claimed = await DeviceSessionService.claimCompletedLoginRequest(request.challenge_token);
+      if (!claimed) {
+        return res.status(409).json({
+          success: false,
+          code: "DEVICE_REQUEST_ALREADY_CLAIMED",
+          message: "Yêu cầu thay thiết bị đã được sử dụng hoặc đã hết hạn.",
+        });
+      }
+      const user = await User.findById(claimed.user_id);
+      const lockState = user ? await getUserDeviceLockState(user) : null;
+      if (!user || !user.is_active || lockState?.device_limit_locked_at) {
+        return res.status(403).json(
+          lockState?.device_limit_locked_at
+            ? createDeviceLimitLockedPayload(Number(lockState.device_limit_attempts || 4))
+            : { success: false, code: "ACCOUNT_DISABLED", message: "Tài khoản không hợp lệ hoặc đã bị khóa." },
+        );
+      }
+      const active = await DeviceSessionService.assertActiveSession(claimed.replacement_jti, claimed.user_id);
+      if (!active) {
         return res.status(410).json({ success: false, code: "DEVICE_REQUEST_EXPIRED", message: "Phiên đăng nhập mới không còn hiệu lực." });
       }
-      const data = await buildCompletedAuthData(user, request.replacement_jti);
+      ensureDeviceIdCookie(req, res, { mintIfMissing: true });
+      const data = await buildCompletedAuthData(user, claimed.replacement_jti);
       return res.json({ success: true, status: "completed", data });
     }
     if (request.status === "approved") {
-      const data = await completeDeviceLoginRequest(req, request);
+      const data = await completeDeviceLoginRequest(req, res, request);
       return res.json({ success: true, status: "completed", data });
     }
     const sessions = (await DeviceSessionService.getActiveSessions(request.user_id))
@@ -1924,6 +2209,13 @@ const getDeviceLoginRequestQr = async (req, res) => {
     if (!request || request.status !== "pending" || new Date(request.expires_at) < new Date()) {
       return res.status(410).json({ success: false, code: "DEVICE_REQUEST_EXPIRED", message: "Yêu cầu thay thiết bị đã hết hạn." });
     }
+    if (await DeviceSessionService.hasPaidDevicePolicy(request.user_id)) {
+      return res.status(403).json({
+        success: false,
+        code: "DEVICE_ADMIN_ONLY",
+        message: "Tài khoản đã mua gói học. Chỉ quản trị viên mới có thể xóa hoặc đổi thiết bị.",
+      });
+    }
     const svg = await QRCode.toString(buildDeviceApprovalUrl(request.challenge_token), {
       type: "svg",
       margin: 1,
@@ -1943,6 +2235,14 @@ const selectDeviceLoginTarget = async (req, res) => {
     const { sessionJti } = req.body || {};
     if (!sessionJti) {
       return res.status(400).json({ success: false, message: "Vui lòng chọn thiết bị cần đăng xuất." });
+    }
+    const existingRequest = await DeviceSessionService.getLoginRequest(req.params.token);
+    if (existingRequest && await DeviceSessionService.hasPaidDevicePolicy(existingRequest.user_id)) {
+      return res.status(403).json({
+        success: false,
+        code: "DEVICE_ADMIN_ONLY",
+        message: "Tài khoản đã mua gói học. Chỉ quản trị viên mới có thể xóa hoặc đổi thiết bị.",
+      });
     }
     const request = await DeviceSessionService.setLoginRequestTarget(req.params.token, sessionJti);
     if (!request) {
@@ -1993,6 +2293,13 @@ const sendDeviceReplacementOtp = async (req, res) => {
     const request = await DeviceSessionService.getLoginRequest(req.params.token);
     if (!request || request.status !== "pending" || new Date(request.expires_at) < new Date()) {
       return res.status(410).json({ success: false, code: "DEVICE_REQUEST_EXPIRED", message: "Yêu cầu thay thiết bị đã hết hạn." });
+    }
+    if (await DeviceSessionService.hasPaidDevicePolicy(request.user_id)) {
+      return res.status(403).json({
+        success: false,
+        code: "DEVICE_ADMIN_ONLY",
+        message: "Tài khoản đã mua gói học. Chỉ quản trị viên mới có thể xóa hoặc đổi thiết bị.",
+      });
     }
     if (!request.target_session_jti) {
       return res.status(400).json({ success: false, code: "DEVICE_TARGET_REQUIRED", message: "Vui lòng chọn thiết bị cần đăng xuất trước." });
@@ -2197,7 +2504,6 @@ const verifyEmail = async (req, res) => {
           success: false,
           code: "EMAIL_VERIFICATION_LINK_INVALID",
           message: "Liên kết xác nhận không hợp lệ hoặc đã hết hạn",
-          data: { email: account.email },
         });
     }
 
@@ -2212,10 +2518,29 @@ const verifyEmail = async (req, res) => {
       [userId],
     );
 
+    let claimedVipCount = 0;
+    try {
+      const verifiedUser = (await User.findById(userId)) || {
+        id: Number(userId),
+        email: account.email,
+      };
+      const vipGrantService = require("../services/vipGrantService");
+      const claimed = await vipGrantService.claimPendingGrantsForUser({
+        ...verifiedUser,
+        is_verified: true,
+        email_verified: true,
+      });
+      claimedVipCount = Number(claimed?.claimedCount || 0);
+    } catch (claimErr) {
+      console.error(`[AUTH] Pending VIP claim on verifyEmail failed for user#${userId}:`, claimErr.message);
+    }
+
     return res.json({
       success: true,
-      message:
-        "Email đã được xác nhận thành công! Bạn có thể đăng nhập bình thường.",
+      claimedVipCount,
+      message: claimedVipCount > 0
+        ? "Email đã được xác nhận và gói VIP chờ kích hoạt của bạn đã được mở thành công! Bạn có thể đăng nhập ngay."
+        : "Email đã được xác nhận thành công! Bạn có thể đăng nhập bình thường.",
     });
   } catch (error) {
     console.error("Verify email error:", error);

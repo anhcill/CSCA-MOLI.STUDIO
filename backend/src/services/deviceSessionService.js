@@ -24,6 +24,8 @@ class DeviceLimitError extends Error {
   }
 }
 
+const MAX_PAID_DEVICES = 2;
+
 class DeviceSessionService {
   static createChallengeToken() {
     return require("crypto").randomBytes(32).toString("hex");
@@ -195,15 +197,30 @@ class DeviceSessionService {
       }
       return;
     }
+    const existingRemembered = await client.query(
+      `SELECT device_key
+       FROM user_remembered_devices
+       WHERE user_id = $1 AND revoked_at IS NULL`,
+      [userId],
+    );
+    const activeKeys = new Set(existingRemembered.rows.map((r) => r.device_key).filter(Boolean));
+
     const { rows } = await client.query(
       `SELECT jti, device_key, device_info, device_type, ip_address, user_agent
        FROM user_sessions
-       WHERE user_id = $1 AND expires_at > NOW()`, [userId],
+       WHERE user_id = $1 AND expires_at > NOW()
+       ORDER BY last_active DESC NULLS LAST, id DESC`,
+      [userId],
     );
     for (const session of rows) {
       const deviceKey = session.device_key || this.getDeviceKey({
         userAgent: session.user_agent, deviceInfo: session.device_info, ipAddress: session.ip_address,
       });
+      const alreadyRemembered = activeKeys.has(deviceKey);
+      if (!alreadyRemembered && activeKeys.size >= MAX_PAID_DEVICES) {
+        // Cap Free→Paid migration hydration at MAX_PAID_DEVICES (2 most recently active)
+        continue;
+      }
       if (!session.device_key) {
         await client.query(
           `UPDATE user_sessions SET device_key = $3
@@ -222,6 +239,7 @@ class DeviceSessionService {
              ip_address = COALESCE(EXCLUDED.ip_address, user_remembered_devices.ip_address)`,
         [userId, deviceKey, session.device_type || 'desktop', session.device_info, session.user_agent, session.ip_address],
       );
+      activeKeys.add(deviceKey);
     }
   }
 
@@ -410,15 +428,16 @@ class DeviceSessionService {
             }
           }
         }
-        if (known.rows.length === 0) {
+        const isNewDevice = known.rows.length === 0;
+        if (isNewDevice) {
           const active = await client.query(
             `SELECT id, device_key, device_info, device_type, ip_address, last_seen_at
              FROM user_remembered_devices
              WHERE user_id = $1 AND revoked_at IS NULL
              ORDER BY last_seen_at DESC, id DESC`, [userId],
           );
-          if (active.rows.length >= 2 && !isAdmin) {
-            const error = new DeviceLimitError({ userId, deviceType: resolvedDeviceType, maxDevices: 2, sessions: active.rows, paidPolicy: true, attempts: Number(userState.attempts || 0) });
+          if (active.rows.length >= MAX_PAID_DEVICES && !isAdmin) {
+            const error = new DeviceLimitError({ userId, deviceType: resolvedDeviceType, maxDevices: MAX_PAID_DEVICES, sessions: active.rows, paidPolicy: true, attempts: Number(userState.attempts || 0) });
             throw error;
           }
           await client.query(
@@ -474,7 +493,7 @@ class DeviceSessionService {
           [userId, jti, deviceKey, deviceInfo, resolvedDeviceType, ipAddress, userAgent, expiresAt],
         );
         await client.query("COMMIT");
-        return { jti, deviceType: resolvedDeviceType, paidPolicy: true, deviceKey };
+        return { jti, deviceType: resolvedDeviceType, paidPolicy: true, deviceKey, isNewDevice };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         throw error;
@@ -502,9 +521,10 @@ class DeviceSessionService {
           [ipAddress, resolvedDeviceType, jti],
         );
         await client.query("COMMIT");
-        return { jti, deviceType: resolvedDeviceType };
+        return { jti, deviceType: resolvedDeviceType, isNewDevice: false };
       }
 
+      let matchedExistingSession = false;
       const { params: matchParams, clause: matchClause } = this.getSessionMatch({
         userId, deviceType: resolvedDeviceType, deviceId, previousSessionToken,
       });
@@ -519,6 +539,9 @@ class DeviceSessionService {
            ORDER BY last_active DESC FOR UPDATE`,
           matchParams,
         );
+        if (matching.rows.length > 0) {
+          matchedExistingSession = true;
+        }
         jti = matching.rows[0]?.jti || jti;
         for (const session of matching.rows) {
           if (session.jti === jti) {
@@ -568,7 +591,7 @@ class DeviceSessionService {
           /^[A-Za-z0-9_-]{16,128}$/.test(String(deviceId || '').trim()) ? deviceKey : null],
       );
       await client.query("COMMIT");
-      return { jti, deviceType: resolvedDeviceType };
+      return { jti, deviceType: resolvedDeviceType, isNewDevice: !matchedExistingSession };
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
       throw error;
@@ -577,16 +600,28 @@ class DeviceSessionService {
     }
   }
 
-  static async createLoginRequest({ userId, deviceType, deviceInfo, ipAddress, userAgent }) {
+  static async createLoginRequest({ userId, deviceType, deviceInfo, ipAddress, userAgent, deviceId = null, deviceKey = null }) {
     const challengeToken = this.createChallengeToken();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
-    await db.query(
-      `INSERT INTO device_login_requests (
-         user_id, challenge_token, device_type, new_device_info, new_ip_address, new_user_agent, expires_at
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [userId, challengeToken, deviceType, deviceInfo, ipAddress, userAgent, expiresAt],
-    );
+    const resolvedDeviceKey = deviceKey || this.getDeviceKey({ deviceId, ipAddress, userAgent, deviceInfo });
+    try {
+      await db.query(
+        `INSERT INTO device_login_requests (
+           user_id, challenge_token, device_type, new_device_info, new_ip_address, new_user_agent, new_device_key, expires_at
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [userId, challengeToken, deviceType, deviceInfo, ipAddress, userAgent, resolvedDeviceKey, expiresAt],
+      );
+    } catch (error) {
+      if (error?.code !== "42703") throw error;
+      await db.query(
+        `INSERT INTO device_login_requests (
+           user_id, challenge_token, device_type, new_device_info, new_ip_address, new_user_agent, expires_at
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [userId, challengeToken, deviceType, deviceInfo, ipAddress, userAgent, expiresAt],
+      );
+    }
     return { challengeToken, expiresAt };
   }
 
@@ -650,6 +685,13 @@ class DeviceSessionService {
   }
 
   static async approveLoginRequestWithSession(challengeToken, userId, approverJti, newJti, expiresAt) {
+    if (await this.hasPaidDevicePolicy(userId)) {
+      throw this.requestError(
+        "Tài khoản đã mua gói học. Chỉ quản trị viên mới có thể xóa hoặc đổi thiết bị.",
+        403,
+        "DEVICE_ADMIN_ONLY",
+      );
+    }
     const client = await db.pool.connect();
     try {
       await client.query("BEGIN");
@@ -683,15 +725,20 @@ class DeviceSessionService {
       }
       await client.query(
         `INSERT INTO token_blacklist (token_jti, user_id, expires_at)
-         VALUES ($1, $2, COALESCE($3, NOW() + INTERVAL '1 day'))
+         VALUES ($1, $2, COALESCE($3, NOW() + INTERVAL '7 days'))
          ON CONFLICT (token_jti) DO NOTHING`,
         [session.jti, session.user_id, session.expires_at],
       );
+      const newDeviceKey = request.new_device_key || this.getDeviceKey({
+        userAgent: request.new_user_agent,
+        deviceInfo: request.new_device_info,
+        ipAddress: request.new_ip_address,
+      });
       await client.query(
         `INSERT INTO user_sessions
-           (user_id, jti, device_info, device_type, ip_address, user_agent, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [request.user_id, newJti, request.new_device_info, request.device_type,
+           (user_id, jti, device_key, device_info, device_type, ip_address, user_agent, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [request.user_id, newJti, newDeviceKey, request.new_device_info, request.device_type,
           request.new_ip_address, request.new_user_agent, expiresAt],
       );
       const approvedResult = await client.query(
@@ -723,6 +770,13 @@ class DeviceSessionService {
       );
       if (!initial.rows[0]) {
         throw this.requestError("Yêu cầu thay thiết bị không tồn tại.", 404);
+      }
+      if (await this.hasPaidDevicePolicy(initial.rows[0].user_id)) {
+        throw this.requestError(
+          "Tài khoản đã mua gói học. Chỉ quản trị viên mới có thể xóa hoặc đổi thiết bị.",
+          403,
+          "DEVICE_ADMIN_ONLY",
+        );
       }
       await client.query("SELECT pg_advisory_xact_lock($1)", [Number(initial.rows[0].user_id)]);
       const requestResult = await client.query(
@@ -773,20 +827,25 @@ class DeviceSessionService {
       }
       await client.query(
         `INSERT INTO token_blacklist (token_jti, user_id, expires_at)
-         VALUES ($1, $2, COALESCE($3, NOW() + INTERVAL '1 day'))
+         VALUES ($1, $2, COALESCE($3, NOW() + INTERVAL '7 days'))
          ON CONFLICT (token_jti) DO NOTHING`,
         [removed.jti, removed.user_id, removed.expires_at],
       );
+      const newDeviceKey = request.new_device_key || this.getDeviceKey({
+        userAgent: request.new_user_agent,
+        deviceInfo: request.new_device_info,
+        ipAddress: request.new_ip_address,
+      });
       await client.query(
         `INSERT INTO user_sessions
-           (user_id, jti, device_info, device_type, ip_address, user_agent, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [request.user_id, newJti, request.new_device_info, request.device_type,
+           (user_id, jti, device_key, device_info, device_type, ip_address, user_agent, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [request.user_id, newJti, newDeviceKey, request.new_device_info, request.device_type,
           request.new_ip_address, request.new_user_agent, expiresAt],
       );
       await client.query(
         `UPDATE device_login_requests
-         SET status = 'completed', completed_at = NOW(), otp_hash = NULL,
+         SET status = 'completed', completed_at = NOW(), claimed_at = NOW(), otp_hash = NULL,
              otp_expires_at = NULL, replacement_jti = $2,
              verification_method = 'email_otp'
          WHERE id = $1`,
@@ -817,10 +876,50 @@ class DeviceSessionService {
     return rows[0] || null;
   }
 
+  static async claimCompletedLoginRequest(challengeToken) {
+    const { rows } = await db.query(
+      `UPDATE device_login_requests
+       SET claimed_at = NOW()
+       WHERE challenge_token = $1
+         AND status = 'completed'
+         AND claimed_at IS NULL
+         AND expires_at > NOW()
+       RETURNING *`,
+      [challengeToken],
+    );
+    return rows[0] || null;
+  }
+
+  static async claimApprovedLoginRequest(challengeToken) {
+    const { rows } = await db.query(
+      `UPDATE device_login_requests
+       SET status = 'completed', completed_at = NOW(), claimed_at = NOW()
+       WHERE challenge_token = $1
+         AND status = 'approved'
+         AND claimed_at IS NULL
+         AND expires_at > NOW()
+       RETURNING *`,
+      [challengeToken],
+    );
+    return rows[0] || null;
+  }
+
+  static async getSessionDeviceKey(jti, userId) {
+    if (!jti || !userId) return null;
+    const { rows } = await db.query(
+      `SELECT device_key
+       FROM user_sessions
+       WHERE jti = $1 AND user_id = $2
+       LIMIT 1`,
+      [jti, userId],
+    );
+    return rows[0]?.device_key || null;
+  }
+
   static async markLoginRequestCompleted(challengeToken) {
     await db.query(
       `UPDATE device_login_requests
-       SET status = 'completed', completed_at = NOW()
+       SET status = 'completed', completed_at = NOW(), claimed_at = COALESCE(claimed_at, NOW())
        WHERE challenge_token = $1`,
       [challengeToken],
     );

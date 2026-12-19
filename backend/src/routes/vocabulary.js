@@ -4,11 +4,60 @@ const {
   authenticate,
   authorizePermission,
   optionalAuth,
-  checkVipAccess,
 } = require("../middleware/authMiddleware");
+const {
+  SUBJECT_CODE_TO_SLUGS,
+  canAccessVipContent,
+  getEffectiveAllowedSubjects,
+  hasAllSubjects,
+  isActiveVipLike,
+  isAdminRole,
+  normalizeTier,
+  resolveSubjectCode,
+} = require("../utils/vipEntitlements");
 const vocabularyController = require("../controllers/vocabularyController");
 const vocabularyReviewController = require("../controllers/vocabularyReviewController");
 const db = require("../config/database");
+
+function buildVocabularyVipFilter(user, requestedSubject, params) {
+  if (isAdminRole(user)) return "";
+
+  if (requestedSubject) {
+    const subjectCode = resolveSubjectCode(requestedSubject);
+    if (!canAccessVipContent(user, "vip", subjectCode)) {
+      return " AND (is_premium = FALSE OR is_premium IS NULL)";
+    }
+    if (normalizeTier(user?.subscription_tier) !== "premium") {
+      return " AND NOT (is_premium = TRUE AND LOWER(COALESCE(vip_tier, 'vip')) IN ('premium', 'pre'))";
+    }
+    return "";
+  }
+
+  if (!isActiveVipLike(user)) {
+    return " AND (is_premium = FALSE OR is_premium IS NULL)";
+  }
+
+  let clause = "";
+  if (normalizeTier(user?.subscription_tier) !== "premium") {
+    clause += " AND NOT (is_premium = TRUE AND LOWER(COALESCE(vip_tier, 'vip')) IN ('premium', 'pre'))";
+  }
+
+  const allowedSubjects = getEffectiveAllowedSubjects(user);
+  if (!hasAllSubjects(allowedSubjects)) {
+    const allowedSlugs = [...new Set(
+      allowedSubjects.flatMap((code) => [
+        ...(SUBJECT_CODE_TO_SLUGS[code] || []),
+        code.toLowerCase(),
+      ])
+    )];
+    if (allowedSlugs.length === 0) {
+      return " AND (is_premium = FALSE OR is_premium IS NULL)";
+    }
+    params.push(allowedSlugs);
+    clause += ` AND (is_premium = FALSE OR is_premium IS NULL OR LOWER(subject) = ANY($${params.length}::text[]))`;
+  }
+  return clause;
+}
 
 // Auto-create vocabulary_items table + columns if not exists
 (async () => {
@@ -74,7 +123,6 @@ router.get("/", optionalAuth, async (req, res, next) => {
     const { subject, topic, search, limit, offset, is_premium, vip_tier } = req.query;
     const pageLimit = Math.min(200, Math.max(1, parseInt(limit, 10) || 50));
     const pageOffset = Math.max(0, parseInt(offset, 10) || 0);
-    const isVip = checkVipAccess(req.user);
 
     let whereClause = "WHERE is_active = TRUE";
     const params = [];
@@ -89,10 +137,8 @@ router.get("/", optionalAuth, async (req, res, next) => {
     else if (is_premium === 'false') { whereClause += ` AND is_premium = FALSE`; }
     if (vip_tier) { params.push(vip_tier); whereClause += ` AND vip_tier = $${params.length}`; }
 
-    // Filter out premium vocabulary for non-VIP users
-    if (!isVip) {
-      whereClause += ` AND (is_premium = FALSE OR is_premium IS NULL)`;
-    }
+    // Subject- and tier-scoped VIP filtering
+    whereClause += buildVocabularyVipFilter(req.user, subject, params);
 
     params.push(pageLimit, pageOffset);
     const query = `
@@ -117,15 +163,14 @@ router.get("/", optionalAuth, async (req, res, next) => {
 router.get("/topics", optionalAuth, async (req, res, next) => {
   try {
     const { subject } = req.query;
-    const isVip = checkVipAccess(req.user);
 
     let whereClause = "WHERE is_active = TRUE";
     const params = [];
-    if (!isVip) { whereClause += " AND (is_premium = FALSE OR is_premium IS NULL)"; }
     if (subject) {
       params.push(subject);
       whereClause += ` AND subject = $${params.length}`;
     }
+    whereClause += buildVocabularyVipFilter(req.user, subject, params);
 
     const result = await db.query(
       `SELECT DISTINCT topic, subject FROM vocabulary_items ${whereClause} ORDER BY subject, topic`,

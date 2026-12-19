@@ -12,7 +12,9 @@ const getFreshAuthUser = async (userId) => {
          BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre') OR '*' = ANY(e.allowed_subjects)) AS has_all,
          BOOL_OR(COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_premium,
          BOOL_OR(e.expires_at IS NULL) AS has_permanent,
+         BOOL_OR(e.expires_at IS NULL AND COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS has_permanent_premium,
          MAX(e.expires_at) AS max_expires_at,
+         MAX(e.expires_at) FILTER (WHERE COALESCE(e.tier, 'vip') IN ('premium', 'pre')) AS max_premium_expires_at,
          (ARRAY_AGG(e.package_id ORDER BY e.created_at DESC, e.id DESC))[1] AS latest_package_id,
          ARRAY_AGG(DISTINCT subject) FILTER (WHERE subject IS NOT NULL AND subject <> '*') AS subjects
        FROM user_vip_entitlements e
@@ -33,6 +35,8 @@ const getFreshAuthUser = async (userId) => {
        END AS subscription_tier,
        CASE
          WHEN active.user_id IS NULL THEN u.vip_expires_at
+         WHEN active.has_premium THEN
+           CASE WHEN active.has_permanent_premium THEN NULL ELSE active.max_premium_expires_at END
          WHEN active.has_permanent THEN NULL
          ELSE active.max_expires_at
        END AS vip_expires_at,
@@ -125,15 +129,15 @@ const authMiddleware = async (req, res, next) => {
       if (!freshUser) {
         return res.status(401).json({ success: false, message: "User not found" });
       }
+      if (freshUser.device_limit_locked_at) {
+        return res.status(403).json({
+          success: false,
+          code: "DEVICE_LIMIT_LOCKED",
+          message: "Tài khoản đã bị tạm khóa do vượt quá số lần thử đăng nhập thiết bị mới. Vui lòng liên hệ Admin qua Zalo 0815913408 để được hỗ trợ mở khóa.",
+          data: { attempts: Number(freshUser.device_limit_attempts || 4), contactPhone: "0815913408", contactUrl: "https://zalo.me/0815913408" },
+        });
+      }
       if (freshUser.is_active === false) {
-        if (freshUser.device_limit_locked_at) {
-          return res.status(403).json({
-            success: false,
-            code: "DEVICE_LIMIT_LOCKED",
-            message: "Tài khoản đã bị tạm khóa do vượt quá số lần thử đăng nhập thiết bị mới. Vui lòng liên hệ Admin qua Zalo 0815913408 để được hỗ trợ mở khóa.",
-            data: { attempts: Number(freshUser.device_limit_attempts || 4), contactPhone: "0815913408", contactUrl: "https://zalo.me/0815913408" },
-          });
-        }
         return res.status(403).json({ success: false, message: "Account disabled" });
       }
 
@@ -300,6 +304,14 @@ const optionalAuth = async (req, res, next) => {
           if (!activeSession) return next();
         }
         const freshUser = await getFreshAuthUser(decoded.id);
+        if (freshUser && freshUser.device_limit_locked_at) {
+          return res.status(403).json({
+            success: false,
+            code: "DEVICE_LIMIT_LOCKED",
+            message: "Tài khoản đã bị tạm khóa do vượt quá số lần thử đăng nhập thiết bị mới. Vui lòng liên hệ Admin qua Zalo 0815913408 để được hỗ trợ mở khóa.",
+            data: { attempts: Number(freshUser.device_limit_attempts || 4), contactPhone: "0815913408", contactUrl: "https://zalo.me/0815913408" },
+          });
+        }
         if (freshUser && freshUser.is_active !== false) {
           req.user = buildRequestUser(decoded, freshUser);
         }
@@ -371,6 +383,7 @@ module.exports = {
   authorize,
   authorizePermission,
   authorizeAnyPermission,
+  getFreshAuthUser,
   checkVipAccess,
   checkVipContentAccess,
   checkPremiumAccess,

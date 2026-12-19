@@ -35,4 +35,4 @@ CREATE INDEX IF NOT EXISTS idx_pending_vip_grants_status_created
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_pending_vip_grants_external_ref
   ON pending_vip_grants(external_ref)
-  WHERE external_ref IS NOT NULL;
+  WHERE external_ref IS NOT NULL AND status = 'pending';

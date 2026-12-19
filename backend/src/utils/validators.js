@@ -35,7 +35,19 @@ const validateRegister = [
     .trim()
     .isEmail()
     .withMessage("Please provide a valid email address")
-    .normalizeEmail(),
+    .normalizeEmail({
+      all_lowercase: true,
+      gmail_lowercase: true,
+      gmail_remove_dots: false,
+      gmail_remove_subaddress: false,
+      gmail_convert_googlemaildotcom: false,
+      outlookdotcom_lowercase: true,
+      outlookdotcom_remove_subaddress: false,
+      yahoo_lowercase: true,
+      yahoo_remove_subaddress: false,
+      icloud_lowercase: true,
+      icloud_remove_subaddress: false,
+    }),
 
   body("password")
     .isLength({ min: 8 })

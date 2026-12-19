@@ -26,10 +26,30 @@ const {
 const {
   authenticate,
   authorizePermission,
-  checkVipAccess,
+  getFreshAuthUser,
   optionalAuth,
 } = require("../middleware/authMiddleware");
+const {
+  canAccessVipContent,
+  isAdminRole,
+  normalizeTier,
+  resolveSubjectCode,
+} = require("../utils/vipEntitlements");
 const db = require("../config/database");
+
+function isMaterialGated(material) {
+  return Boolean(material?.is_premium === true || normalizeTier(material?.vip_tier) !== "basic");
+}
+
+function canUserAccessMaterial(user, material) {
+  if (!isMaterialGated(material)) return true;
+  if (isAdminRole(user)) return true;
+  const requiredTier = normalizeTier(material?.vip_tier) !== "basic"
+    ? normalizeTier(material?.vip_tier)
+    : "vip";
+  const subjectCode = resolveSubjectCode(material?.subject_code || material?.subject);
+  return canAccessVipContent(user, requiredTier, subjectCode);
+}
 
 // Auto-migrate: add missing columns if not exist
 (async () => {
@@ -161,7 +181,7 @@ function resolveBufferRange(rangeHeader, size) {
   return { start, end };
 }
 
-function sendStoredPdf(res, storedPdf, disposition, title, rangeHeader = "") {
+function sendStoredPdf(res, storedPdf, disposition, title, rangeHeader = "", { isPremium = false } = {}) {
   const data = storedPdf?.data;
   if (!data) {
     return res.status(404).json({ success: false, message: "Không tìm thấy file PDF" });
@@ -182,25 +202,25 @@ function sendStoredPdf(res, storedPdf, disposition, title, rangeHeader = "") {
   res.setHeader("Accept-Ranges", "bytes");
   res.setHeader("Content-Type", storedPdf.mime_type || "application/pdf");
   res.setHeader("Content-Disposition", `${disposition}; filename="${getPdfDownloadName(title, storedPdf.original_name)}"`);
-  res.setHeader("Cache-Control", "private, max-age=1800");
+  res.setHeader("Cache-Control", isPremium ? "private, no-store" : "private, max-age=1800");
   res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
   res.setHeader("Access-Control-Allow-Origin", process.env.FRONTEND_URL || "http://localhost:3000");
   res.setHeader("Content-Length", String(body.length));
   return res.end(body);
 }
 
-async function streamStoredPdfByToken(res, token, disposition, title, rangeHeader = "") {
+async function streamStoredPdfByToken(res, token, disposition, title, rangeHeader = "", options = {}) {
   const storedPdf = await getStoredPdfByToken(token);
   if (!storedPdf) {
     return res.status(404).json({ success: false, message: "Không tìm thấy file PDF" });
   }
-  return sendStoredPdf(res, storedPdf, disposition, title, rangeHeader);
+  return sendStoredPdf(res, storedPdf, disposition, title, rangeHeader, options);
 }
 
 async function findMaterialByR2Key(key) {
   const r2Url = getR2PdfUrl(key);
   const result = await db.query(
-    `SELECT id, title, is_premium, is_active, allow_download
+    `SELECT id, title, subject, is_premium, vip_tier, is_active, allow_download
      FROM materials
      WHERE file_url = $1 OR file_url LIKE $2
      ORDER BY updated_at DESC NULLS LAST, created_at DESC NULLS LAST
@@ -217,7 +237,7 @@ async function streamR2PdfByKey(res, key, disposition, title) {
     disposition,
     fileName: title || path.basename(key),
   });
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", "private, no-store");
   return res.redirect(302, signedUrl);
 }
 
@@ -286,24 +306,25 @@ async function uploadPdfWithStorageFallback(req) {
   }
 }
 
-router.get("/", materialsController.getMaterials);
+router.get("/", optionalAuth, materialsController.getMaterials);
 
 // Helper: stream PDF from Cloudinary signed URL with given disposition
 async function streamPdf(res, id, disposition, user, rangeHeader = "") {
   const result = await db.query(
-    "SELECT file_url, title, is_premium, allow_download FROM materials WHERE id = $1 AND (is_active IS NULL OR is_active = TRUE)",
+    "SELECT file_url, title, subject, is_premium, vip_tier, allow_download FROM materials WHERE id = $1 AND (is_active IS NULL OR is_active = TRUE)",
     [id]
   );
   if (result.rows.length === 0)
     return res.status(404).json({ success: false, message: "Không tìm thấy tài liệu" });
 
   const material = result.rows[0];
+  const isPremium = isMaterialGated(material);
 
-  // VIP check: premium materials require active VIP
-  if (material.is_premium && !checkVipAccess(user)) {
+  // VIP check: enforce tier and subject-scoped access
+  if (!canUserAccessMaterial(user, material)) {
     return res.status(403).json({
       success: false,
-      message: "Tài liệu này chỉ dành cho thành viên VIP",
+      message: "Tài liệu này chỉ dành cho thành viên VIP thuộc môn học tương ứng",
       code: "VIP_REQUIRED",
       is_vip_required: true,
     });
@@ -321,7 +342,7 @@ async function streamPdf(res, id, disposition, user, rangeHeader = "") {
   res.setHeader("Access-Control-Expose-Headers", "X-Material-Allow-Download");
   const storedPdfToken = getStoredPdfTokenFromUrl(fileUrl);
   if (storedPdfToken) {
-    return streamStoredPdfByToken(res, storedPdfToken, disposition, title, rangeHeader);
+    return streamStoredPdfByToken(res, storedPdfToken, disposition, title, rangeHeader, { isPremium });
   }
 
   const r2Key = getR2KeyFromUrl(fileUrl);
@@ -353,7 +374,7 @@ async function streamPdf(res, id, disposition, user, rangeHeader = "") {
       res.setHeader("Accept-Ranges", headers["accept-ranges"] || "bytes");
       if (headers["content-range"]) res.setHeader("Content-Range", headers["content-range"]);
       res.setHeader("Content-Disposition", `${disposition}; filename="${encodeURIComponent(title || "document")}.pdf"`);
-      res.setHeader("Cache-Control", "public, max-age=1800");
+      res.setHeader("Cache-Control", isPremium ? "private, no-store" : "public, max-age=1800");
       res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
       res.setHeader("Access-Control-Allow-Origin", process.env.FRONTEND_URL || "http://localhost:3000");
       if (headers["content-length"]) res.setHeader("Content-Length", headers["content-length"]);
@@ -370,18 +391,19 @@ async function streamStoredPdfBlobRoute(req, res, disposition) {
   }
 
   const material = await findMaterialByStoredPdfToken(token);
-  if (material && material.is_active === false) {
+  if (!material || material.is_active === false) {
     return res.status(404).json({ success: false, message: "Không tìm thấy tài liệu" });
   }
-  if (material?.is_premium && !checkVipAccess(req.user)) {
+  const isPremium = isMaterialGated(material);
+  if (!canUserAccessMaterial(req.user, material)) {
     return res.status(403).json({
       success: false,
-      message: "Tài liệu này chỉ dành cho thành viên VIP",
+      message: "Tài liệu này chỉ dành cho thành viên VIP thuộc môn học tương ứng",
       code: "VIP_REQUIRED",
       is_vip_required: true,
     });
   }
-  if (disposition === "attachment" && material?.allow_download === false) {
+  if (disposition === "attachment" && material.allow_download === false) {
     return res.status(403).json({
       success: false,
       message: "Tài liệu này không cho phép tải xuống",
@@ -389,7 +411,7 @@ async function streamStoredPdfBlobRoute(req, res, disposition) {
     });
   }
 
-  return streamStoredPdfByToken(res, token, disposition, material?.title, getSingleByteRange(req.headers.range));
+  return streamStoredPdfByToken(res, token, disposition, material.title, getSingleByteRange(req.headers.range), { isPremium });
 }
 
 router.get("/blob/:token", optionalAuth, async (req, res) => {
@@ -409,18 +431,18 @@ async function streamR2PdfRoute(req, res, disposition) {
   }
 
   const material = await findMaterialByR2Key(key);
-  if (material && material.is_active === false) {
+  if (!material || material.is_active === false) {
     return res.status(404).json({ success: false, message: "Không tìm thấy tài liệu" });
   }
-  if (material?.is_premium && !checkVipAccess(req.user)) {
+  if (!canUserAccessMaterial(req.user, material)) {
     return res.status(403).json({
       success: false,
-      message: "Tài liệu này chỉ dành cho thành viên VIP",
+      message: "Tài liệu này chỉ dành cho thành viên VIP thuộc môn học tương ứng",
       code: "VIP_REQUIRED",
       is_vip_required: true,
     });
   }
-  if (disposition === "attachment" && material?.allow_download === false) {
+  if (disposition === "attachment" && material.allow_download === false) {
     return res.status(403).json({
       success: false,
       message: "Tài liệu này không cho phép tải xuống",
@@ -428,7 +450,7 @@ async function streamR2PdfRoute(req, res, disposition) {
     });
   }
 
-  return streamR2PdfByKey(res, key, disposition, material?.title, getSingleByteRange(req.headers.range));
+  return streamR2PdfByKey(res, key, disposition, material.title, getSingleByteRange(req.headers.range));
 }
 
 router.get("/r2/:token", optionalAuth, async (req, res) => {
@@ -447,7 +469,7 @@ const MATERIAL_VIEW_TOKEN_ISSUER = "csca-api";
 router.post("/pdf/:id/view-session", authenticate, async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT id, title, file_url, is_premium, allow_download
+      `SELECT id, title, subject, file_url, is_premium, vip_tier, allow_download
        FROM materials
        WHERE id = $1 AND (is_active IS NULL OR is_active = TRUE)
        LIMIT 1`,
@@ -457,10 +479,10 @@ router.post("/pdf/:id/view-session", authenticate, async (req, res) => {
     if (!material) {
       return res.status(404).json({ success: false, message: "Không tìm thấy tài liệu" });
     }
-    if (material.is_premium && !checkVipAccess(req.user)) {
+    if (!canUserAccessMaterial(req.user, material)) {
       return res.status(403).json({
         success: false,
-        message: "Tài liệu này chỉ dành cho thành viên VIP",
+        message: "Tài liệu này chỉ dành cho thành viên VIP thuộc môn học tương ứng",
         code: "VIP_REQUIRED",
         is_vip_required: true,
       });
@@ -478,6 +500,7 @@ router.post("/pdf/:id/view-session", authenticate, async (req, res) => {
           disposition: "attachment",
           fileName: material.title,
         });
+      res.setHeader("Cache-Control", "private, no-store");
       return res.json({
         success: true,
         data: {
@@ -491,24 +514,20 @@ router.post("/pdf/:id/view-session", authenticate, async (req, res) => {
 
     const viewerUser = {
       id: req.user.id,
-      is_vip: req.user.is_vip === true,
-      subscription_tier: req.user.subscription_tier || "basic",
-      vip_expires_at: req.user.vip_expires_at || null,
-      vip_package_id: req.user.vip_package_id || null,
-      vip_allowed_subjects: req.user.vip_allowed_subjects || [],
+      role: req.user.role || "student",
     };
     const ticket = jwt.sign(
       { purpose: "material_pdf_view", materialId: Number(material.id), user: viewerUser },
       process.env.JWT_SECRET,
-      { expiresIn: "4h", audience: MATERIAL_VIEW_TOKEN_AUDIENCE, issuer: MATERIAL_VIEW_TOKEN_ISSUER },
+      { expiresIn: "15m", audience: MATERIAL_VIEW_TOKEN_AUDIENCE, issuer: MATERIAL_VIEW_TOKEN_ISSUER },
     );
-    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Cache-Control", "private, no-store");
     return res.json({
       success: true,
       data: {
         stream_url: `/api/materials/pdf/${material.id}/stream?ticket=${encodeURIComponent(ticket)}`,
         allow_download: material.allow_download !== false,
-        expires_in_seconds: 14400,
+        expires_in_seconds: 900,
       },
     });
   } catch (error) {
@@ -530,11 +549,19 @@ router.get("/pdf/:id/stream", async (req, res) => {
     ) {
       return res.status(401).json({ success: false, message: "Phiên xem PDF không hợp lệ" });
     }
+    const freshUser = await getFreshAuthUser(payload.user.id);
+    if (!freshUser || freshUser.is_active === false || freshUser.device_limit_locked_at) {
+      return res.status(403).json({
+        success: false,
+        code: freshUser?.device_limit_locked_at ? "DEVICE_LIMIT_LOCKED" : "ACCOUNT_DISABLED",
+        message: "Tài khoản không còn quyền truy cập tài liệu này",
+      });
+    }
     return streamPdf(
       res,
       req.params.id,
       "inline",
-      payload.user,
+      freshUser,
       getSingleByteRange(req.headers.range),
     );
   } catch (error) {

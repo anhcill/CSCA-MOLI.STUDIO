@@ -851,9 +851,13 @@ async function runOptimizations() {
       ADD COLUMN IF NOT EXISTS vip_allowed_subjects TEXT[] DEFAULT '{}',
       ADD COLUMN IF NOT EXISTS full_name_edit VARCHAR(255)
     `);
-    // Sync full_name_edit từ full_name cho users hiện tại
+    // Sync legacy basic tier without ever downgrading active premium users
     await pool.query(`
-      UPDATE users SET subscription_tier = 'vip' WHERE is_vip = TRUE AND vip_expires_at > NOW()
+      UPDATE users
+      SET subscription_tier = 'vip'
+      WHERE is_vip = TRUE
+        AND (vip_expires_at IS NULL OR vip_expires_at > NOW())
+        AND (subscription_tier IS NULL OR subscription_tier = 'basic')
     `);
 
     // Add user_agent column to user_activities if missing
@@ -1009,48 +1013,83 @@ async function runOptimizations() {
       ADD COLUMN IF NOT EXISTS requires_subject_choice BOOLEAN DEFAULT FALSE
     `);
 
-    // Seed default VIP packages if none exist
-    // Tier 1: Miễn phí (basic) - gói free có sẵn, không cần seed
-    // Tier 2: VIP - truy cập đề + giải đề
-    // Tier 3: Pre - tất cả + AI + video + cố vấn
-    const pkgCount = await pool.query('SELECT COUNT(*)::int FROM vip_packages');
-    if (pkgCount.rows[0].count === 0) {
-      await pool.query(`
-        INSERT INTO vip_packages (name, tier, duration_days, price, original_price, price_note, original_price_note, description, features, sort_order) VALUES
-        ('Premium', 'premium', 90, 866000, 900000, NULL, NULL, 'Truy cập full 6 môn: Toán, Vật Lý, Hoá học, Tiếng Trung Tự Nhiên, Tiếng Trung Xã Hội', ARRAY['Truy cập toàn bộ đề, đáp án và lời giải chi tiết của tất cả các môn', 'Truy cập toàn bộ Từ vựng và Lý thuyết của tất cả các môn học', 'Giải đề CSCA mới nhất', 'Tải về tài liệu liên quan', 'Xem lại lịch sử làm bài và đáp án chi tiết', 'AI phân tích lỗi sai, đáp án và đề xuất lộ trình học bổ sung'], 1),
-        ('Gói Tự Nhiên', 'vip', 90, 488000, 550000, NULL, NULL, 'Tiếng Trung Tự Nhiên + Toán + Lý/Hoá', ARRAY['Truy cập toàn bộ đề, đáp án và lời giải chi tiết của Toán + TTTN + Lý/Hoá', 'Truy cập toàn bộ Từ vựng và Lý thuyết của Toán + TTTN + Lý/Hoá', 'Giải đề CSCA mới nhất của Toán + TTTN + Lý/Hoá', 'Tải về tài liệu liên quan đến Toán + TTTN + Lý/Hoá', 'Xem lại lịch sử làm bài và đáp án chi tiết', 'AI phân tích lỗi sai, đáp án và đề xuất lộ trình học bổ sung'], 2),
-        ('Gói Xã Hội', 'vip', 90, 333000, 400000, NULL, NULL, 'Tiếng Trung Xã Hội + Toán', ARRAY['Truy cập toàn bộ đề, đáp án và lời giải chi tiết của Toán và TTXH', 'Truy cập toàn bộ Từ vựng và Lý thuyết của Toán và TTXH', 'Giải đề CSCA mới nhất của Toán và TTXH', 'Tải về tài liệu liên quan đến Toán và TTXH', 'Xem lại lịch sử làm bài và đáp án chi tiết', 'AI phân tích lỗi sai, đáp án và đề xuất lộ trình học bổ sung'], 3),
-        ('Gói Mini', 'vip', 90, 188000, 200000, '188.000đ môn Toán / 122.000đ môn Vật Lý hoặc Hoá', '200.000đ môn Toán / 150.000đ môn Vật Lý hoặc Hoá', '1 trong 3 môn Toán / Lý / Hoá', ARRAY['Truy cập các đề miễn phí trên web', 'Download tài liệu có hạn', 'Hỏi trên diễn đàn', 'Xem lại lịch sử làm bài', 'Truy cập Lý thuyết và Từ vựng có hạn'], 4)
-      `);
+    // Ensure user_vip_entitlements schema exists idempotently on every boot
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_vip_entitlements (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        package_id INTEGER REFERENCES vip_packages(id),
+        transaction_id INTEGER REFERENCES transactions(id),
+        tier VARCHAR(20) NOT NULL DEFAULT 'vip',
+        allowed_subjects TEXT[] NOT NULL DEFAULT '{}',
+        starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ,
+        source VARCHAR(30) NOT NULL DEFAULT 'payment',
+        is_active BOOLEAN NOT NULL DEFAULT true,
+        external_ref VARCHAR(160),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_user_vip_entitlements_active
+      ON user_vip_entitlements(user_id, expires_at)
+      WHERE is_active = true
+    `);
+
+    // Guard one-time 035/036 VIP package seed & backfill via app_maintenance_events
+    // so admin edits to packages and custom paid packages are never overwritten on boot.
+    const vipSeed035Key = "vip_packages_seed_035_v1";
+    const vipSeed035Applied = await pool.query(
+      `SELECT 1 FROM app_maintenance_events WHERE event_key = $1 LIMIT 1`,
+      [vipSeed035Key],
+    );
+    if (vipSeed035Applied.rows.length === 0) {
+      const existingDefaults = await pool.query(
+        `SELECT COUNT(*)::int AS cnt
+         FROM vip_packages
+         WHERE name IN ('Premium', 'Gói Tự Nhiên', 'Gói Xã Hội', 'Gói Mini')`,
+      );
+      if ((existingDefaults.rows[0]?.cnt || 0) < 4) {
+        const pkgCount = await pool.query('SELECT COUNT(*)::int FROM vip_packages');
+        if (pkgCount.rows[0].count === 0) {
+          await pool.query(`
+            INSERT INTO vip_packages (name, tier, duration_days, price, original_price, price_note, original_price_note, description, features, sort_order) VALUES
+            ('Premium', 'premium', 90, 866000, 900000, NULL, NULL, 'Truy cập full 6 môn: Toán, Vật Lý, Hoá học, Tiếng Trung Tự Nhiên, Tiếng Trung Xã Hội', ARRAY['Truy cập toàn bộ đề, đáp án và lời giải chi tiết của tất cả các môn', 'Truy cập toàn bộ Từ vựng và Lý thuyết của tất cả các môn học', 'Giải đề CSCA mới nhất', 'Tải về tài liệu liên quan', 'Xem lại lịch sử làm bài và đáp án chi tiết', 'AI phân tích lỗi sai, đáp án và đề xuất lộ trình học bổ sung'], 1),
+            ('Gói Tự Nhiên', 'vip', 90, 488000, 550000, NULL, NULL, 'Tiếng Trung Tự Nhiên + Toán + Lý/Hoá', ARRAY['Truy cập toàn bộ đề, đáp án và lời giải chi tiết của Toán + TTTN + Lý/Hoá', 'Truy cập toàn bộ Từ vựng và Lý thuyết của Toán + TTTN + Lý/Hoá', 'Giải đề CSCA mới nhất của Toán + TTTN + Lý/Hoá', 'Tải về tài liệu liên quan đến Toán + TTTN + Lý/Hoá', 'Xem lại lịch sử làm bài và đáp án chi tiết', 'AI phân tích lỗi sai, đáp án và đề xuất lộ trình học bổ sung'], 2),
+            ('Gói Xã Hội', 'vip', 90, 333000, 400000, NULL, NULL, 'Tiếng Trung Xã Hội + Toán', ARRAY['Truy cập toàn bộ đề, đáp án và lời giải chi tiết của Toán và TTXH', 'Truy cập toàn bộ Từ vựng và Lý thuyết của Toán và TTXH', 'Giải đề CSCA mới nhất của Toán và TTXH', 'Tải về tài liệu liên quan đến Toán và TTXH', 'Xem lại lịch sử làm bài và đáp án chi tiết', 'AI phân tích lỗi sai, đáp án và đề xuất lộ trình học bổ sung'], 3),
+            ('Gói Mini', 'vip', 90, 188000, 200000, '188.000đ môn Toán / 122.000đ môn Vật Lý hoặc Hoá', '200.000đ môn Toán / 150.000đ môn Vật Lý hoặc Hoá', '1 trong 3 môn Toán / Lý / Hoá', ARRAY['Truy cập các đề miễn phí trên web', 'Download tài liệu có hạn', 'Hỏi trên diễn đàn', 'Xem lại lịch sử làm bài', 'Truy cập Lý thuyết và Từ vựng có hạn'], 4)
+          `);
+        }
+        const m035Path = path.resolve(__dirname, "../../../database/migrations/035_upsert_3_month_vip_packages.sql");
+        if (fs.existsSync(m035Path)) {
+          await pool.query(fs.readFileSync(m035Path, "utf8"));
+        }
+      }
+      await pool.query(
+        `INSERT INTO app_maintenance_events (event_key) VALUES ($1) ON CONFLICT (event_key) DO NOTHING`,
+        [vipSeed035Key],
+      );
     }
 
-    await pool.query(`
-      UPDATE vip_packages
-      SET allowed_subjects = CASE
-            WHEN COALESCE(tier, 'vip') IN ('premium', 'pre') OR LOWER(name) LIKE '%premium%' THEN ARRAY['*']::text[]
-            WHEN LOWER(name) LIKE '%mini%' OR sort_order = 4 THEN ARRAY['MATH','PHYSICS','CHEMISTRY']::text[]
-            WHEN sort_order = 2 THEN ARRAY['MATH','PHYSICS','CHEMISTRY','CHINESE_SCI']::text[]
-            WHEN sort_order = 3 THEN ARRAY['MATH','CHINESE_SOC']::text[]
-            ELSE allowed_subjects
-          END,
-          requires_subject_choice = CASE
-            WHEN LOWER(name) LIKE '%mini%' OR sort_order = 4 THEN TRUE
-            ELSE FALSE
-          END,
-          subject_prices = CASE
-            WHEN LOWER(name) LIKE '%mini%' OR sort_order = 4
-              THEN '{"MATH":188000,"PHYSICS":122000,"CHEMISTRY":122000}'::jsonb
-            ELSE COALESCE(subject_prices, '{}'::jsonb)
-          END,
-          subject_original_prices = CASE
-            WHEN LOWER(name) LIKE '%mini%' OR sort_order = 4
-              THEN '{"MATH":200000,"PHYSICS":150000,"CHEMISTRY":150000}'::jsonb
-            ELSE COALESCE(subject_original_prices, '{}'::jsonb)
-          END,
-          updated_at = NOW()
-      WHERE name IN ('Premium', 'Gói Tự Nhiên', 'Gói Xã Hội', 'Gói Mini')
-         OR sort_order IN (1, 2, 3, 4)
-    `);
+    const vipBackfill036Key = "vip_entitlements_backfill_036_v1";
+    const vipBackfill036Applied = await pool.query(
+      `SELECT 1 FROM app_maintenance_events WHERE event_key = $1 LIMIT 1`,
+      [vipBackfill036Key],
+    );
+    if (vipBackfill036Applied.rows.length === 0) {
+      const existingEntitlements = await pool.query(`SELECT COUNT(*)::int AS cnt FROM user_vip_entitlements`);
+      if ((existingEntitlements.rows[0]?.cnt || 0) === 0) {
+        const m036Path = path.resolve(__dirname, "../../../database/migrations/036_vip_package_entitlements.sql");
+        if (fs.existsSync(m036Path)) {
+          await pool.query(fs.readFileSync(m036Path, "utf8"));
+        }
+      }
+      await pool.query(
+        `INSERT INTO app_maintenance_events (event_key) VALUES ($1) ON CONFLICT (event_key) DO NOTHING`,
+        [vipBackfill036Key],
+      );
+    }
 
     // VIP features comparison table
     await pool.query(`
@@ -1170,8 +1209,6 @@ async function runOptimizations() {
       "032_upsert_light_external_games.sql",
       "033_upsert_hot_external_games.sql",
       "034_replace_relaxing_external_games.sql",
-      "035_upsert_3_month_vip_packages.sql",
-      "036_vip_package_entitlements.sql",
       "042_risk_center_foundation.sql",
       "043_risk_center_phase_b_c.sql",
       "044_risk_center_phase_d.sql",
@@ -1198,6 +1235,7 @@ async function runOptimizations() {
       "20260714_create_seo_blog_ideas.sql",
       "20260714_remove_seo_blog_bold_markers.sql",
       "20261212_pending_vip_grants.sql",
+      "20261219_vip_device_mail_hardening.sql",
     ];
     for (const filename of gamificationMigrationFiles) {
       const migrationPath = path.resolve(

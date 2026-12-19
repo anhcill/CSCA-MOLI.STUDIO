@@ -1,7 +1,12 @@
 const db = require("../config/database");
-const { checkVipAccess } = require("../middleware/authMiddleware");
 const UserActivity = require("../models/UserActivity");
 const { prepareMaterialContent } = require("../services/materialContentService");
+const {
+  canAccessVipContent,
+  isAdminRole,
+  normalizeTier,
+  resolveSubjectCode,
+} = require("../utils/vipEntitlements");
 
 const normalizeAllDisplayOrder = (value) => {
   if (value === undefined || value === null || value === "") return null;
@@ -40,11 +45,37 @@ exports.getMaterials = async (req, res) => {
     params.push(limit, offset);
 
     const result = await db.query(query, params);
+    const callerIsAdmin = isAdminRole(req.user);
+
+    const gatedRows = result.rows.map((row) => {
+      const normalizedTier = normalizeTier(row.vip_tier);
+      const isGated = row.is_premium === true || normalizedTier !== "basic";
+      if (!isGated) {
+        return { ...row, locked: false };
+      }
+
+      const requiredTier = normalizedTier !== "basic" ? normalizedTier : "vip";
+      const subjectCode = resolveSubjectCode(row.subject_code || row.subject);
+      const hasAccess = callerIsAdmin || canAccessVipContent(req.user, requiredTier, subjectCode);
+
+      if (hasAccess) {
+        return { ...row, locked: false };
+      }
+
+      return {
+        ...row,
+        content_html: null,
+        content_text: null,
+        content_meta: {},
+        file_url: null,
+        locked: true,
+      };
+    });
 
     res.json({
       success: true,
-      data: result.rows,
-      pagination: { limit, offset, count: result.rows.length },
+      data: gatedRows,
+      pagination: { limit, offset, count: gatedRows.length },
     });
   } catch (error) {
     console.error("Get materials error:", error);

@@ -105,6 +105,18 @@ function initSocket(httpServer) {
         }
       }
 
+      const userStatusRes = await db.query(
+        'SELECT is_active, device_limit_locked_at FROM users WHERE id = $1 LIMIT 1',
+        [decoded.id]
+      );
+      const userStatus = userStatusRes.rows[0];
+      if (!userStatus || userStatus.is_active === false) {
+        return next(new Error('Account disabled'));
+      }
+      if (userStatus.device_limit_locked_at) {
+        return next(new Error('DEVICE_LIMIT_LOCKED'));
+      }
+
       socket.user = {
         id: decoded.id,
         email: decoded.email,

@@ -2704,6 +2704,31 @@ function createMolyCourseCatalogSyncService({
          WHERE id = ANY($1::int[])`,
         [userIds, revokedAt],
       ).catch(() => {});
+
+      const sessionTblRes = await txClient.query(
+        `SELECT to_regclass('user_sessions') IS NOT NULL AS has_sessions,
+                to_regclass('token_blacklist') IS NOT NULL AS has_blacklist`,
+      ).catch(() => ({ rows: [{}] }));
+      if (sessionTblRes?.rows?.[0]?.has_sessions) {
+        const removed = await txClient.query(
+          `DELETE FROM user_sessions
+           WHERE user_id = ANY($1::int[])
+           RETURNING jti, user_id, expires_at`,
+          [userIds],
+        ).catch(() => ({ rows: [] }));
+        if (sessionTblRes?.rows?.[0]?.has_blacklist && removed?.rows?.length > 0) {
+          const values = removed.rows
+            .map((_, i) => `($${i * 3 + 1}, $${i * 3 + 2}, COALESCE($${i * 3 + 3}, NOW() + INTERVAL '7 days'))`)
+            .join(", ");
+          const flat = removed.rows.flatMap((s) => [s.jti, s.user_id, s.expires_at]);
+          await txClient.query(
+            `INSERT INTO token_blacklist (token_jti, user_id, expires_at)
+             VALUES ${values}
+             ON CONFLICT (token_jti) DO NOTHING`,
+            flat,
+          ).catch(() => {});
+        }
+      }
     }
 
     return { action: "revoked", revokedCount, reason };

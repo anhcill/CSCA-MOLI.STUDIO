@@ -482,11 +482,15 @@ const AdminController = {
                 return res.status(400).json({ message: 'subscription_tier không hợp lệ (basic/vip/premium)' });
             }
 
-            // Check email unique nếu đổi
-            if (email) {
+            const normalizedEmail = email !== undefined && email !== null && String(email).trim() !== ''
+                ? String(email).trim().toLowerCase()
+                : null;
+
+            // Check email unique nếu đổi (case-insensitive)
+            if (normalizedEmail) {
                 const existing = await pool.query(
-                    'SELECT id FROM users WHERE email = $1 AND id != $2',
-                    [email, normalizedUserId]
+                    'SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND id != $2',
+                    [normalizedEmail, normalizedUserId]
                 );
                 if (existing.rowCount > 0) return res.status(409).json({ message: 'Email đã được sử dụng bởi user khác' });
             }
@@ -495,7 +499,7 @@ const AdminController = {
             const params = [];
 
             if (full_name) { params.push(full_name); setClauses.push(`full_name = $${params.length}`); }
-            if (email) { params.push(email); setClauses.push(`email = $${params.length}`); }
+            if (normalizedEmail) { params.push(normalizedEmail); setClauses.push(`email = $${params.length}`); }
 
             if (setClauses.length === 0 && !subscription_tier) {
                 return res.status(400).json({ message: 'Không có thông tin cần cập nhật' });
