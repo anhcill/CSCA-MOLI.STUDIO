@@ -2625,7 +2625,13 @@ const AdminExamController = {
       if (difficulty_level !== undefined) { updates.push(`difficulty_level = $${idx++}`); params.push(difficulty_level); }
       if (languageMode !== undefined || language_mode !== undefined) { updates.push(`language_mode = $${idx++}`); params.push(normalizeExamLanguageMode(languageMode || language_mode)); }
       if (explanationLanguageMode !== undefined || explanation_language_mode !== undefined) { updates.push(`explanation_language_mode = $${idx++}`); params.push(normalizeExamExplanationLanguageMode(explanationLanguageMode || explanation_language_mode)); }
-      if (status !== undefined) { updates.push(`status = $${idx++}`); params.push(status); }
+      if (status !== undefined) {
+        updates.push(`status = $${idx++}`);
+        params.push(status);
+        if (status === 'published') {
+          updates.push('publish_date = COALESCE(publish_date, NOW())');
+        }
+      }
       if (is_premium !== undefined || vip_tier !== undefined) {
         const access = normalizeExamAccess(is_premium, vip_tier);
         effectiveAccess = access;
