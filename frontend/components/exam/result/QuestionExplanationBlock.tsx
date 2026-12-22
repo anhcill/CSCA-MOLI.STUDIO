@@ -34,7 +34,7 @@ export default function QuestionExplanationBlock({
         <img
           src={question.explanation_image_url}
           alt="Ảnh giải thích"
-          className="mt-3 max-h-[520px] w-full rounded-lg border border-blue-200 bg-white object-contain dark:border-blue-900/70 dark:bg-gray-950"
+          className="mx-auto mt-3 h-auto max-h-[520px] w-auto max-w-full rounded-lg border border-blue-200 bg-white object-contain dark:border-blue-900/70 dark:bg-gray-950"
         />
       )}
     </div>

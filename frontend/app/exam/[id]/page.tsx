@@ -1942,11 +1942,11 @@ export default function ExamPage() {
 
              {/* Question Attachments */}
              {currentQuestion.image_url && (
-                <div className="mb-10 flex items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-600 dark:bg-white">
+                <div className="mx-auto mb-6 w-fit max-w-full rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-600 dark:bg-white">
                   <img
                     src={currentQuestion.image_url}
                     alt="Phụ lục câu hỏi"
-                    className="h-auto w-full max-w-full rounded-xl bg-white object-contain"
+                    className="block h-auto w-auto max-w-full"
                   />
                 </div>
               )}
@@ -2166,7 +2166,7 @@ export default function ExamPage() {
                         <img
                           src={currentFeedback.explanation_image_url}
                           alt="Ảnh giải thích"
-                          className="mt-3 max-h-[520px] w-full rounded-lg border border-slate-200 bg-white object-contain"
+                          className="mx-auto mt-3 h-auto max-h-[520px] w-auto max-w-full rounded-lg border border-slate-200 bg-white object-contain"
                         />
                       )}
                     </div>
