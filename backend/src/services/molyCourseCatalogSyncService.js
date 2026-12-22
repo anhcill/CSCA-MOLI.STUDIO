@@ -2977,7 +2977,7 @@ function createMolyCourseCatalogSyncService({
           (spec?.mimeType || fileObj.mimeType || existing?.mime_type || null)
             ? String(spec?.mimeType || fileObj.mimeType || existing?.mime_type).slice(0, 150)
             : null,
-          String(spec?.fileKind || fileObj.fileKind || existing?.file_kind || "document").slice(0, 50),
+          String(spec?.fileKind || fileObj.fileKind || existing?.file_kind || "document").slice(0, 40),
           (spec?.sizeBytes ?? fileObj.sizeBytes ?? existing?.size_bytes) != null
             ? Math.max(0, Number.parseInt(spec?.sizeBytes ?? fileObj.sizeBytes ?? existing?.size_bytes, 10) || 0)
             : null,

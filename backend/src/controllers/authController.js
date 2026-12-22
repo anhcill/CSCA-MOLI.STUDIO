@@ -2619,6 +2619,7 @@ module.exports = {
   adminMfaVerify,
   resendOtp,
   completeLoginForUser,
+  ensureDeviceIdCookie,
   createDeviceLimitLockedPayload,
   createDeviceLimitPayload,
   isDeviceLimitError,

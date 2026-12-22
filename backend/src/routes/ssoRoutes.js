@@ -3,6 +3,7 @@ const rateLimit = require("express-rate-limit");
 const { authenticate, optionalAuth: defaultOptionalAuth } = require("../middleware/authMiddleware");
 const {
   completeLoginForUser,
+  ensureDeviceIdCookie,
   createDeviceLimitLockedPayload,
   createDeviceLimitPayload,
   isDeviceLimitError,
@@ -246,6 +247,9 @@ function createMolySsoRouters({
       }
 
       clearSsoBrowserCookie(res, { name: linkCookieName, path: "/api/sso", secure });
+      if (typeof ensureDeviceIdCookie === "function") {
+        ensureDeviceIdCookie(req, res, { mintIfMissing: true });
+      }
       return res.json({
         success: true,
         data: {
@@ -297,6 +301,9 @@ function createMolySsoRouters({
       });
 
       clearSsoBrowserCookie(res, { name: linkCookieName, path: "/api/sso", secure });
+      if (typeof ensureDeviceIdCookie === "function") {
+        ensureDeviceIdCookie(req, res, { mintIfMissing: true });
+      }
       return res.json({
         success: true,
         data: {

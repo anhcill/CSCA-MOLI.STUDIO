@@ -447,11 +447,44 @@ function createMolyCourseLearningActionsService({
   async function completeExternalActivity({ profileId, unitId, user, req, res, delegatedSessionToken, correlationId, idempotencyKey, activity }) {
     const ctx = await resolveEntitledUnitActionContext({ profileId, unitId, user, req, res });
     const corr = resolveCorrelationId(correlationId);
-    return runDelegated(ctx, { user, req, delegatedSessionToken, correlationId: corr }, sessionToken =>
+    const result = await runDelegated(ctx, { user, req, delegatedSessionToken, correlationId: corr }, sessionToken =>
       client.completeDelegatedActivity({
         sessionToken, profileId: ctx.remoteProfileId, unitId: ctx.remoteUnitId,
         activity, correlationId: corr, idempotencyKey,
       }));
+
+    if (result?.confirmed && user?.id) {
+      const occurredAt = result.sourceUpdatedAt || new Date().toISOString();
+      await withTx(async (txClient) => {
+        const rev = await resolveNextRevision(
+          txClient,
+          "course_progress_projections",
+          "user_id = $1 AND profile_projection_id = $2 AND unit_type = $3 AND remote_unit_id = $4",
+          [Number(user.id), Number(ctx.profileRow.id), ctx.unitRow.unit_type, ctx.remoteUnitId],
+          result.syncRevision,
+        );
+        await upsertLearningProgressProjectionTx(txClient, {
+          userId: Number(user.id),
+          profileProjectionId: Number(ctx.profileRow.id),
+          localCourseId: Number(ctx.profileRow.local_course_id),
+          unitType: result.unitType || ctx.unitRow.unit_type,
+          remoteUnitId: ctx.remoteUnitId,
+          completionPct: result.completionPercent ?? (result.isUnitCompleted ? 100 : 0),
+          isVideoCompleted: Boolean(result.isVideoCompleted),
+          isQuizCompleted: Boolean(result.isQuizCompleted),
+          isUnitCompleted: result.isUnitCompleted !== undefined ? Boolean(result.isUnitCompleted) : true,
+          isUnlocked: true,
+          courseCompletionPct: result.courseCompletionPct ?? null,
+          lastUnitId: ctx.remoteUnitId,
+          syncRevision: rev,
+          sourceUpdatedAt: occurredAt,
+          unlockedNextUnitId: result.unlockedNextUnitId || null,
+          nextUnitType: result.nextUnitType || null,
+        });
+      }).catch(() => {});
+    }
+
+    return result;
   }
 
   async function startExternalQuizAttempt({

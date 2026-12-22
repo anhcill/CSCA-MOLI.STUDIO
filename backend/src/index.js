@@ -127,11 +127,14 @@ const corsOriginValidator = (origin, callback) => {
     return callback(null, origin);
   }
   const allOrigins = [...ALLOWED_ORIGINS, ...extraOrigins];
-  const allowed = allOrigins.some(allowed =>
-    allowed === origin ||
-    allowed === '*' ||
-    (allowed.endsWith('.*') && new RegExp(`^${allowed.replace('.', '\\.').replace('*', '.*')}$`).test(origin))
-  );
+  const allowed = allOrigins.some((entry) => {
+    if (entry === origin || entry === "*") return true;
+    if (!entry.includes("*")) return false;
+    const pattern = entry
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, "[^/]+");
+    return new RegExp(`^${pattern}$`).test(origin);
+  });
   if (allowed) return callback(null, origin);
   callback(new Error(`Origin ${origin} not allowed by CORS`));
 };
@@ -426,7 +429,11 @@ if (coursesEnabled) {
   const courseIntegrationRuntime = require("./services/courseIntegrationRuntime");
   startCourseOutboxWorker = () => {
     if (parseFeatureFlag(process.env.COURSE_INTEGRATION_WORKER_ENABLED, "COURSE_INTEGRATION_WORKER_ENABLED")) {
-      return courseIntegrationRuntime.startOutboxWorker();
+      const handle = courseIntegrationRuntime.startOutboxWorker();
+      if (handle) return handle;
+    }
+    if (parseFeatureFlag(process.env.CSCA_VIDEO_COMMERCE_ENABLED, "CSCA_VIDEO_COMMERCE_ENABLED")) {
+      return courseIntegrationRuntime.startVideoMaintenanceWorker();
     }
     return null;
   };

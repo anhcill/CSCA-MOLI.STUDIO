@@ -257,7 +257,7 @@ export default function MolySsoCallbackPage() {
             {!linkState.hasPassword && !sessionMatchesCandidate && (
               <div className="mt-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-5 text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
                 Tài khoản này chưa đặt mật khẩu cục bộ. Hãy đăng nhập vào Moly CSCA bằng Google/Facebook với đúng email trên trước rồi quay lại bước xác minh.
-                <Link href="/login" className="mt-2 inline-flex font-bold text-teal-700 underline">
+                <Link href="/login?redirect=%2Fsso%2Fcallback" className="mt-2 inline-flex font-bold text-teal-700 underline">
                   Đăng nhập Moly CSCA
                 </Link>
               </div>

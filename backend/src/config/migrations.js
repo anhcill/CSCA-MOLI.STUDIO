@@ -1247,6 +1247,20 @@ async function runOptimizations() {
       }
     }
 
+    // Ensure course_reviews table exists whenever courses schema is present
+    const coursesTableCheck = await pool.query(
+      `SELECT to_regclass('courses') IS NOT NULL AS has_courses`,
+    );
+    if (coursesTableCheck.rows[0]?.has_courses) {
+      const reviewsMigrationPath = path.resolve(
+        __dirname,
+        "../../../database/migrations/083_course_reviews.sql",
+      );
+      if (fs.existsSync(reviewsMigrationPath)) {
+        await pool.query(fs.readFileSync(reviewsMigrationPath, "utf8"));
+      }
+    }
+
     console.log(
       `✅ Database ready (migrations + indexes + analyze in ${Date.now() - start}ms)`,
     );

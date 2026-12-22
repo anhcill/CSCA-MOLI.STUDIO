@@ -169,6 +169,11 @@ axiosInstance.interceptors.request.use(
       config.withCredentials = true;
     }
     if (config.url?.startsWith('/auth/')) {
+      // Proxy /auth/* through same-origin /api rewrite so SameSite=Lax HttpOnly
+      // moly_device_id cookies persist first-party across browser auth requests.
+      if (!config.baseURL || config.baseURL === API_URL) {
+        config.baseURL = getFirstPartyApiBaseUrl();
+      }
       config.withCredentials = true;
       const previousSessionToken = getPreviousSessionToken();
       if (previousSessionToken) config.headers['X-Previous-Session'] = previousSessionToken;

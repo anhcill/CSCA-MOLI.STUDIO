@@ -249,7 +249,7 @@ function createCourseOutboxSyncService({
       profile: {
         full_name: user.full_name || user.username || null,
         email_hint: user.email || null,
-        email_verified: Boolean(user.is_verified),
+        email_verified: Boolean(user.email_verified || user.is_verified),
       },
       metadata: {
         trigger,

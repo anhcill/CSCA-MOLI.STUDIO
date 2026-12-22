@@ -41,6 +41,7 @@ const TABLES = [
   "course_bookmark_projections",
   "course_qa_thread_projections",
   "moly_trusted_browser_devices",
+  "course_reviews",
 ];
 
 async function applyMigration(client) {

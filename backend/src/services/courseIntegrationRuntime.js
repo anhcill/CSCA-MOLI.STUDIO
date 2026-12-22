@@ -24,6 +24,8 @@ const workerLog = createIntegrationLogger({ component: "course-worker" });
 
 let workerTimer = null;
 let workerRunning = false;
+let videoMaintenanceTimer = null;
+let videoMaintenanceRunning = false;
 let lastReconcileAtMs = 0;
 let lastCatalogPullAtMs = 0;
 let lastPaymentMaintenanceAtMs = 0;
@@ -31,6 +33,43 @@ let rightsEmailMaintenanceFn = null;
 
 function registerRightsEmailMaintenance(fn) {
   rightsEmailMaintenanceFn = typeof fn === "function" ? fn : null;
+}
+
+async function runVideoPaymentMaintenanceTick() {
+  if (videoMaintenanceRunning) return;
+  videoMaintenanceRunning = true;
+  try {
+    lastPaymentMaintenanceAtMs = Date.now();
+    await require("./videoPaymentRuntime").maintenance(25).catch((err) => {
+      workerLog.warn("video_payment_maintenance_deferred", {
+        code: err?.code || "PAYMENT_MAINTENANCE_ERROR",
+        message: err?.message || "Video payment maintenance deferred.",
+      });
+    });
+    if (typeof rightsEmailMaintenanceFn === "function") {
+      await rightsEmailMaintenanceFn().catch((err) => {
+        workerLog.warn("video_rights_email_maintenance_deferred", {
+          code: err?.code || "RIGHTS_EMAIL_MAINTENANCE_ERROR",
+          message: err?.message || "Video rights email maintenance deferred.",
+        });
+      });
+    }
+  } finally {
+    videoMaintenanceRunning = false;
+  }
+}
+
+function startVideoMaintenanceWorker({
+  paymentMaintenanceIntervalMs = Number.parseInt(String(process.env.VIDEO_PAYMENT_MAINTENANCE_INTERVAL_MS || "60000"), 10) || 60000,
+} = {}) {
+  if (videoMaintenanceTimer || workerTimer) return null;
+  if (paymentMaintenanceIntervalMs <= 0) return null;
+  const safeInterval = Math.max(5000, paymentMaintenanceIntervalMs);
+  videoMaintenanceTimer = setInterval(runVideoPaymentMaintenanceTick, safeInterval);
+  if (typeof videoMaintenanceTimer.unref === "function") {
+    videoMaintenanceTimer.unref();
+  }
+  return videoMaintenanceTimer;
 }
 
 function startOutboxWorker({
@@ -96,21 +135,7 @@ function startOutboxWorker({
         });
       }
       if (paymentMaintenanceIntervalMs > 0 && Date.now() - lastPaymentMaintenanceAtMs >= paymentMaintenanceIntervalMs) {
-        lastPaymentMaintenanceAtMs = Date.now();
-        await require("./videoPaymentRuntime").maintenance(25).catch((err) => {
-          workerLog.warn("video_payment_maintenance_deferred", {
-            code: err?.code || "PAYMENT_MAINTENANCE_ERROR",
-            message: err?.message || "Video payment maintenance deferred.",
-          });
-        });
-        if (typeof rightsEmailMaintenanceFn === "function") {
-          await rightsEmailMaintenanceFn().catch((err) => {
-            workerLog.warn("video_rights_email_maintenance_deferred", {
-              code: err?.code || "RIGHTS_EMAIL_MAINTENANCE_ERROR",
-              message: err?.message || "Video rights email maintenance deferred.",
-            });
-          });
-        }
+        await runVideoPaymentMaintenanceTick();
       }
     } catch (error) {
       workerLog.error("outbox_worker_tick_failed", {
@@ -133,6 +158,10 @@ function stopOutboxWorker() {
   if (workerTimer) {
     clearInterval(workerTimer);
     workerTimer = null;
+  }
+  if (videoMaintenanceTimer) {
+    clearInterval(videoMaintenanceTimer);
+    videoMaintenanceTimer = null;
   }
 }
 
@@ -157,5 +186,6 @@ module.exports = {
   getWorkerStatus,
   registerRightsEmailMaintenance,
   startOutboxWorker,
+  startVideoMaintenanceWorker,
   stopOutboxWorker,
 };

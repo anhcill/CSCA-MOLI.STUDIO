@@ -2,8 +2,6 @@
 -- Strictly additive & idempotent migration extending file projections with
 -- placements / view override and adding bookmark & Q&A thread projections.
 
-BEGIN;
-
 -- Day 5: extend course_file_projections
 ALTER TABLE course_file_projections
   ADD COLUMN IF NOT EXISTS placements_json JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -81,5 +79,3 @@ DROP TRIGGER IF EXISTS trg_course_qa_thread_projections_prevent_stale ON course_
 CREATE TRIGGER trg_course_qa_thread_projections_prevent_stale
   BEFORE UPDATE ON course_qa_thread_projections
   FOR EACH ROW EXECUTE FUNCTION prevent_stale_revision_regression();
-
-COMMIT;
