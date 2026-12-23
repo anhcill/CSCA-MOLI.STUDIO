@@ -1782,8 +1782,8 @@ export default function ExamPage() {
               title={showPracticeFeedback ? 'Ẩn đáp án và lời giải trong lúc làm bài' : 'Hiện đáp án và lời giải sau mỗi câu'}
               className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-black transition sm:px-3 sm:text-sm ${
                 showPracticeFeedback
-                  ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                  : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                  ? 'border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-400/60 dark:bg-violet-500/20 dark:text-violet-200 dark:hover:bg-violet-500/30'
+                  : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
               {showPracticeFeedback ? <FiEye size={17} /> : <FiEyeOff size={17} />}
