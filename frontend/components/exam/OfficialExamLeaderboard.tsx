@@ -120,14 +120,14 @@ function getRankTone(rank: number) {
 function PodiumCard({ entry, noRoomLabel, compact = false }: { entry: OfficialExamLeaderboardEntry; noRoomLabel: string; compact?: boolean }) {
   const tone = getRankTone(entry.rank);
   const cardHeight = compact
-    ? entry.rank === 1 ? 'h-[270px]' : entry.rank === 2 ? 'h-[245px]' : 'h-[225px]'
-    : entry.rank === 1 ? 'h-[330px]' : entry.rank === 2 ? 'h-[295px]' : 'h-[270px]';
+    ? entry.rank === 1 ? 'min-h-[270px]' : entry.rank === 2 ? 'min-h-[250px]' : 'min-h-[230px]'
+    : entry.rank === 1 ? 'min-h-[330px]' : entry.rank === 2 ? 'min-h-[295px]' : 'min-h-[270px]';
   const avatarSize = compact
     ? entry.rank === 1 ? 58 : entry.rank === 2 ? 50 : 44
     : entry.rank === 1 ? 72 : entry.rank === 2 ? 64 : 58;
 
   return (
-    <div className={`relative flex flex-col items-center justify-between rounded-[24px] border px-4 pb-5 pt-8 ${tone.shell} ${cardHeight} ${
+    <div className={`relative flex flex-col items-center justify-between rounded-[24px] border px-4 pt-8 ${compact ? 'pb-3' : 'pb-5'} ${tone.shell} ${cardHeight} ${
       entry.rank === 1 ? 'order-1 md:order-2' : entry.rank === 2 ? 'order-2 md:order-1' : 'order-3 md:order-3'
     }`}>
       {/* Ribbon Badge */}
@@ -135,7 +135,7 @@ function PodiumCard({ entry, noRoomLabel, compact = false }: { entry: OfficialEx
 
       {/* Avatar, Crown & Laurel Wreaths */}
       <div className="relative flex flex-col items-center z-10 w-full">
-        <div className="relative mb-2 mt-1">
+        <div className={`relative mt-1 ${compact ? '' : 'mb-2'}`}>
           {entry.rank === 1 && <Crown />}
           
           {/* Left Laurel Branch */}
@@ -173,13 +173,13 @@ function PodiumCard({ entry, noRoomLabel, compact = false }: { entry: OfficialEx
       </div>
 
       {/* Score Box & Duration */}
-      <div className="relative flex flex-col items-center w-full z-10 mt-3">
+      <div className={`relative flex flex-col items-center w-full z-10 ${compact ? 'mt-2' : 'mt-3'}`}>
         <div className={`w-32 py-2.5 rounded-2xl text-center shadow-sm font-black ${tone.score}`}>
           <p className={`${compact ? 'text-xl' : 'text-2xl'} leading-none`}>{formatScore(entry.total_score)}</p>
           <p className="text-[10px] font-bold opacity-90 mt-0.5">điểm</p>
         </div>
 
-        <p className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+        <p className={`inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500 ${compact ? 'mt-1.5' : 'mt-3'}`}>
           <FiClock size={12} className="text-slate-400 dark:text-slate-505" /> {formatDuration(entry.duration_seconds)}
         </p>
       </div>
