@@ -151,6 +151,7 @@ export default function Header() {
 
   useEffect(() => {
     setMobileOpen(false);
+    setShowCourseMenu(false);
     setShowFeedbackMenu(false);
   }, [pathname]);
 
@@ -179,7 +180,7 @@ export default function Header() {
       <SeasonalHeaderDecor theme={seasonalTheme} />
       <div className="relative z-10 mx-auto w-full max-w-[1600px] overflow-visible px-3 sm:px-4 2xl:px-6">
         {/* Top Row: Logo, Nav, Search, Actions */}
-        <div className="flex items-center justify-between gap-4 overflow-visible">
+        <div className="flex items-center justify-between gap-4 overflow-visible md:max-xl:flex-wrap md:max-xl:gap-y-2">
           {/* Logo */}
           <Link href="/" className="group flex shrink-0 items-center gap-2.5 sm:gap-3">
             <div className="relative flex h-10 w-10 items-center justify-center transition-all duration-300 group-hover:scale-105 group-hover:-translate-y-0.5 sm:h-[42px] sm:w-[42px]">
@@ -202,9 +203,9 @@ export default function Header() {
             </span>
           </Link>
 
-          {/* Desktop Navigation & Search (Hidden on Mobile) */}
-          <div className="hidden flex-1 items-center justify-between gap-4 xl:flex px-6">
-            <nav className="flex items-center gap-1.5">
+          {/* On tablets, place the main links below the logo and actions. */}
+          <div className="hidden items-center gap-4 md:flex md:max-xl:order-last md:max-xl:basis-full md:max-xl:justify-center xl:flex-1 xl:justify-between xl:px-6">
+            <nav className="flex items-center gap-1.5 md:max-xl:flex-wrap md:max-xl:justify-center">
               <Link href={MAIN_NAV_TOP[0].href} className={navLinkClass(isActive(MAIN_NAV_TOP[0].href))}>
                 <FiHome className="text-lg" />
                 {t(MAIN_NAV_TOP[0].labelKey)}
@@ -213,7 +214,8 @@ export default function Header() {
               <div className="relative" ref={courseMenuRef}>
                 <button
                   type="button"
-                  onClick={(event) => { event.stopPropagation(); setShowCourseMenu((open) => !open); }}
+                  onClick={(event) => { event.stopPropagation(); setMobileOpen(false); setShowCourseMenu((open) => !open); }}
+                  aria-expanded={showCourseMenu}
                   className={navLinkClass(courseActive)}
                 >
                   <FiBookOpen className="text-lg" />
@@ -257,7 +259,7 @@ export default function Header() {
               })}
             </nav>
 
-            <div className={`w-full max-w-[220px] shrink-0 ${nationalDayTheme ? 'national-day-search' : ''}`}>
+            <div className={`hidden w-full max-w-[220px] shrink-0 xl:block ${nationalDayTheme ? 'national-day-search' : ''}`}>
               <SearchBar />
             </div>
           </div>
