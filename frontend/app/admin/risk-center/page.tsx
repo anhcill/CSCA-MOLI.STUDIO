@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import AdminLayout from '@/components/layout/AdminLayout';
 import QuestionReportDrawer from '@/components/admin/QuestionReportDrawer';
+import PracticeBans from '@/components/admin/PracticeBans';
 import { riskCenterApi, RiskSummary, ExamRiskCase, PaymentRisk, QuestionReport, QuestionReportDetail, AdminNotification, AuditLogEntry, Pagination, ExamRiskDetail } from '@/lib/api/riskCenter';
 import { useAuthStore } from '@/lib/store/authStore';
 import { hasAnyPermission, hasPermission } from '@/lib/utils/permissions';
@@ -319,10 +320,11 @@ function ExamRiskDrawer({ detail, onClose, onAction }: {
 
 //  Tab Components
 
-type TabId = 'exam' | 'payment' | 'question' | 'notification' | 'audit';
+type TabId = 'exam' | 'practice-bans' | 'payment' | 'question' | 'notification' | 'audit';
 
 const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
   { id: 'exam', label: 'Gian lận thi', icon: FiShield },
+  { id: 'practice-bans', label: 'Cấm 7 ngày', icon: FiUserX },
   { id: 'payment', label: 'Thanh toán', icon: FiCreditCard },
   { id: 'question', label: 'Báo lỗi đề', icon: FiFileText },
   { id: 'notification', label: 'Thông báo', icon: FiBell },
@@ -338,6 +340,7 @@ export default function RiskCenterPage() {
   const canManageRiskCenter = hasPermission(user, 'risk_center.manage');
   const [summary, setSummary] = useState<RiskSummary | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('exam');
+  const [banRefresh, setBanRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -391,6 +394,7 @@ export default function RiskCenterPage() {
     const handleNotification = () => {
       loadSummary();
       if (activeTab === 'notification') loadNotifications(1);
+      if (activeTab === 'practice-bans') setBanRefresh(n => n + 1);
     };
     socket?.on('admin_notification', handleNotification);
     socket?.on('risk_case_update', handleNotification);
@@ -474,6 +478,7 @@ export default function RiskCenterPage() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
+    if (activeTab === 'practice-bans') setBanRefresh(n => n + 1);
     await Promise.all([loadSummary(), loadTabData()]);
     setRefreshing(false);
   };
@@ -610,6 +615,7 @@ export default function RiskCenterPage() {
       {/* Tab Content */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
         {/* EXAM RISKS TAB */}
+        {activeTab === 'practice-bans' && <PracticeBans canManage={canManageRiskCenter} refresh={banRefresh} />}
         {activeTab === 'exam' && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

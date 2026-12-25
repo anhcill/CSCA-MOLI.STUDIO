@@ -15,6 +15,7 @@ function timeAgo(value: string) {
 }
 
 function targetFor(notification: AdminNotification) {
+  if (notification.metadata?.reason === 'practice_ban') return '/admin/risk-center?tab=practice-bans';
   if (notification.metadata?.source === 'exam_access_guard') return '/admin/risk-center?tab=notification';
   if (notification.type === 'question_report') return '/admin/risk-center?tab=question';
   if (notification.type === 'exam_violation' || notification.type === 'exam_risk') {

@@ -3,6 +3,7 @@ const { isIP } = require('node:net');
 const { ipKeyGenerator } = require('express-rate-limit');
 const { pool } = require('../config/database');
 const AuditLog = require('../utils/auditLog');
+const riskMail = require('./examRiskMail');
 
 // Aliases ea (attempt) and e (exam). Derive the decision from persisted data,
 // including for old attempts, rather than trusting elapsed time from the browser.
@@ -122,13 +123,17 @@ async function recordInstant(client, account, userId, examId, attemptId, submitt
        SET started_at = now(), expires_at = EXCLUDED.expires_at, lifted_at = NULL,
            exam_ids = EXCLUDED.exam_ids, trigger_attempt_id = EXCLUDED.trigger_attempt_id
        WHERE exam_practice_restrictions.expires_at <= now()
-          OR exam_practice_restrictions.lifted_at < now() - $4 * interval '1 second'
+          OR exam_practice_restrictions.lifted_at IS NOT NULL
      RETURNING expires_at, exam_ids`,
     [userId, attemptId, account, windowSeconds, limits.instant]);
   return rows[0];
 }
 
 let ready;
+function ensureSchema() {
+  if (!ready) ready = pool.query(schema).catch(err => { ready = null; throw err; });
+  return ready;
+}
 let cleanupAt = 0;
 async function track(db, { userId, network, examId, blank, sparse, instant, submittedAt, attemptId, starting, review }) {
   const account = userId ? 'user:' + userId : null;
@@ -188,10 +193,10 @@ async function track(db, { userId, network, examId, blank, sparse, instant, subm
     let alert = false;
     if (signal) {
       const marker = await client.query(
-        `INSERT INTO exam_access_windows(scope, kind, exam_id) VALUES ($1, 'alert', 0)
+        `INSERT INTO exam_access_windows(scope, kind, exam_id) VALUES ($1, $2, 0)
          ON CONFLICT (scope, kind, exam_id) DO UPDATE SET seen_at = now()
          WHERE exam_access_windows.seen_at <= now() - interval '30 minutes'
-         RETURNING 1`, [account || ip]);
+         RETURNING 1`, [account || ip, 'alert:' + signal]);
       alert = marker.rowCount > 0;
     }
     await client.query('COMMIT');
@@ -211,8 +216,7 @@ async function track(db, { userId, network, examId, blank, sparse, instant, subm
 async function record(req, examId, options = {}) {
   const userId = req.user?.id || null;
   if (req.user?.role === 'admin') return null;
-  if (!ready) ready = pool.query(schema).catch(err => { ready = null; throw err; });
-  await ready;
+  await ensureSchema();
   if (Date.now() >= cleanupAt) {
     cleanupAt = Date.now() + 60000;
     pool.query("DELETE FROM exam_access_windows WHERE seen_at < now() - interval '30 minutes'")
@@ -223,12 +227,13 @@ async function record(req, examId, options = {}) {
     const actor = userId ? 'Tài khoản #' + userId : 'Khách cùng mạng';
     const { attemptId } = options;
     if (event.signal === 'practice_ban') {
-      await AuditLog.notify({
+      const id = await AuditLog.notify({
         type: 'exam_risk', severity: 'high', title: 'Đã tạm dừng mở đề luyện tập trong 7 ngày',
         message: `${actor} nộp ${event.examIds.length} đề khác nhau trong 10 phút, mỗi lượt tối đa 2 giây. Hết hạn lúc ${formatExpiry(event.expiresAt)}.`,
         userId, entityType: 'user', entityId: userId,
-        metadata: { source: 'exam_access_guard', reason: event.signal, examIds: event.examIds, attemptId, expiresAt: event.expiresAt },
+        metadata: { source: 'exam_access_guard', mailStatus: 'pending', reason: event.signal, examIds: event.examIds, attemptId, expiresAt: event.expiresAt },
       });
+      riskMail.sendNow(id);
       return event;
     }
     let message = `${actor} đã mở ${event.opened} đề khác nhau trong 10 phút và bị giới hạn mở thêm.`;
@@ -241,14 +246,14 @@ async function record(req, examId, options = {}) {
       type: 'exam_risk', severity: ['blanks', 'sparse'].includes(event.signal) ? 'high' : 'medium',
       title: 'Cần kiểm tra hoạt động mở đề', message, userId,
       entityType: userId ? 'user' : 'exam', entityId: userId || examId,
-      metadata: { source: 'exam_access_guard', examId, attemptId, reason: event.signal, blankCount: event.blankCount, sparseCount: event.sparseCount, opened: event.opened },
+      metadata: { source: 'exam_access_guard', mailStatus: 'pending', examId, attemptId, reason: event.signal, blankCount: event.blankCount, sparseCount: event.sparseCount, opened: event.opened },
     });
     // A failed insert should not suppress the next alert for half an hour.
     if (!notificationId) {
       const scope = userId ? 'user:' + userId : 'guest:' + networkKey(req);
-      await pool.query("DELETE FROM exam_access_windows WHERE scope = $1 AND kind = 'alert'", [scope])
+      await pool.query("DELETE FROM exam_access_windows WHERE scope = $1 AND kind = $2", [scope, 'alert:' + event.signal])
         .catch(err => console.error('[ExamGuard] alert retry:', err.message));
-    }
+    } else riskMail.sendNow(notificationId);
   }
   return event;
 }
@@ -294,4 +299,4 @@ async function recordSubmission(req, attempt) {
   }
 }
 
-module.exports = { allowOpen, recordSubmission, restrictedReviewSql, reviewAllowedSql, schema, track };
+module.exports = { allowOpen, recordSubmission, restrictedReviewSql, reviewAllowedSql, schema, track, ensureSchema };

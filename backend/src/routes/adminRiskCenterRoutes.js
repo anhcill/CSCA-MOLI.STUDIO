@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const riskCenterController = require('../controllers/riskCenterController');
 const examRiskActions = require('../controllers/examRiskActionsController');
+const practiceBans = require('../controllers/practiceBanController');
 const paymentRiskActions = require('../controllers/paymentRiskActionsController');
 const questionReportActions = require('../controllers/questionReportActionsController');
 const {
@@ -20,6 +21,9 @@ const viewQuestionReports = authorizeAnyPermission('risk_center.view', 'exams.ma
 const manageQuestionReports = authorizeAnyPermission('risk_center.manage', 'reports.manage');
 
 //  Read-only routes (risk_center.view)
+router.get('/practice-bans', viewRiskCenter, practiceBans.list);
+router.post('/practice-bans/:userId/lift', manageRiskCenter, practiceBans.lift);
+
 router.get(
   '/summary',
   viewRiskCenter,

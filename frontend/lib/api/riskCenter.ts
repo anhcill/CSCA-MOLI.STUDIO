@@ -2,6 +2,17 @@ import axios from '../utils/axios';
 
 //  Types
 
+export interface PracticeBan {
+  user_id: number;
+  full_name: string;
+  email: string;
+  exam_ids: number[];
+  trigger_attempt_id: string;
+  started_at: string;
+  expires_at: string;
+  server_time: string;
+}
+
 export interface RiskSummary {
   criticalOpen: number;
   paymentPending: number;
@@ -185,6 +196,15 @@ export interface Pagination {
 const BASE = '/admin/risk-center';
 
 export const riskCenterApi = {
+  getPracticeBans: async (): Promise<PracticeBan[]> => {
+    const r = await axios.get(`${BASE}/practice-bans`);
+    return r.data.data;
+  },
+  liftPracticeBan: async (ban: PracticeBan, reason: string) => {
+    await axios.post(`${BASE}/practice-bans/${ban.user_id}/lift`, {
+      triggerAttemptId: ban.trigger_attempt_id, reason,
+    });
+  },
   // Summary
   getSummary: async (): Promise<RiskSummary> => {
     const r = await axios.get(`${BASE}/summary`);

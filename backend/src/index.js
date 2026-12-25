@@ -528,6 +528,7 @@ app.use((err, req, res, next) => {
 });
 
 let sessionCleanupTimer = null;
+require('./services/examRiskMail').startRetries();
 function startSessionCleanupSchedule() {
   if (sessionCleanupTimer) return;
   const DeviceSessionService = require("./services/deviceSessionService");

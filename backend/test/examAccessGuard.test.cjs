@@ -43,7 +43,10 @@ before(async () => {
       (12,3,2,'completed',now()-interval '7 seconds',now());
   `);
 });
-beforeEach(() => db.exec('TRUNCATE exam_access_windows, exam_practice_restrictions'));
+beforeEach(t => {
+  t.mock.method(require('../src/services/examRiskMail'), 'sendNow', () => {});
+  return db.exec('TRUNCATE exam_access_windows, exam_practice_restrictions');
+});
 after(() => db.close());
 
 test('counts distinct exams across IP changes, permits repeats and expires automatically', async () => {
@@ -86,6 +89,7 @@ test('rapid empty submissions trigger one admin alert and block only new opens',
   }
   assert.equal(notify.mock.callCount(), 1);
   assert.equal(notify.mock.calls[0].arguments[0].metadata.blankCount, 3);
+  assert.equal(require('../src/services/examRiskMail').sendNow.mock.callCount(), 1);
   const res = response();
   assert.equal(await guard.allowOpen(req, res, { id: 20 }), false);
   assert.equal(res.code, 429);
@@ -136,6 +140,7 @@ test('six distinct exams in ten minutes at most two seconds each restrict practi
   await guard.recordSubmission(req, { id: 26 });
   assert.equal(notify.mock.callCount(), 1);
   assert.equal(notify.mock.calls[0].arguments[0].metadata.reason, 'practice_ban');
+  assert.equal(require('../src/services/examRiskMail').sendNow.mock.callCount(), 1);
   assert.equal(notify.mock.calls[0].arguments[0].metadata.examIds.length, 6);
   await db.exec('TRUNCATE exam_access_windows');
   const res = response();
