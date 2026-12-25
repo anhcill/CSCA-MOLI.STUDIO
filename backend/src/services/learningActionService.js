@@ -56,7 +56,7 @@ async function resolvePracticeSubject(userId, scope = null) {
         JOIN exam_attempts ea ON ea.exam_id = e.id
           AND ea.user_id = $2
           AND ea.status = 'completed'
-        WHERE e.id = $1
+        WHERE e.id = $1 AND e.is_hidden IS NOT TRUE
         ORDER BY ea.submit_time DESC NULLS LAST
         LIMIT 1
       `,
@@ -230,7 +230,7 @@ async function getQuestionDetails(userId, questionIds) {
         n.note,
         (b.id IS NOT NULL) AS is_bookmarked
       FROM questions q
-      JOIN exams e ON e.id = q.exam_id
+      JOIN exams e ON e.id = q.exam_id AND e.is_hidden IS NOT TRUE
       JOIN subjects s ON s.id = e.subject_id
       LEFT JOIN answers a ON a.question_id = q.id
       LEFT JOIN user_question_notes n ON n.user_id = $1 AND n.question_id = q.id
@@ -308,7 +308,7 @@ async function getSubjectPracticeQuestionIds(userId, subjectId, limit = 20) {
     `
       SELECT q.id
       FROM questions q
-      JOIN exams e ON e.id = q.exam_id
+      JOIN exams e ON e.id = q.exam_id AND e.is_hidden IS NOT TRUE
       LEFT JOIN user_answers ua ON ua.question_id = q.id
       LEFT JOIN exam_attempts ea ON ea.id = ua.attempt_id AND ea.user_id = $1
       WHERE e.subject_id = $2
@@ -357,7 +357,7 @@ async function getSubjectPracticeTopics(userId, subjectCode) {
         ON e.subject_id = s.id
         AND e.topic_id = qt.id
         AND e.exam_type = 'topic_practice'
-        AND e.status = 'published'
+        AND e.status = 'published' AND e.is_hidden IS NOT TRUE
         AND e.deleted_at IS NULL
         AND e.start_time IS NULL
       LEFT JOIN questions q
@@ -419,7 +419,7 @@ async function getTopicPracticeExams(userId, topicId, subjectCode) {
      WHERE e.topic_id = $1
        AND s.code = $2
        AND e.exam_type = 'topic_practice'
-       AND e.status = 'published'
+       AND e.status = 'published' AND e.is_hidden IS NOT TRUE
        AND e.deleted_at IS NULL
        AND e.start_time IS NULL
      GROUP BY e.id, qt.id
@@ -493,7 +493,7 @@ async function getTopicPracticeFiles(userId, topicId, subjectCode) {
       JOIN question_topic_mapping qtm ON qtm.question_id = q.id AND qtm.topic_id = qt.id
       WHERE s.code = $2
         AND COALESCE(e.exam_type, 'mock') <> 'topic_practice'
-        AND e.status = 'published'
+        AND e.status = 'published' AND e.is_hidden IS NOT TRUE
         AND e.deleted_at IS NULL
         AND e.start_time IS NULL
         AND NOT EXISTS (
@@ -673,7 +673,7 @@ async function listQuestionNotes(userId) {
       SELECT n.*, q.question_number, q.question_text, e.id AS exam_id, e.title AS exam_title
       FROM user_question_notes n
       JOIN questions q ON q.id = n.question_id
-      JOIN exams e ON e.id = q.exam_id
+      JOIN exams e ON e.id = q.exam_id AND e.is_hidden IS NOT TRUE
       WHERE n.user_id = $1
         AND q.deleted_at IS NULL
       ORDER BY n.updated_at DESC
@@ -771,7 +771,7 @@ async function getActionSummary(userId, subjectCode = null) {
               (b.entity_type = 'question' AND EXISTS (
                 SELECT 1
                 FROM questions q
-                JOIN exams e ON e.id = q.exam_id
+                JOIN exams e ON e.id = q.exam_id AND e.is_hidden IS NOT TRUE
                 JOIN subjects s ON s.id = e.subject_id
                 WHERE q.id = b.entity_id AND s.code = $2
               ))
@@ -779,7 +779,7 @@ async function getActionSummary(userId, subjectCode = null) {
                 SELECT 1
                 FROM exams e
                 JOIN subjects s ON s.id = e.subject_id
-                WHERE e.id = b.entity_id AND s.code = $2
+                WHERE e.id = b.entity_id AND e.is_hidden IS NOT TRUE AND s.code = $2
               ))
               OR (b.entity_type = 'material' AND EXISTS (
                 SELECT 1
@@ -802,7 +802,7 @@ async function getActionSummary(userId, subjectCode = null) {
           SELECT COUNT(*)::int AS count
           FROM user_question_notes n
           JOIN questions q ON q.id = n.question_id
-          JOIN exams e ON e.id = q.exam_id
+          JOIN exams e ON e.id = q.exam_id AND e.is_hidden IS NOT TRUE
           JOIN subjects s ON s.id = e.subject_id
           WHERE n.user_id = $1 AND s.code = $2
         `,

@@ -38,7 +38,7 @@ function getExamAllowDownload(requiredTier) {
 }
 
 function isLearnerVisibleExam(exam) {
-  return Boolean(exam && exam.status === 'published' && !exam.deleted_at);
+  return Boolean(exam && exam.status === 'published' && !exam.deleted_at && !exam.is_hidden);
 }
 
 function buildVipAccessError(requiredTier) {
@@ -221,7 +221,7 @@ const examController = {
       const result = await pool.query(
         `SELECT sf.file_name, sf.file_data
          FROM admin_exam_source_files sf
-         JOIN exams e ON e.id = sf.exam_id
+         JOIN exams e ON e.id = sf.exam_id AND e.status = 'published' AND e.deleted_at IS NULL AND e.is_hidden IS NOT TRUE
          JOIN LATERAL (
            SELECT ea.paper_language_mode
            FROM exam_attempts ea
@@ -293,7 +293,7 @@ const examController = {
       const result = await pool.query(
         `SELECT sf.file_name, sf.file_data
          FROM admin_exam_source_files sf
-         JOIN exams e ON e.id = sf.exam_id
+         JOIN exams e ON e.id = sf.exam_id AND e.status = 'published' AND e.deleted_at IS NULL AND e.is_hidden IS NOT TRUE
          JOIN LATERAL (
            SELECT ea.paper_language_mode
            FROM exam_attempts ea

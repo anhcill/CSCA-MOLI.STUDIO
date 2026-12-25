@@ -293,7 +293,7 @@ const ExamAttempt = {
          FROM exam_attempts ea
          INNER JOIN exams e ON e.id = ea.exam_id
          INNER JOIN questions q ON q.exam_id = ea.exam_id AND q.id = $2 AND q.deleted_at IS NULL
-         WHERE ea.id = $1
+         WHERE ea.id = $1 AND e.is_hidden IS NOT TRUE
          FOR UPDATE OF ea`,
         [attemptId, questionId]
       );
@@ -501,7 +501,7 @@ const ExamAttempt = {
                EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - ea.start_time))::INTEGER as duration
         FROM exam_attempts ea
         INNER JOIN exams e ON ea.exam_id = e.id
-        WHERE ea.id = $1
+        WHERE ea.id = $1 AND e.is_hidden IS NOT TRUE
         FOR UPDATE OF ea
       `;
       const examResult = await client.query(examQuery, [attemptId]);
@@ -579,9 +579,10 @@ const ExamAttempt = {
         `SELECT ea.exam_id, ea.status, ea.user_id, q.points, q.question_type,
                 ua.essay_answer
          FROM exam_attempts ea
+         JOIN exams e ON e.id = ea.exam_id
          JOIN questions q ON q.exam_id = ea.exam_id AND q.id = $2
          JOIN user_answers ua ON ua.attempt_id = ea.id AND ua.question_id = q.id
-         WHERE ea.id = $1
+         WHERE ea.id = $1 AND e.is_hidden IS NOT TRUE
          FOR UPDATE OF ea, ua`,
         [attemptId, questionId],
       );
@@ -785,7 +786,7 @@ const ExamAttempt = {
       FROM exam_attempts ea
       INNER JOIN exams e ON ea.exam_id = e.id
       INNER JOIN subjects s ON e.subject_id = s.id
-      WHERE ea.user_id = $1
+      WHERE ea.user_id = $1 AND e.is_hidden IS NOT TRUE
         AND ea.status = 'completed'
     `;
 
@@ -907,7 +908,7 @@ const ExamAttempt = {
       FROM exam_attempts ea
       INNER JOIN exams e ON ea.exam_id = e.id
       INNER JOIN subjects s ON e.subject_id = s.id
-      WHERE ea.id = $1 AND ea.user_id = $2
+      WHERE ea.id = $1 AND ea.user_id = $2 AND e.status = 'published' AND e.deleted_at IS NULL AND e.is_hidden IS NOT TRUE
     `;
 
     const attemptResult = await pool.query(attemptQuery, [attemptId, userId]);

@@ -76,7 +76,7 @@ async function getRegistrationForUser(client, examId, userId) {
      JOIN exams e ON e.id = er.exam_id
      LEFT JOIN exam_room_students ers ON ers.registration_id = er.id
      LEFT JOIN exam_rooms room ON room.id = ers.room_id
-     WHERE er.exam_id = $1 AND er.user_id = $2
+     WHERE er.exam_id = $1 AND er.user_id = $2 AND e.is_hidden IS NOT TRUE
      LIMIT 1`,
     [examId, userId],
   );
@@ -97,7 +97,7 @@ const officialExamController = {
       const examResult = await client.query(
         `SELECT id, title, status, start_time, end_time, max_participants
          FROM exams
-         WHERE id = $1
+         WHERE id = $1 AND is_hidden IS NOT TRUE AND deleted_at IS NULL
          FOR UPDATE`,
         [examId],
       );
@@ -312,7 +312,7 @@ const officialExamController = {
          JOIN users u ON u.id = er.user_id
          LEFT JOIN exam_room_students ers ON ers.registration_id = er.id
          LEFT JOIN exam_rooms room ON room.id = ers.room_id
-         WHERE er.exam_id = $1 AND er.user_id = $2
+         WHERE er.exam_id = $1 AND er.user_id = $2 AND e.is_hidden IS NOT TRUE
          LIMIT 1`,
         [examId, req.user.id],
       );
@@ -1120,7 +1120,7 @@ const officialExamController = {
                 s.name AS subject_name, s.code AS subject_code
          FROM exams e
          LEFT JOIN subjects s ON s.id = e.subject_id
-         WHERE e.id = $1 AND e.deleted_at IS NULL
+         WHERE e.id = $1 AND e.deleted_at IS NULL AND e.is_hidden IS NOT TRUE
          LIMIT 1`,
         [examId],
       );

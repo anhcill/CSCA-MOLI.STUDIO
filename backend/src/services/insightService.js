@@ -701,7 +701,7 @@ async function recommendNextExams(userId, subjectCode = null) {
       s.name as subject_name
     FROM exams e
     JOIN subjects s ON e.subject_id = s.id
-    WHERE e.status = 'published'
+    WHERE e.status = 'published' AND e.is_hidden IS NOT TRUE
       AND e.deleted_at IS NULL
       AND ($2 = true OR e.is_premium = false)
       AND ($3::text IS NULL OR s.code = $3)
@@ -909,7 +909,7 @@ async function collectStudyPlanContext(client, userId, subjectCode = null, optio
       FROM exams e
       JOIN subjects s ON e.subject_id = s.id
       WHERE s.code = ANY($2::text[])
-        AND e.status = 'published'
+        AND e.status = 'published' AND e.is_hidden IS NOT TRUE
         AND e.deleted_at IS NULL
         AND e.id NOT IN (
           SELECT exam_id FROM exam_attempts
@@ -923,7 +923,7 @@ async function collectStudyPlanContext(client, userId, subjectCode = null, optio
       SELECT e.id, e.title, e.code, e.difficulty_level, e.total_questions, s.code as subject_code, s.name as subject_name
       FROM exams e
       JOIN subjects s ON e.subject_id = s.id
-      WHERE e.status = 'published'
+      WHERE e.status = 'published' AND e.is_hidden IS NOT TRUE
         AND e.deleted_at IS NULL
         AND e.id NOT IN (
           SELECT exam_id FROM exam_attempts

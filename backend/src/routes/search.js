@@ -66,7 +66,7 @@ router.get("/", async (req, res) => {
               `SELECT e.id, e.title, s.name AS subject_name, e.created_at
          FROM exams e
          LEFT JOIN subjects s ON e.subject_id = s.id
-         WHERE e.status = 'published' AND e.title ILIKE $1
+         WHERE e.status = 'published' AND e.deleted_at IS NULL AND e.is_hidden IS NOT TRUE AND e.title ILIKE $1
          ORDER BY CASE WHEN e.title ILIKE $4 THEN 0 ELSE 1 END, e.title
          LIMIT $2 OFFSET $3`,
               [pattern, limit, offset, prefixPattern],

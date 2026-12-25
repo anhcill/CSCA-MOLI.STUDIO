@@ -140,7 +140,7 @@ async function getPreviousAttemptSummary(userId, attemptId, attempt) {
               COALESCE(ea.score_percentage, ea.total_score / NULLIF(COALESCE(ea.total_possible_score, e.total_points), 0) * 100, 0) AS score_percentage,
               ea.submit_time, e.title as exam_title, e.total_questions
        FROM exam_attempts ea
-       JOIN exams e ON ea.exam_id = e.id
+       JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
        WHERE ea.user_id = $1 AND ea.id != $2 AND ea.status = 'completed'
        ORDER BY ea.submit_time DESC LIMIT 1`,
       [userId, attemptId],
@@ -320,7 +320,7 @@ async function getAttemptAIContext(userId, attemptId) {
             COALESCE(ea.score_percentage, ea.total_score / NULLIF(COALESCE(ea.total_possible_score, e.total_points), 0) * 100, 0) AS score_percentage,
             e.total_questions
      FROM exam_attempts ea
-     JOIN exams e ON ea.exam_id = e.id
+     JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
      LEFT JOIN subjects s ON e.subject_id = s.id
      WHERE ea.id = $1 AND ea.user_id = $2`,
     [attemptId, userId],
@@ -349,7 +349,8 @@ async function getAttemptAIContext(userId, attemptId) {
           ELSE 'incorrect'
         END AS status
      FROM exam_attempts ea
-     JOIN questions q ON q.exam_id = ea.exam_id
+     JOIN exams visible_exam ON visible_exam.id = ea.exam_id AND visible_exam.is_hidden IS NOT TRUE
+       JOIN questions q ON q.exam_id = ea.exam_id
      LEFT JOIN questions parent ON parent.id = q.passage_group_id
      LEFT JOIN user_answers ua ON ua.attempt_id = ea.id AND ua.question_id = q.id
      LEFT JOIN LATERAL (
@@ -442,7 +443,7 @@ async function analyzeExamResult(req, res) {
          )) AS is_room_exam,
          s.name as subject_name, s.name_cn
        FROM exam_attempts ea
-       JOIN exams e ON ea.exam_id = e.id
+       JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
        LEFT JOIN subjects s ON e.subject_id = s.id
        WHERE ea.id = $1 AND ea.user_id = $2`,
       [attemptId, userId],
@@ -675,7 +676,7 @@ async function explainWrongAnswers(req, res) {
     const attemptResult = await db.query(
       `SELECT ea.id, e.title as exam_title, e.subject_id
        FROM exam_attempts ea
-       JOIN exams e ON ea.exam_id = e.id
+       JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
        WHERE ea.id = $1 AND ea.user_id = $2`,
       [attemptId, userId],
     );
@@ -799,7 +800,7 @@ async function analyzeTopics(req, res) {
               ea.submit_time, e.title as exam_title, e.total_questions,
               s.name as subject_name, s.name_cn
        FROM exam_attempts ea
-       JOIN exams e ON ea.exam_id = e.id
+       JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
        LEFT JOIN subjects s ON e.subject_id = s.id
        WHERE ea.user_id = $1 AND ea.status = 'completed'
        ORDER BY ea.submit_time DESC
@@ -844,7 +845,7 @@ async function getPracticeRecommendations(req, res) {
               e.duration, s.name as subject_name, e.status
        FROM exams e
        LEFT JOIN subjects s ON e.subject_id = s.id
-       WHERE e.status = 'published'
+       WHERE e.status = 'published' AND e.is_hidden IS NOT TRUE
        ORDER BY e.created_at DESC
        LIMIT 30`,
     );
@@ -1225,7 +1226,7 @@ async function analyzeProgress(req, res) {
               COALESCE(ea.score_percentage, ea.total_score / NULLIF(COALESCE(ea.total_possible_score, e.total_points), 0) * 100, 0) AS score_percentage,
               ea.submit_time, e.title as exam_title, e.total_questions
        FROM exam_attempts ea
-       JOIN exams e ON ea.exam_id = e.id
+       JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
        WHERE ea.user_id = $1 AND ea.status = 'completed'
        ORDER BY ea.submit_time ASC
        LIMIT 20`,
@@ -1281,7 +1282,7 @@ async function recommendNextExam(req, res) {
               COALESCE(ea.score_percentage, ea.total_score / NULLIF(COALESCE(ea.total_possible_score, e.total_points), 0) * 100, 0) AS score_percentage,
               e.subject_id, s.name as subject_name
        FROM exam_attempts ea
-       JOIN exams e ON ea.exam_id = e.id
+       JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
        LEFT JOIN subjects s ON e.subject_id = s.id
        WHERE ea.user_id = $1 AND ea.status = 'completed'
        ORDER BY ea.submit_time DESC LIMIT 1`,
@@ -1297,7 +1298,7 @@ async function recommendNextExam(req, res) {
               e.duration, e.status, s.name as subject_name
        FROM exams e
        LEFT JOIN subjects s ON e.subject_id = s.id
-       WHERE e.status = 'published'
+       WHERE e.status = 'published' AND e.is_hidden IS NOT TRUE
        ORDER BY e.created_at DESC
        LIMIT 50`,
     );
@@ -1405,7 +1406,7 @@ async function analyzeUserPerformance(req, res) {
               ea.submit_time, e.title as exam_title, e.total_questions,
               s.name as subject_name, s.name_cn
        FROM exam_attempts ea
-       JOIN exams e ON ea.exam_id = e.id
+       JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
        LEFT JOIN subjects s ON e.subject_id = s.id
        WHERE ea.user_id = $1 AND ea.status = 'completed'
        ORDER BY ea.submit_time DESC LIMIT 20`,
@@ -1673,6 +1674,7 @@ async function gradeEssay(req, res) {
               (SELECT a.answer_text FROM answers a
                WHERE a.question_id = q.id AND a.is_correct = TRUE LIMIT 1) AS correct_answer
        FROM exam_attempts ea
+       JOIN exams visible_exam ON visible_exam.id = ea.exam_id AND visible_exam.is_hidden IS NOT TRUE
        JOIN questions q ON q.exam_id = ea.exam_id AND q.id = $2
        JOIN user_answers ua ON ua.attempt_id = ea.id AND ua.question_id = q.id
        WHERE ea.id = $1 AND ea.user_id = $3

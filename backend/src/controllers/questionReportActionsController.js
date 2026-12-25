@@ -1,3 +1,4 @@
+const { cache } = require('../config/cache');
 const { pool } = require('../config/database');
 const AuditLog = require('../utils/auditLog');
 const { regradeQuestionAnswers } = require('../services/examRegradeService');
@@ -383,6 +384,7 @@ const QuestionReportActions = {
         SET is_hidden = TRUE, hidden_at = NOW(), hidden_by = $2, hidden_reason = $3
         WHERE id = $1
       `, [examId, req.user.id, reason.trim()]);
+      cache.delByPrefix('exams:');
 
       const meta = AuditLog.reqMeta(req);
       await AuditLog.log({

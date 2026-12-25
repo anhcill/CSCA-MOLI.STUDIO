@@ -16,7 +16,7 @@ const Exam = {
         ) as participants
       FROM exams e
       INNER JOIN subjects s ON e.subject_id = s.id
-      WHERE e.status = 'published'
+      WHERE e.status = 'published' AND e.is_hidden IS NOT TRUE
         AND e.deleted_at IS NULL
         AND e.start_time <= CURRENT_TIMESTAMP 
         AND e.end_time >= CURRENT_TIMESTAMP
@@ -48,7 +48,7 @@ const Exam = {
         ) as registered
       FROM exams e
       INNER JOIN subjects s ON e.subject_id = s.id
-      WHERE e.status = 'published'
+      WHERE e.status = 'published' AND e.is_hidden IS NOT TRUE
         AND e.deleted_at IS NULL
         AND e.start_time > CURRENT_TIMESTAMP
         AND e.end_time > e.start_time
@@ -79,7 +79,7 @@ const Exam = {
         (SELECT COUNT(*) FROM questions WHERE exam_id = e.id AND question_number > 0 AND deleted_at IS NULL) as question_count
       FROM exams e
       INNER JOIN subjects s ON e.subject_id = s.id
-      WHERE e.status = 'published'
+      WHERE e.status = 'published' AND e.is_hidden IS NOT TRUE
         AND e.deleted_at IS NULL
         AND e.start_time IS NULL
         AND COALESCE(e.exam_type, 'mock') <> 'topic_practice'
@@ -119,7 +119,7 @@ const Exam = {
         s.code as subject_code
       FROM exams e
       INNER JOIN subjects s ON e.subject_id = s.id
-      WHERE e.status = 'published'
+      WHERE e.status = 'published' AND e.is_hidden IS NOT TRUE
         AND e.deleted_at IS NULL
         AND e.start_time IS NOT NULL
         AND e.end_time IS NOT NULL
@@ -155,7 +155,7 @@ const Exam = {
         JOIN subjects s ON s.id = e.subject_id
         LEFT JOIN users u ON u.id = e.created_by
         WHERE ${subjectColumn} = $1
-          AND e.status = 'published' AND e.deleted_at IS NULL AND e.start_time IS NULL
+          AND e.status = 'published' AND e.is_hidden IS NOT TRUE AND e.deleted_at IS NULL AND e.start_time IS NULL
           AND COALESCE(e.exam_type, 'mock') <> 'topic_practice'
           AND NOT (
             EXISTS (
@@ -294,7 +294,7 @@ const Exam = {
        INNER JOIN subjects s ON e.subject_id = s.id
        LEFT JOIN questions q ON q.exam_id = e.id AND q.deleted_at IS NULL
        WHERE e.id = $1
-         AND e.status = 'published'
+         AND e.status = 'published' AND e.is_hidden IS NOT TRUE
          AND e.deleted_at IS NULL
        GROUP BY e.id, s.id`,
       [examId, userId],
@@ -318,7 +318,7 @@ const Exam = {
       FROM exams e
       INNER JOIN subjects s ON e.subject_id = s.id
       WHERE e.id = $1
-        AND e.status = 'published'
+        AND e.status = 'published' AND e.is_hidden IS NOT TRUE
         AND e.deleted_at IS NULL
     `;
     const examResult = await pool.query(examQuery, [examId]);

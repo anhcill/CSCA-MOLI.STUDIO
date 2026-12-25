@@ -62,6 +62,7 @@ async function fetchQuizQuestions(limit, modeType) {
       LEFT JOIN exams e ON e.id = q.exam_id
       WHERE q.question_type IN ('single_choice', 'true_false', 'reading_item', 'fill_blank_item')
         AND q.deleted_at IS NULL
+        AND e.is_hidden IS NOT TRUE
         AND COALESCE(e.is_premium, FALSE) = FALSE
         AND COALESCE(e.vip_tier, 'basic') = 'basic'
         ${difficultyClause}
