@@ -1,4 +1,5 @@
 'use client';
+import BlankSubmission from '@/components/exam/result/BlankSubmission';
 
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -100,6 +101,7 @@ interface ExamResult {
   is_room_exam?: boolean;
   has_solution_file?: boolean;
   review_locked?: boolean;
+  review_lock_reason?: 'rapid_blank' | 'room';
   exam_end_time?: string | null;
 }
 
@@ -790,6 +792,10 @@ function ExamResultContent() {
         </div>
       </InkResultBackground>
     );
+  }
+
+  if (result.review_lock_reason === 'rapid_blank') {
+    return <BlankSubmission examId={result.exam_id} title={result.exam_title} />;
   }
 
   if (result.review_locked) {

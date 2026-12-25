@@ -304,7 +304,7 @@ const Exam = {
   },
 
   // Lấy chi tiết đề thi kèm câu hỏi và đáp án
-  async getById(examId, includeAnswers = false) {
+  async getById(examId, includeAnswers = false, withQuestions = true) {
     // Get exam info
     const examQuery = `
       SELECT e.*, s.name as subject_name, s.code as subject_code,
@@ -328,8 +328,11 @@ const Exam = {
     }
 
     const exam = examResult.rows[0];
+    if (withQuestions) exam.questions = await this.getQuestions(examId, includeAnswers);
+    return exam;
+  },
 
-    // Get questions
+  async getQuestions(examId, includeAnswers = false) {
     const answerCorrectField = includeAnswers ? `, 'is_correct', a.is_correct` : "";
     const questionsQuery = `
       SELECT q.*,
@@ -371,9 +374,7 @@ const Exam = {
     `;
 
     const questionsResult = await pool.query(questionsQuery, [examId]);
-    exam.questions = questionsResult.rows;
-
-    return exam;
+    return questionsResult.rows;
   },
 
   // Tạo đề thi mới

@@ -1,4 +1,5 @@
 const { pool } = require("../config/database");
+const { restrictedBlankSql } = require('../services/examAccessGuard');
 const { scorePercentage, scaleTenPointScore } = require("../utils/examScoring");
 const { checkStartGate, withStartGate } = require('../services/examDeployGate');
 
@@ -774,7 +775,8 @@ const ExamAttempt = {
         e.total_questions,
         e.end_time AS exam_end_time,
         (e.start_time IS NOT NULL) AS is_room_exam,
-        (e.start_time IS NOT NULL AND (e.end_time IS NULL OR e.end_time > CURRENT_TIMESTAMP)) AS review_locked,
+        ((e.start_time IS NOT NULL AND (e.end_time IS NULL OR e.end_time > CURRENT_TIMESTAMP))
+          OR ${restrictedBlankSql}) AS review_locked,
         COALESCE(ea.total_possible_score, e.total_points, 0) AS total_possible_score,
         COALESCE(ea.score_percentage,
           ea.total_score / NULLIF(COALESCE(ea.total_possible_score, e.total_points), 0) * 100,
@@ -872,6 +874,7 @@ const ExamAttempt = {
         e.explanation_language_mode,
         e.end_time AS exam_end_time,
         (e.start_time IS NOT NULL AND (e.end_time IS NULL OR e.end_time > CURRENT_TIMESTAMP)) AS review_locked,
+        ${restrictedBlankSql} AS rapid_blank,
         (e.start_time IS NOT NULL AND EXISTS (
           SELECT 1
           FROM admin_exam_source_files sf
@@ -909,6 +912,7 @@ const ExamAttempt = {
       INNER JOIN exams e ON ea.exam_id = e.id
       INNER JOIN subjects s ON e.subject_id = s.id
       WHERE ea.id = $1 AND ea.user_id = $2 AND e.status = 'published' AND e.deleted_at IS NULL AND e.is_hidden IS NOT TRUE
+        AND ea.status = 'completed'
     `;
 
     const attemptResult = await pool.query(attemptQuery, [attemptId, userId]);
@@ -919,7 +923,7 @@ const ExamAttempt = {
 
     const attempt = attemptResult.rows[0];
 
-    if (attempt.review_locked) {
+    if (attempt.review_locked || attempt.rapid_blank) {
       const normalizedScore = normalizeScore(attempt.total_score, attempt.total_possible_score);
       return {
         id: attempt.id,
@@ -934,8 +938,9 @@ const ExamAttempt = {
         score_percentage: attempt.score_percentage,
         ...normalizedScore,
         is_room_exam: attempt.is_room_exam,
-        has_solution_file: attempt.has_solution_file,
+        has_solution_file: false,
         review_locked: true,
+        review_lock_reason: attempt.rapid_blank ? 'rapid_blank' : 'room',
         exam_end_time: attempt.exam_end_time,
         answers: [],
       };

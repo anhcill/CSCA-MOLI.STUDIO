@@ -7,6 +7,7 @@ const dailyGiftLetterService = require('../services/dailyGiftLetterService');
 const aiAskCacheService = require('../services/aiAskCacheService');
 const { getSettings, DEFAULT_SETTINGS } = require('../services/siteSettingsService');
 const ExamAttempt = require('../models/ExamAttempt');
+const { reviewAllowedSql, restrictedBlankSql } = require('../services/examAccessGuard');
 const { PROVIDERS, MODELS } = require('../config/aiModelPolicy');
 
 // ─── Per-user cooldown ──────────────────────────────────────────────────────────────
@@ -322,7 +323,7 @@ async function getAttemptAIContext(userId, attemptId) {
      FROM exam_attempts ea
      JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
      LEFT JOIN subjects s ON e.subject_id = s.id
-     WHERE ea.id = $1 AND ea.user_id = $2`,
+     WHERE ea.id = $1 AND ea.user_id = $2 AND ${reviewAllowedSql}`,
     [attemptId, userId],
   );
 
@@ -445,7 +446,8 @@ async function analyzeExamResult(req, res) {
        FROM exam_attempts ea
        JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
        LEFT JOIN subjects s ON e.subject_id = s.id
-       WHERE ea.id = $1 AND ea.user_id = $2`,
+       WHERE ea.id = $1 AND ea.user_id = $2
+         AND ea.status = 'completed' AND NOT ${restrictedBlankSql}`,
       [attemptId, userId],
     );
 
@@ -677,7 +679,7 @@ async function explainWrongAnswers(req, res) {
       `SELECT ea.id, e.title as exam_title, e.subject_id
        FROM exam_attempts ea
        JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
-       WHERE ea.id = $1 AND ea.user_id = $2`,
+       WHERE ea.id = $1 AND ea.user_id = $2 AND ${reviewAllowedSql}`,
       [attemptId, userId],
     );
     if (!attemptResult.rows[0]) {

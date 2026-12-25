@@ -6,12 +6,20 @@ const { checkVipContentAccess } = require("../middleware/authMiddleware");
 const insightService = require("../services/insightService");
 const { pool } = require("../config/database");
 const { getAttemptDeadline, getTimeLeftSeconds } = require("../utils/examTiming");
+const examGuard = require('../services/examAccessGuard');
+
+function withoutSolutions(exam) {
+  if (!exam) return exam;
+  const { solution_description, solution_video_url, ...visible } = exam;
+  return visible;
+}
 
 function sanitizeQuestionForAttempt(question) {
   const {
     explanation,
     explanation_cn,
     explanation_en,
+    explanation_image_url,
     correct_answer,
     correct_answer_key,
     ...safeQuestion
@@ -69,7 +77,9 @@ const examController = {
       }
 
       const Exam = require("../models/Exam");
-      const lobbyData = await Exam.getLobby();
+      const lobby = await Exam.getLobby();
+      const lobbyData = Object.fromEntries(Object.entries(lobby).map(([key, value]) =>
+        [key, Array.isArray(value) ? value.map(withoutSolutions) : withoutSolutions(value)]));
       cache.set(cacheKey, lobbyData, 60);
 
       res.json({
@@ -100,7 +110,7 @@ const examController = {
         return res.json({ success: true, data: cached, fromCache: true });
       }
 
-      const exams = await Exam.getBySubject(subjectCode, userId, subjectSlug);
+      const exams = (await Exam.getBySubject(subjectCode, userId, subjectSlug)).map(withoutSolutions);
 
       // Cache 5 phút
       cache.set(cacheKey, exams, TTL.MEDIUM);
@@ -123,9 +133,7 @@ const examController = {
   async getExamDetail(req, res) {
     try {
       const { examId } = req.params;
-      const includeAnswers = false;
-
-      const exam = await Exam.getById(examId, includeAnswers);
+      const exam = withoutSolutions(await Exam.getById(examId, false, false));
 
       if (!isLearnerVisibleExam(exam)) {
         return res.status(404).json({
@@ -139,8 +147,13 @@ const examController = {
         return res.status(403).json(buildVipAccessError(requiredTier));
       }
 
+      if (exam.start_time && req.user?.role !== 'admin' &&
+          (!exam.end_time || new Date(exam.end_time).getTime() > Date.now())) {
+        return res.status(403).json({ success: false, message: 'Vui lòng vào phòng thi để làm bài.' });
+      }
+      if (!await examGuard.allowOpen(req, res, exam)) return;
       exam.allow_download = getExamAllowDownload(requiredTier);
-      exam.questions = (exam.questions || []).map(sanitizeQuestionForAttempt);
+      exam.questions = (await Exam.getQuestions(exam.id)).map(sanitizeQuestionForAttempt);
 
       res.json({
         success: true,
@@ -164,7 +177,7 @@ const examController = {
         return res.status(400).json({ success: false, message: "ID đề thi không hợp lệ" });
       }
 
-      const exam = await Exam.getById(examId, false);
+      const exam = withoutSolutions(await Exam.getById(examId, false, false));
       if (!isLearnerVisibleExam(exam)) {
         return res.status(404).json({ success: false, message: "Không tìm thấy đề thi" });
       }
@@ -184,8 +197,8 @@ const examController = {
 
       const completed = await pool.query(
         `SELECT 1
-         FROM exam_attempts
-         WHERE exam_id = $1 AND user_id = $2 AND status = 'completed'
+         FROM exam_attempts ea JOIN exams e ON e.id = ea.exam_id
+         WHERE ea.exam_id = $1 AND ea.user_id = $2 AND ${examGuard.reviewAllowedSql}
          LIMIT 1`,
         [examId, req.user.id],
       );
@@ -197,8 +210,9 @@ const examController = {
         });
       }
 
+      if (!await examGuard.allowOpen(req, res, exam)) return;
       exam.allow_download = true;
-      exam.questions = (exam.questions || []).map(sanitizeQuestionForAttempt);
+      exam.questions = (await Exam.getQuestions(exam.id)).map(sanitizeQuestionForAttempt);
       return res.json({ success: true, data: exam });
     } catch (error) {
       console.error("Get downloadable exam error:", error);
@@ -234,6 +248,7 @@ const examController = {
                  $3::boolean = TRUE
                  AND e.start_time IS NULL
                  AND ea.status = ANY($4::varchar[])
+                 AND NOT ${examGuard.restrictedBlankSql}
                )
                OR (
                  e.start_time IS NOT NULL
@@ -299,7 +314,7 @@ const examController = {
            FROM exam_attempts ea
            WHERE ea.exam_id = sf.exam_id
              AND ea.user_id = $2
-             AND ea.status = 'completed'
+             AND ${examGuard.reviewAllowedSql}
              AND ($3::int IS NULL OR ea.id = $3)
            ORDER BY ea.submit_time DESC NULLS LAST, ea.id DESC
            LIMIT 1
@@ -374,7 +389,7 @@ const examController = {
 
       res.json({
         success: true,
-        data: exam,
+        data: withoutSolutions(exam),
       });
     } catch (error) {
       console.error("Get exam preflight error:", error);
@@ -469,7 +484,7 @@ const examController = {
       }
 
       // Get exam details with questions
-      const exam = await Exam.getById(parsedId, false);
+      const exam = withoutSolutions(await Exam.getById(parsedId, false, false));
 
       if (!isLearnerVisibleExam(exam)) {
         return res.status(404).json({
@@ -579,6 +594,8 @@ const examController = {
         }
       }
 
+      if (!existingAttempt && !await examGuard.allowOpen(req, res, exam)) return;
+      exam.questions = await Exam.getQuestions(parsedId);
       const attempt = await ExamAttempt.start(userId, parsedId, {
         restart,
         practiceMode,
@@ -684,8 +701,6 @@ const examController = {
         });
       }
 
-      console.log('Save answer request:', { attemptId, questionId, answerKey, timeSpent });
-
       const answer = await ExamAttempt.saveAnswer(
         parsedAttemptId,
         parsedQuestionId,
@@ -706,7 +721,7 @@ const examController = {
       const isPracticeAttempt = attemptModeResult.rows[0]?.status === "practice";
 
       let feedback = null;
-      if (isPracticeAttempt) {
+      if (isPracticeAttempt && (answer.selected_answer_id || answer.essay_answer?.trim())) {
         const feedbackResult = await db.query(
           `SELECT
              q.explanation,
@@ -730,10 +745,12 @@ const examController = {
         };
       }
 
+      // Timed saves acknowledge the student's selection without grading it in the response.
+      const { is_correct, score_awarded, grading_result, grading_feedback, ...saved } = answer;
       res.json({
         success: true,
         message: "Lưu câu trả lời thành công",
-        data: isPracticeAttempt ? { ...answer, feedback } : answer,
+        data: feedback ? { ...saved, feedback } : saved,
       });
     } catch (error) {
       console.error("Save answer error:", error);
@@ -838,6 +855,10 @@ const examController = {
       console.log('Submit exam request:', { attemptId });
 
       const result = await ExamAttempt.submit(parsedAttemptId, req.user.id);
+      // A scoring commit must never be reported as failed due to an alert.
+      await examGuard.recordSubmission(req, result).catch(err => {
+        console.error('[ExamGuard] submission:', err.message);
+      });
 
       req.app.locals.io?.to(`exam-monitor:${result.exam_id}`).emit('exam_attempt_changed', {
         examId: result.exam_id,
