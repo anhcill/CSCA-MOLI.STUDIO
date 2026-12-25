@@ -7,7 +7,7 @@ const dailyGiftLetterService = require('../services/dailyGiftLetterService');
 const aiAskCacheService = require('../services/aiAskCacheService');
 const { getSettings, DEFAULT_SETTINGS } = require('../services/siteSettingsService');
 const ExamAttempt = require('../models/ExamAttempt');
-const { reviewAllowedSql, restrictedBlankSql } = require('../services/examAccessGuard');
+const { reviewAllowedSql, restrictedReviewSql } = require('../services/examAccessGuard');
 const { PROVIDERS, MODELS } = require('../config/aiModelPolicy');
 
 // ─── Per-user cooldown ──────────────────────────────────────────────────────────────
@@ -447,7 +447,7 @@ async function analyzeExamResult(req, res) {
        JOIN exams e ON ea.exam_id = e.id AND e.is_hidden IS NOT TRUE
        LEFT JOIN subjects s ON e.subject_id = s.id
        WHERE ea.id = $1 AND ea.user_id = $2
-         AND ea.status = 'completed' AND NOT ${restrictedBlankSql}`,
+         AND ea.status = 'completed' AND NOT ${restrictedReviewSql}`,
       [attemptId, userId],
     );
 

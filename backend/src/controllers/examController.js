@@ -210,7 +210,7 @@ const examController = {
         });
       }
 
-      if (!await examGuard.allowOpen(req, res, exam)) return;
+      if (!await examGuard.allowOpen(req, res, exam, { review: true })) return;
       exam.allow_download = true;
       exam.questions = (await Exam.getQuestions(exam.id)).map(sanitizeQuestionForAttempt);
       return res.json({ success: true, data: exam });
@@ -248,7 +248,7 @@ const examController = {
                  $3::boolean = TRUE
                  AND e.start_time IS NULL
                  AND ea.status = ANY($4::varchar[])
-                 AND NOT ${examGuard.restrictedBlankSql}
+                 AND NOT ${examGuard.restrictedReviewSql}
                )
                OR (
                  e.start_time IS NOT NULL
@@ -594,7 +594,7 @@ const examController = {
         }
       }
 
-      if (!existingAttempt && !await examGuard.allowOpen(req, res, exam)) return;
+      if (!existingAttempt && !await examGuard.allowOpen(req, res, exam, { starting: true })) return;
       exam.questions = await Exam.getQuestions(parsedId);
       const attempt = await ExamAttempt.start(userId, parsedId, {
         restart,

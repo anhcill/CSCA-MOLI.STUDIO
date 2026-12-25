@@ -1,5 +1,5 @@
 const { pool } = require("../config/database");
-const { restrictedBlankSql } = require('../services/examAccessGuard');
+const { restrictedReviewSql } = require('../services/examAccessGuard');
 const { scorePercentage, scaleTenPointScore } = require("../utils/examScoring");
 const { checkStartGate, withStartGate } = require('../services/examDeployGate');
 
@@ -776,7 +776,7 @@ const ExamAttempt = {
         e.end_time AS exam_end_time,
         (e.start_time IS NOT NULL) AS is_room_exam,
         ((e.start_time IS NOT NULL AND (e.end_time IS NULL OR e.end_time > CURRENT_TIMESTAMP))
-          OR ${restrictedBlankSql}) AS review_locked,
+          OR ${restrictedReviewSql}) AS review_locked,
         COALESCE(ea.total_possible_score, e.total_points, 0) AS total_possible_score,
         COALESCE(ea.score_percentage,
           ea.total_score / NULLIF(COALESCE(ea.total_possible_score, e.total_points), 0) * 100,
@@ -874,7 +874,7 @@ const ExamAttempt = {
         e.explanation_language_mode,
         e.end_time AS exam_end_time,
         (e.start_time IS NOT NULL AND (e.end_time IS NULL OR e.end_time > CURRENT_TIMESTAMP)) AS review_locked,
-        ${restrictedBlankSql} AS rapid_blank,
+        ${restrictedReviewSql} AS rapid_submission,
         (e.start_time IS NOT NULL AND EXISTS (
           SELECT 1
           FROM admin_exam_source_files sf
@@ -923,7 +923,7 @@ const ExamAttempt = {
 
     const attempt = attemptResult.rows[0];
 
-    if (attempt.review_locked || attempt.rapid_blank) {
+    if (attempt.review_locked || attempt.rapid_submission) {
       const normalizedScore = normalizeScore(attempt.total_score, attempt.total_possible_score);
       return {
         id: attempt.id,
@@ -940,7 +940,7 @@ const ExamAttempt = {
         is_room_exam: attempt.is_room_exam,
         has_solution_file: false,
         review_locked: true,
-        review_lock_reason: attempt.rapid_blank ? 'rapid_blank' : 'room',
+        review_lock_reason: attempt.rapid_submission ? 'rapid_submission' : 'room',
         exam_end_time: attempt.exam_end_time,
         answers: [],
       };

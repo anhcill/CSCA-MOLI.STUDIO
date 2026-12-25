@@ -7,22 +7,25 @@ const AuditLog = require('../utils/auditLog');
 // Aliases ea (attempt) and e (exam). Derive the decision from persisted data,
 // including for old attempts, rather than trusting elapsed time from the browser.
 // Only internal SQL aliases are passed here, never request values.
-const quickBlank = (attempt, exam) => `(
+const quickSubmission = (attempt, exam, sparse = false) => `(
   ${exam}.start_time IS NULL AND ${attempt}.status = 'completed'
   AND ${attempt}.submit_time IS NOT NULL
-  AND ${attempt}.submit_time <= ${attempt}.created_at + INTERVAL '10 seconds'
+  AND ${attempt}.submit_time <= ${attempt}.created_at + INTERVAL '${sparse ? 30 : 10} seconds'
+  ${sparse ? `AND ${exam}.total_questions >= 10` : ''}
   AND NOT EXISTS (
     SELECT 1 FROM user_answers submitted
     WHERE submitted.attempt_id = ${attempt}.id
       AND (submitted.selected_answer_id IS NOT NULL
         OR NULLIF(BTRIM(submitted.selected_answer_key), '') IS NOT NULL
         OR NULLIF(BTRIM(submitted.essay_answer), '') IS NOT NULL)
+    ${sparse ? 'OFFSET 2' : ''}
   )
 )`;
 
-const rapidBlankSql = quickBlank('ea', 'e');
+const rapidBlankSql = quickSubmission('ea', 'e');
+const sparseSql = quickSubmission('ea', 'e', true);
 const windowSeconds = 600;
-const limits = { account: 10, guest: 12, network: 40, sharedAccount: 4, blanks: 3 };
+const limits = { account: 10, guest: 12, network: 40, sharedAccount: 4, blanks: 3, sparse: 4, instant: 6 };
 
 // Allow an isolated blank after two seconds. Only look back for the
 // uncommon case of a fast empty submission, never for a regular completion.
@@ -33,11 +36,22 @@ const restrictedBlankSql = `(CASE WHEN ${rapidBlankSql} THEN
     WHERE prior.user_id = ea.user_id AND prior.exam_id <> ea.exam_id
       AND prior.submit_time > ea.submit_time - INTERVAL '${windowSeconds} seconds'
       AND prior.submit_time <= ea.submit_time
-      AND ${quickBlank('prior', 'previous_exam')}
+      AND ${quickSubmission('prior', 'previous_exam')}
   ) >= ${limits.blanks - 1}
   ELSE FALSE END)`;
 
-const reviewAllowedSql = `(ea.status = 'completed' AND NOT ${restrictedBlankSql}
+// Unlike the distinct-exam limit, this also covers repeated fresh attempts
+// at the same exam. A retry of the same submission is still just one attempt.
+const sparseBurstSql = `(CASE WHEN ${sparseSql} THEN EXISTS (
+  SELECT 1 FROM exam_attempts prior JOIN exams previous_exam ON previous_exam.id = prior.exam_id
+  WHERE prior.user_id = ea.user_id AND prior.id <> ea.id
+    AND prior.submit_time > ea.submit_time - INTERVAL '${windowSeconds} seconds'
+    AND (prior.submit_time, prior.id) < (ea.submit_time, ea.id)
+    AND ${quickSubmission('prior', 'previous_exam', true)}
+  OFFSET ${limits.sparse - 2}
+) ELSE FALSE END)`;
+const restrictedReviewSql = `(${restrictedBlankSql} OR ${sparseBurstSql})`;
+const reviewAllowedSql = `(ea.status = 'completed' AND NOT ${restrictedReviewSql}
   AND (e.start_time IS NULL OR (e.end_time IS NOT NULL AND e.end_time <= CURRENT_TIMESTAMP)))`;
 
 const ipSecret = process.env.EXAM_GUARD_SECRET || process.env.JWT_SECRET || randomBytes(32);
@@ -50,7 +64,8 @@ function networkKey(req) {
 }
 
 // A shared network alone never blocks a signed-in student opening their first few exams.
-function decide({ account, network, blanks, guest, repeat }) {
+function decide({ account, network, blanks, sparse, guest, repeat, starting }) {
+  if (sparse >= limits.sparse && (starting || !repeat)) return 'sparse';
   if (repeat) return null;
   if (guest) return network >= limits.guest ? 'guest' : null;
   if (blanks >= limits.blanks) return 'blanks';
@@ -67,14 +82,59 @@ const schema = `
     seen_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (scope, kind, exam_id)
   );
-  CREATE INDEX IF NOT EXISTS exam_access_windows_time ON exam_access_windows(seen_at)`;
+  CREATE INDEX IF NOT EXISTS exam_access_windows_time ON exam_access_windows(seen_at);
+  CREATE TABLE IF NOT EXISTS exam_practice_restrictions (
+    user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    exam_ids integer[] NOT NULL,
+    trigger_attempt_id bigint NOT NULL,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL DEFAULT now() + interval '168 hours',
+    lifted_at timestamptz
+  )`;
+
+async function activeRestriction(client, userId) {
+  const { rows } = await client.query(
+    `SELECT expires_at, CEIL(EXTRACT(epoch FROM expires_at - now()))::int AS remaining
+     FROM exam_practice_restrictions
+     WHERE user_id = $1 AND lifted_at IS NULL AND expires_at > now()`, [userId]);
+  return rows[0];
+}
+
+// Use the server's submission timestamp, not the time spent waiting for a
+// connection or an account lock. One exam contributes at most once.
+async function recordInstant(client, account, userId, examId, attemptId, submittedAt) {
+  await client.query(
+    `INSERT INTO exam_access_windows(scope,kind,exam_id,seen_at) VALUES ($1,'instant',$2,$3)
+     ON CONFLICT (scope,kind,exam_id) DO UPDATE
+       SET seen_at = GREATEST(exam_access_windows.seen_at, EXCLUDED.seen_at)`,
+    [account, examId, submittedAt]);
+  const { rows } = await client.query(
+    `WITH recent AS (
+       SELECT exam_id, seen_at, MAX(seen_at) OVER () AS last_submission
+       FROM exam_access_windows WHERE scope = $3 AND kind = 'instant'
+     )
+     INSERT INTO exam_practice_restrictions(user_id, exam_ids, trigger_attempt_id)
+     SELECT $1, array_agg(exam_id ORDER BY seen_at, exam_id), $2
+     FROM recent
+     WHERE seen_at > last_submission - $4 * interval '1 second'
+     HAVING COUNT(*) >= $5
+     ON CONFLICT (user_id) DO UPDATE
+       SET started_at = now(), expires_at = EXCLUDED.expires_at, lifted_at = NULL,
+           exam_ids = EXCLUDED.exam_ids, trigger_attempt_id = EXCLUDED.trigger_attempt_id
+       WHERE exam_practice_restrictions.expires_at <= now()
+          OR exam_practice_restrictions.lifted_at < now() - $4 * interval '1 second'
+     RETURNING expires_at, exam_ids`,
+    [userId, attemptId, account, windowSeconds, limits.instant]);
+  return rows[0];
+}
 
 let ready;
 let cleanupAt = 0;
-async function track(db, { userId, network, examId, blank = false }) {
+async function track(db, { userId, network, examId, blank, sparse, instant, submittedAt, attemptId, starting, review }) {
   const account = userId ? 'user:' + userId : null;
   const ip = network && (userId ? network : 'guest:' + network);
-  const scopes = blank ? [account] : [account, ip].filter(Boolean);
+  const submitting = blank || sparse || instant;
+  const scopes = submitting ? [account] : [account, ip].filter(Boolean);
   if (!scopes.length) return null;
   const client = await db.connect();
   try {
@@ -82,6 +142,18 @@ async function track(db, { userId, network, examId, blank = false }) {
     // Serialize simultaneous tabs/requests, always locking in the same order.
     for (const scope of scopes) {
       await client.query('SELECT pg_advisory_xact_lock(45121, hashtext($1))', [scope]);
+    }
+    if (account && !submitting && !review) {
+      const restriction = await activeRestriction(client, userId);
+      if (restriction) {
+        await client.query('COMMIT');
+        return { reason: 'practice_ban', retryAfter: restriction.remaining, expiresAt: restriction.expires_at };
+      }
+    }
+    const restriction = instant && await recordInstant(client, account, userId, examId, attemptId, submittedAt);
+    if (restriction) {
+      await client.query('COMMIT');
+      return { alert: true, signal: 'practice_ban', expiresAt: restriction.expires_at, examIds: restriction.exam_ids };
     }
     const { rows } = await client.query(
       `SELECT scope, kind, exam_id,
@@ -92,20 +164,27 @@ async function track(db, { userId, network, examId, blank = false }) {
     const own = rows.filter(r => r.scope === account && r.kind === 'open');
     const shared = rows.filter(r => r.scope === ip && r.kind === 'open');
     const blanks = rows.filter(r => r.kind === 'blank');
+    const quickAttempts = rows.filter(r => r.kind.startsWith('short:'));
     const repeat = (account ? own : shared).some(r => r.exam_id === examId);
-    const reason = blank ? null : decide({
+    const reason = submitting ? null : decide({
       account: own.length, network: shared.length, blanks: blanks.length, guest: !account, repeat,
+      sparse: quickAttempts.length, starting,
     });
     const blankCount = blanks.length + Number(blank && !blanks.some(r => r.exam_id === examId));
-    if (!reason && (blank || !repeat)) {
+    const shortKind = 'short:' + attemptId;
+    const sparseCount = quickAttempts.length + Number(sparse && !quickAttempts.some(r => r.kind === shortKind));
+    const kinds = submitting ? [blank && 'blank', sparse && shortKind].filter(Boolean) : ['open'];
+    if (!reason && kinds.length && (submitting || !repeat)) {
       await client.query(
         `INSERT INTO exam_access_windows(scope, kind, exam_id)
-         SELECT unnest($1::text[]), $2, $3
+         SELECT s, k, $3 FROM unnest($1::text[]) s CROSS JOIN unnest($2::text[]) k
          ON CONFLICT (scope, kind, exam_id) DO UPDATE SET seen_at = now()
          WHERE exam_access_windows.seen_at <= now() - $4 * interval '1 second'`,
-        [scopes, blank ? 'blank' : 'open', examId, windowSeconds]);
+        [scopes, kinds, examId, windowSeconds]);
     }
-    const signal = blank && blankCount >= limits.blanks ? 'blanks' : reason;
+    let signal = reason;
+    if (blank && blankCount >= limits.blanks) signal = 'blanks';
+    else if (sparse && sparseCount >= limits.sparse) signal = 'sparse';
     let alert = false;
     if (signal) {
       const marker = await client.query(
@@ -117,10 +196,10 @@ async function track(db, { userId, network, examId, blank = false }) {
     }
     await client.query('COMMIT');
     const wait = (list, max) => list[list.length - max]?.remaining || 0;
-    const retryAfter = Math.max(1, wait(blanks, limits.blanks), wait(own, limits.account),
+    const retryAfter = Math.max(1, wait(quickAttempts, limits.sparse), wait(blanks, limits.blanks), wait(own, limits.account),
       account ? Math.min(wait(shared, limits.network), wait(own, limits.sharedAccount))
         : wait(shared, limits.guest));
-    return { reason, retryAfter, alert, signal, blankCount, opened: (account ? own : shared).length };
+    return { reason, retryAfter, alert, signal, blankCount, sparseCount, opened: (account ? own : shared).length };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -129,7 +208,7 @@ async function track(db, { userId, network, examId, blank = false }) {
   }
 }
 
-async function record(req, examId, blank = false, attemptId = null) {
+async function record(req, examId, options = {}) {
   const userId = req.user?.id || null;
   if (req.user?.role === 'admin') return null;
   if (!ready) ready = pool.query(schema).catch(err => { ready = null; throw err; });
@@ -139,17 +218,30 @@ async function record(req, examId, blank = false, attemptId = null) {
     pool.query("DELETE FROM exam_access_windows WHERE seen_at < now() - interval '30 minutes'")
       .catch(err => console.error('[ExamGuard] cleanup:', err.message));
   }
-  const event = await track(pool, { userId, network: networkKey(req), examId: Number(examId), blank });
+  const event = await track(pool, { userId, network: networkKey(req), examId: Number(examId), ...options });
   if (event?.alert) {
     const actor = userId ? 'Tài khoản #' + userId : 'Khách cùng mạng';
-    const message = event.signal === 'blanks'
-      ? `${actor} nộp trống ${event.blankCount} đề khác nhau trong 10 phút, mỗi bài tối đa 10 giây.`
-      : `${actor} đã mở ${event.opened} đề khác nhau trong 10 phút và bị giới hạn mở thêm.`;
+    const { attemptId } = options;
+    if (event.signal === 'practice_ban') {
+      await AuditLog.notify({
+        type: 'exam_risk', severity: 'high', title: 'Đã tạm dừng mở đề luyện tập trong 7 ngày',
+        message: `${actor} nộp ${event.examIds.length} đề khác nhau trong 10 phút, mỗi lượt tối đa 2 giây. Hết hạn lúc ${formatExpiry(event.expiresAt)}.`,
+        userId, entityType: 'user', entityId: userId,
+        metadata: { source: 'exam_access_guard', reason: event.signal, examIds: event.examIds, attemptId, expiresAt: event.expiresAt },
+      });
+      return event;
+    }
+    let message = `${actor} đã mở ${event.opened} đề khác nhau trong 10 phút và bị giới hạn mở thêm.`;
+    if (event.signal === 'blanks') {
+      message = `${actor} nộp trống ${event.blankCount} đề khác nhau trong 10 phút, mỗi bài tối đa 10 giây.`;
+    } else if (event.signal === 'sparse') {
+      message = `${actor} nộp ${event.sparseCount} bài trong 10 phút. Mỗi bài kéo dài tối đa 30 giây và có tối đa 2 câu trả lời.`;
+    }
     const notificationId = await AuditLog.notify({
-      type: 'exam_risk', severity: event.signal === 'blanks' ? 'high' : 'medium',
+      type: 'exam_risk', severity: ['blanks', 'sparse'].includes(event.signal) ? 'high' : 'medium',
       title: 'Cần kiểm tra hoạt động mở đề', message, userId,
       entityType: userId ? 'user' : 'exam', entityId: userId || examId,
-      metadata: { source: 'exam_access_guard', examId, attemptId, reason: event.signal, blankCount: event.blankCount, opened: event.opened },
+      metadata: { source: 'exam_access_guard', examId, attemptId, reason: event.signal, blankCount: event.blankCount, sparseCount: event.sparseCount, opened: event.opened },
     });
     // A failed insert should not suppress the next alert for half an hour.
     if (!notificationId) {
@@ -161,24 +253,45 @@ async function record(req, examId, blank = false, attemptId = null) {
   return event;
 }
 
-async function allowOpen(req, res, exam) {
+function formatExpiry(value) {
+  return new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) + ' (giờ Việt Nam)';
+}
+
+async function allowOpen(req, res, exam, { starting = false, review = false } = {}) {
   if (exam.start_time) return true;
-  const event = await record(req, exam.id);
+  const event = await record(req, exam.id, { starting, review });
   if (!event?.reason) return true;
   res.set('Retry-After', String(event.retryAfter));
+  if (event.reason === 'practice_ban') {
+    res.status(403).json({
+      success: false, code: 'PRACTICE_SUSPENDED', expiresAt: event.expiresAt,
+      message: `Tài khoản tạm dừng mở đề luyện tập mới đến ${formatExpiry(event.expiresAt)} do nộp nhiều đề trong thời gian rất ngắn. Bạn vẫn có thể tiếp tục bài đang làm. Vui lòng liên hệ hỗ trợ nếu có nhầm lẫn.`,
+    });
+    return false;
+  }
   res.status(429).json({
     success: false, code: 'EXAM_OPEN_LIMIT', retryAfter: event.retryAfter,
-    message: `Bạn đã mở nhiều đề trong thời gian ngắn. Hãy thử lại sau ${Math.ceil(event.retryAfter / 60)} phút. Bạn vẫn có thể tiếp tục bài đang làm.`,
+    message: `Bạn đã mở hoặc nộp nhiều bài trong thời gian ngắn. Hãy thử lại sau ${Math.ceil(event.retryAfter / 60)} phút. Bạn vẫn có thể tiếp tục bài đang làm.`,
   });
   return false;
 }
 
 async function recordSubmission(req, attempt) {
-  if (attempt.already_completed || attempt.duration_seconds > 11) return;
+  if (attempt.already_completed || attempt.duration_seconds > 31) return;
   const { rows } = await pool.query(
-    `SELECT ea.exam_id FROM exam_attempts ea JOIN exams e ON e.id = ea.exam_id
-     WHERE ea.id = $1 AND ea.user_id = $2 AND ${rapidBlankSql}`, [attempt.id, req.user.id]);
-  if (rows.length) await record(req, rows[0].exam_id, true, attempt.id);
+    `SELECT ea.exam_id, (ea.submit_time AT TIME ZONE 'UTC')::text AS submitted_at,
+       ${rapidBlankSql} AS blank, ${sparseSql} AS sparse,
+       (e.start_time IS NULL AND ea.status = 'completed'
+         AND ea.submit_time - ea.created_at BETWEEN interval '0' AND interval '2 seconds') AS instant
+     FROM exam_attempts ea JOIN exams e ON e.id = ea.exam_id
+     WHERE ea.id = $1 AND ea.user_id = $2`, [attempt.id, req.user.id]);
+  const row = rows[0];
+  if (row?.blank || row?.sparse || row?.instant) {
+    await record(req, row.exam_id, {
+      blank: row.blank, sparse: row.sparse, instant: row.instant,
+      submittedAt: row.submitted_at, attemptId: attempt.id,
+    });
+  }
 }
 
-module.exports = { allowOpen, recordSubmission, restrictedBlankSql, reviewAllowedSql, schema, track };
+module.exports = { allowOpen, recordSubmission, restrictedReviewSql, reviewAllowedSql, schema, track };

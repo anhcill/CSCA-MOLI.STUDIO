@@ -101,7 +101,7 @@ interface ExamResult {
   is_room_exam?: boolean;
   has_solution_file?: boolean;
   review_locked?: boolean;
-  review_lock_reason?: 'rapid_blank' | 'room';
+  review_lock_reason?: 'rapid_submission' | 'rapid_blank' | 'room';
   exam_end_time?: string | null;
 }
 
@@ -794,7 +794,7 @@ function ExamResultContent() {
     );
   }
 
-  if (result.review_lock_reason === 'rapid_blank') {
+  if (result.review_lock_reason === 'rapid_submission' || result.review_lock_reason === 'rapid_blank') {
     return <BlankSubmission examId={result.exam_id} title={result.exam_title} />;
   }
 
